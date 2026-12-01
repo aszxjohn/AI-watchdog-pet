@@ -9,10 +9,18 @@
  * under a toolbar (全部釋放, 全部顯示, 鎖定展示), and the running adapters'
  * health; 舞台設定 lists the displays for the canvas and the detection
  * timings (計時);
- * 角色包 lists the installed packs (上場, and 加入池子 per character; 匯出…
- * and 移除… per pack, with how the export went and the removal asked on
- * the pack's row) above the import (匯入角色包…, how it went, the replace
- * confirmation).
+ * 角色包 lists the installed packs (上場, and 加入池子 and 編輯… per
+ * character; 匯出… and 移除… per pack, with how the export went and the
+ * removal asked on the pack's row) above the import (匯入角色包…, how it
+ * went, the replace confirmation); 角色編輯 (Story 5.1) edits one
+ * character's fixed parameters (大小, 加入池子, 名牌與標記), saved together
+ * by 儲存.
+ *
+ * The 角色編輯 page's fragment may also name the character
+ * (`#/character/<packId>/<characterId>`). While that page has unsaved
+ * changes, a fragment for another page or character is not shown at once:
+ * the page asks 放棄 or 留下 first (panelNavigation, character-edit.ts).
+ * Closing the panel drops them without asking.
  *
  * Renderer state only ever comes from StageView (AD-20): a setting changes
  * through `settings.patch` (上場 and 加入池子 too), a release through
@@ -20,14 +28,36 @@
  * `pool.setLocked` / `pool.setLockOn`, an import through `packs.choose` /
  * `packs.confirm`, an export through `packs.export` and a removal through
  * `packs.remove`, and the page shows the outcome once StageView brings it
- * back, never earlier.
+ * back, never earlier. A character's fixed parameters change through
+ * `settings.patch` too.
  */
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { PRELOAD_API_KEY, PRODUCT_NAME } from '../shared/constants';
-import { PANEL_PAGES, panelPageHash, type PanelPageId } from '../shared/panels';
+import { PANEL_PAGES, panelPageHash, type PanelTarget } from '../shared/panels';
 import type { PanelsApi } from '../shared/preload-api';
 import type { SettingsState } from '../shared/settings';
 import type { StageViewSnapshot } from '../shared/stage-view';
+import {
+  CHARACTER_PICKER_LABEL,
+  CHARACTER_PICKER_PLACEHOLDER,
+  characterEditView,
+  createCharacterEditActions,
+  DISCARD_LABEL,
+  editDraft,
+  FIXED_PARAMS_HEADING,
+  IDLE_CHARACTER_EDIT_ACTIONS,
+  leaveConfirm,
+  panelNavigation,
+  RESET_LABEL,
+  SCALE_PERCENT,
+  scaleFromPercent,
+  type CharacterDraft,
+  type CharacterEditActionState,
+  type CharacterEditView,
+  type DraftValue,
+  type EditableParam,
+  type FixedFieldView,
+} from './character-edit';
 import {
   createDisplayChooser,
   displayChoices,
@@ -35,7 +65,7 @@ import {
   stageViewStatusText,
   type DisplayChoiceState,
 } from './display-options';
-import { currentHashPage, followHashPage } from './hash-page';
+import { currentHashTarget, followHashTarget } from './hash-page';
 import {
   createPackImportActions,
   IDLE_PACK_IMPORT_ACTIONS,
@@ -48,6 +78,7 @@ import {
 import {
   createPackListActions,
   createPackRowActions,
+  EDIT_LINK_LABEL,
   ENABLED_LABEL,
   IDLE_PACK_LIST_ACTIONS,
   IDLE_PACK_ROW_ACTIONS,
@@ -112,11 +143,14 @@ function failure(text: string, ...details: unknown[]): StatusLine {
   return { text: `錯誤：${text}`, error: true };
 }
 
-/** The page the URL fragment selects, following later fragment changes. */
-function useHashPage(): PanelPageId {
-  const [page, setPage] = useState(() => currentHashPage(window));
-  useEffect(() => followHashPage(window, setPage), []);
-  return page;
+/**
+ * What the URL fragment selects (a page, and on 角色編輯 a character),
+ * following later fragment changes.
+ */
+function useHashTarget(): PanelTarget {
+  const [target, setTarget] = useState(() => currentHashTarget(window));
+  useEffect(() => followHashTarget(window, setTarget), []);
+  return target;
 }
 
 function useVersionLine(awp: PanelsApi | undefined): StatusLine {
@@ -841,6 +875,15 @@ function PackList({
                         onToggle={toggle}
                         describedBy={character.heightHintId}
                       />
+                      {character.editHash === null ? null : (
+                        <a
+                          className="pack-character-edit"
+                          href={character.editHash}
+                          aria-label={character.editAriaLabel}
+                        >
+                          {EDIT_LINK_LABEL}
+                        </a>
+                      )}
                       {character.heightHint === null ? null : (
                         <span
                           id={character.heightHintId ?? undefined}
@@ -1007,10 +1050,323 @@ function Packs({
   );
 }
 
+/** Changes the page's draft; given the draft as it is now. */
+type DraftUpdate = (
+  update: (draft: CharacterDraft | null) => CharacterDraft | null,
+) => void;
+
+/**
+ * 角色編輯 › 固定參數: 大小, 加入池子 and 名牌與標記 of the character on the
+ * page, each with where its value comes from and 還原預設, then 儲存 and
+ * 放棄修改. What each shows, which draft is a change and the one patch 儲存
+ * sends is characterEditView; the 儲存 logic (everything disabled until
+ * main answers, a failure or the not-saved notice shown, the draft kept
+ * unless main applied it) is createCharacterEditActions. Keyed by the
+ * character, so a save's outcome does not carry over to another one.
+ */
+function CharacterFixedForm({
+  awp,
+  view,
+  draft,
+  onDraft,
+  asking,
+}: {
+  awp: PanelsApi | undefined;
+  view: Extract<CharacterEditView, { kind: 'ready' }>;
+  draft: CharacterDraft | null;
+  onDraft: DraftUpdate;
+  asking: boolean;
+}) {
+  const [state, setState] = useState<CharacterEditActionState>(
+    IDLE_CHARACTER_EDIT_ACTIONS,
+  );
+  const actions = useMemo(
+    () =>
+      awp === undefined
+        ? undefined
+        : createCharacterEditActions(
+            { patch: (patch) => awp.settings.patch(patch) },
+            setState,
+          ),
+    [awp],
+  );
+  const disabled = state.saving || actions === undefined || asking;
+  const { key, patch } = view;
+
+  function edit<P extends EditableParam>(param: P, value: DraftValue<P>) {
+    onDraft((previous) => editDraft(previous, key, param, value));
+    // A new edit: the last save's outcome no longer describes the fields.
+    // A save on its way keeps its state.
+    setState((previous) =>
+      previous.saving ? previous : IDLE_CHARACTER_EDIT_ACTIONS,
+    );
+  }
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (patch === null) {
+      return;
+    }
+    const sent = draft;
+    void actions?.save(patch).then((applied) => {
+      if (applied) {
+        // Only the draft sent: by now it may have been dropped and a new
+        // one started, for this character or another.
+        onDraft((previous) => (previous === sent ? null : previous));
+      }
+    });
+  }
+
+  function field(entry: FixedFieldView) {
+    const sourceId = `${entry.id}-source`;
+    return (
+      <div key={entry.param} className="character-field">
+        {entry.param === 'scale' ? (
+          <>
+            <label htmlFor={entry.id}>{entry.label}</label>
+            <span className="character-scale">
+              <input
+                id={entry.id}
+                type="range"
+                min={SCALE_PERCENT.min}
+                max={SCALE_PERCENT.max}
+                step={SCALE_PERCENT.step}
+                value={entry.percent}
+                aria-label={entry.ariaLabel}
+                aria-valuetext={entry.valueText}
+                aria-describedby={sourceId}
+                onChange={(event) => {
+                  edit('scale', scaleFromPercent(Number(event.target.value)));
+                }}
+              />
+              {/* The slider's aria-valuetext says it already. */}
+              <output htmlFor={entry.id} aria-hidden="true">
+                {entry.valueText}
+              </output>
+            </span>
+          </>
+        ) : (
+          <label className="pack-checkbox character-toggle">
+            <input
+              id={entry.id}
+              type="checkbox"
+              checked={entry.checked}
+              aria-label={entry.ariaLabel}
+              aria-describedby={sourceId}
+              onChange={() => {
+                edit(entry.param, !entry.checked);
+              }}
+            />
+            <span>{entry.label}</span>
+          </label>
+        )}
+        <span
+          id={sourceId}
+          className={
+            entry.unsaved ? 'character-source is-unsaved' : 'character-source'
+          }
+        >
+          {entry.sourceText}
+        </span>
+        <button
+          type="button"
+          disabled={!entry.canReset}
+          aria-label={entry.resetAriaLabel}
+          onClick={() => {
+            edit(entry.param, null);
+          }}
+        >
+          {RESET_LABEL}
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <section className="setting character-fixed">
+      <form onSubmit={submit} noValidate>
+        <fieldset disabled={disabled}>
+          <legend>{FIXED_PARAMS_HEADING}</legend>
+          {view.fields.map(field)}
+          <div className="character-edit-actions">
+            <button type="submit" disabled={patch === null}>
+              {SAVE_LABEL}
+            </button>
+            <button
+              type="button"
+              disabled={!view.unsaved}
+              onClick={() => {
+                onDraft((previous) =>
+                  previous?.key === key ? null : previous,
+                );
+                setState((previous) =>
+                  previous.saving ? previous : IDLE_CHARACTER_EDIT_ACTIONS,
+                );
+              }}
+            >
+              {DISCARD_LABEL}
+            </button>
+          </div>
+        </fieldset>
+      </form>
+      {state.outcome === null ? null : state.outcome.kind === 'error' ? (
+        <p className="setting-error" role="alert">
+          {state.outcome.text}
+        </p>
+      ) : (
+        <p
+          className={
+            state.outcome.kind === 'saved'
+              ? 'setting-status'
+              : 'setting-status is-warning'
+          }
+          role="status"
+        >
+          {state.outcome.text}
+        </p>
+      )}
+    </section>
+  );
+}
+
+/**
+ * 角色編輯: the character picker, then that character's fixed parameters
+ * (CharacterFixedForm); 找不到這個角色 for one the URL names that is not
+ * there, 還沒有可編輯的角色 with none. What each shows is characterEditView,
+ * from StageView's `packs`, `characters` and `settings` sections. Choosing
+ * a character sets the URL. While the page asks about unsaved changes
+ * (`asking`, panelNavigation), the question is on top and the rest is
+ * disabled until it is answered: 放棄 drops the draft, so the panel shows
+ * what the URL asks for; 留下 sets the URL back to `stayHash`.
+ */
+function CharacterEdit({
+  awp,
+  snapshot,
+  requested,
+  draft,
+  onDraft,
+  asking,
+  stayHash,
+}: {
+  awp: PanelsApi | undefined;
+  snapshot: StageViewSnapshot | null;
+  requested: PanelTarget['character'];
+  draft: CharacterDraft | null;
+  onDraft: DraftUpdate;
+  asking: boolean;
+  stayHash: string | null;
+}) {
+  if (snapshot === null) {
+    return <p className="coming-soon">讀取中…</p>;
+  }
+  const view = characterEditView(snapshot.view, requested, draft);
+  if (view.kind === 'empty') {
+    return <p className="coming-soon">{view.text}</p>;
+  }
+  const question =
+    asking && view.kind === 'ready' ? leaveConfirm(view.label) : null;
+
+  return (
+    <div className="character-edit">
+      {question === null ? null : (
+        <div
+          className="character-leave-confirm"
+          role="group"
+          aria-labelledby="character-leave-question"
+        >
+          <p id="character-leave-question" role="alert">
+            {question.question}
+          </p>
+          <div className="character-leave-actions">
+            <button
+              type="button"
+              aria-label={question.discard.ariaLabel}
+              onClick={() => {
+                onDraft(() => null);
+              }}
+            >
+              {question.discard.label}
+            </button>
+            <button
+              type="button"
+              // The rest of the page is disabled until this is answered.
+              autoFocus
+              aria-label={question.stay.ariaLabel}
+              onClick={() => {
+                if (stayHash !== null) {
+                  window.location.hash = stayHash;
+                }
+              }}
+            >
+              {question.stay.label}
+            </button>
+          </div>
+        </div>
+      )}
+      <div className="character-picker">
+        <label htmlFor="character-picker">{CHARACTER_PICKER_LABEL}</label>
+        <select
+          id="character-picker"
+          value={view.picker.selected ?? ''}
+          disabled={asking}
+          onChange={(event) => {
+            const option = view.picker.options.find(
+              (entry) => entry.key === event.target.value,
+            );
+            if (option !== undefined) {
+              window.location.hash = option.hash;
+            }
+          }}
+        >
+          {view.picker.selected === null ? (
+            <option value="" disabled>
+              {CHARACTER_PICKER_PLACEHOLDER}
+            </option>
+          ) : null}
+          {view.picker.options.map((option) => (
+            <option key={option.key} value={option.key}>
+              {option.label}
+            </option>
+          ))}
+        </select>
+      </div>
+      {view.kind === 'missing' ? (
+        <p className="coming-soon" role="status">
+          {view.text}
+        </p>
+      ) : (
+        <CharacterFixedForm
+          key={view.key}
+          awp={awp}
+          view={view}
+          draft={draft}
+          onDraft={onDraft}
+          asking={asking}
+        />
+      )}
+    </div>
+  );
+}
+
 export function App({ awp }: { awp: PanelsApi | undefined }) {
-  const page = useHashPage();
+  const urlTarget = useHashTarget();
   const version = useVersionLine(awp);
   const stageView = useStageView(awp);
+  // The 角色編輯 page's unsaved changes live here, so a URL change can be
+  // held back (and asked about) before that page goes away.
+  const [draft, setDraft] = useState<CharacterDraft | null>(null);
+  const navigation = panelNavigation(
+    stageView.snapshot?.view ?? null,
+    draft,
+    urlTarget,
+  );
+  const { dropDraft } = navigation;
+  useEffect(() => {
+    if (dropDraft) {
+      setDraft(null);
+    }
+  }, [dropDraft]);
+  const page = navigation.shown.page;
   const current = PANEL_PAGES.find((entry) => entry.id === page);
 
   return (
@@ -1036,6 +1392,16 @@ export function App({ awp }: { awp: PanelsApi | undefined }) {
           <StageSettings awp={awp} snapshot={stageView.snapshot} />
         ) : page === 'sessions' ? (
           <Sessions awp={awp} snapshot={stageView.snapshot} />
+        ) : page === 'character' ? (
+          <CharacterEdit
+            awp={awp}
+            snapshot={stageView.snapshot}
+            requested={navigation.shown.character}
+            draft={draft}
+            onDraft={setDraft}
+            asking={navigation.leaving !== null}
+            stayHash={navigation.stayHash}
+          />
         ) : (
           <Packs awp={awp} snapshot={stageView.snapshot} />
         )}

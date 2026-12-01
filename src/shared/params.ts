@@ -11,6 +11,11 @@ import {
   wanderAreasSchema,
   wanderSpeedSchema,
 } from './pack-api';
+import type {
+  FixedSource,
+  StageFixedSources,
+  StageScaleDefault,
+} from './stage-view';
 import type { z } from './zod-setup';
 
 /**
@@ -53,8 +58,9 @@ export function effectiveParams(
 /**
  * The user's override of one character's fixed parameters, as main/settings
  * keeps it: any of them, `wander` field by field. main/settings'
- * `fixedOverrides` holds only `inPool` so far (Story 3.3); the rest come
- * with Epic 5's editing page. effectiveFixed checks each value it takes.
+ * `fixedOverrides` holds `scale`, `inPool` and `badges` (Stories 3.3, 5.1);
+ * `wander` comes with Story 5.1's second half. effectiveFixed checks each
+ * value it takes.
  */
 export interface FixedParamsOverride {
   readonly scale?: number;
@@ -142,5 +148,56 @@ export function effectiveFixed(
     inPool: firstValid(isBoolean, stage.inPool, user.inPool),
     badges: firstValid(isBoolean, stage.badges, user.badges),
     wander: Object.freeze(wander),
+  });
+}
+
+/**
+ * Where a value comes from by effectiveFixed's rule: `user` when the
+ * override is valid, else `pack` when the manifest default is, else
+ * `stage` (the candidates in the order effectiveFixed hands them to
+ * firstValid).
+ */
+function sourceOf(
+  valid: (value: unknown) => boolean,
+  user: unknown,
+  pack: unknown,
+): FixedSource {
+  return valid(user) ? 'user' : valid(pack) ? 'pack' : 'stage';
+}
+
+/**
+ * Where effectiveFixed(characterDefaults, override)'s `scale`, `inPool` and
+ * `badges` come from (Story 5.1, for the character editing page): an
+ * override effectiveFixed takes is `user`, a manifest default it takes is
+ * `pack` (only `scale` has one), and anything else is `stage`. An override
+ * it passes over (off the grid, not a boolean) does not count. The answer
+ * is frozen.
+ */
+export function fixedSources(
+  characterDefaults: CharacterDefaults | undefined,
+  override: FixedParamsOverride | undefined,
+): StageFixedSources {
+  const manifest = characterDefaults ?? {};
+  const user = override ?? {};
+  return Object.freeze({
+    scale: sourceOf(isScale, user.scale, manifest.scale),
+    inPool: isBoolean(user.inPool) ? 'user' : 'stage',
+    badges: isBoolean(user.badges) ? 'user' : 'stage',
+  });
+}
+
+/**
+ * What 還原預設 brings a character's `scale` back to (Story 5.1, for the
+ * character editing page): effectiveFixed's `scale` without the user's
+ * override, and where it comes from by fixedSources' rule, `pack` or
+ * `stage`. The answer is frozen.
+ */
+export function scaleDefault(
+  characterDefaults: CharacterDefaults | undefined,
+): StageScaleDefault {
+  const source = fixedSources(characterDefaults, undefined).scale;
+  return Object.freeze({
+    value: effectiveFixed(characterDefaults, undefined).scale,
+    source: source === 'pack' ? 'pack' : 'stage',
   });
 }

@@ -7,8 +7,8 @@
  *
  * - Which characters: every character of every installed pack that fits
  *   this stage's API, whether its pack is 上場 and whether it joins the
- *   pool or not (Story 3.6's `spawn` and Epic 5's editing page need them
- *   all), keyed `<packId>/<characterId>`, keys sorted.
+ *   pool or not (Story 3.6's `spawn` and Story 5.1's character editing
+ *   page need them all), keyed `<packId>/<characterId>`, keys sorted.
  * - The manifests: main/packs reads each installed version's own
  *   `manifest.json` (handed in as `readManifest`; this module does not
  *   import main/packs), again on every change of the installed packs: a
@@ -19,11 +19,13 @@
  *   not fit this stage's API, is left out with one line naming its id;
  *   the other packs are not affected.
  * - Parameters: the declared defaults. settings.json has no parameter
- *   overrides yet (Epic 5's editing page adds them); effectiveParams
- *   already takes them by AD-11's rule.
- * - Fixed parameters: settings' `fixedOverrides` (only `inPool` so far) ??
- *   the manifest character's `defaults` ?? the stage defaults
- *   (effectiveFixed).
+ *   overrides yet (Story 5.2 adds them); effectiveParams already takes
+ *   them by AD-11's rule.
+ * - Fixed parameters: settings' `fixedOverrides` (`scale`, `inPool`,
+ *   `badges`) ?? the manifest character's `defaults` ?? the stage defaults
+ *   (effectiveFixed), with where each of `scale`, `inPool` and `badges`
+ *   comes from (fixedSources) and what 還原預設 brings `scale` back to
+ *   (scaleDefault), both for the character editing page.
  * - Worked out again only when the settings values or the installed packs
  *   change; listeners hear only a result that differs.
  * - It follows settings and packs through watch(), which main.ts calls
@@ -41,7 +43,12 @@ import {
   type InstalledManifestResult,
   type StagePack,
 } from '../../shared/packs';
-import { effectiveFixed, effectiveParams } from '../../shared/params';
+import {
+  effectiveFixed,
+  effectiveParams,
+  fixedSources,
+  scaleDefault,
+} from '../../shared/params';
 import type { SettingsState, SettingsValues } from '../../shared/settings';
 import type {
   StageCharacter,
@@ -160,6 +167,8 @@ function charactersOf(
         Object.freeze({
           params: effectiveParams(character.params),
           fixed: effectiveFixed(character.defaults, override),
+          fixedSources: fixedSources(character.defaults, override),
+          scaleDefault: scaleDefault(character.defaults),
         }),
       ]);
     }

@@ -6,6 +6,7 @@ import {
 import {
   createPackListActions,
   createPackRowActions,
+  EDIT_LINK_LABEL,
   ENABLED_LABEL,
   EXPORT_BUTTON_LABEL,
   EXPORT_FAILURE_TEXTS,
@@ -48,6 +49,11 @@ import {
 } from '../../src/panels/pack-import';
 import type { IpcResult } from '../../src/shared/ipc';
 import {
+  characterPageHash,
+  panelTargetFromHash,
+} from '../../src/shared/panels';
+import {
+  characterKey,
   PACK_EXPORT_FAILURE_CODES,
   PACK_REMOVE_FAILURE_CODES,
   stagePackExportSchema,
@@ -320,6 +326,8 @@ describe('I/O matrix', () => {
           },
           heightHint: null,
           heightHintId: null,
+          editHash: '#/character/alpha-pack/zeta',
+          editAriaLabel: '編輯：甲包／角色Ｚ',
         },
         {
           key: 'alpha-pack/beta',
@@ -332,9 +340,43 @@ describe('I/O matrix', () => {
           },
           heightHint: heightHintText(82),
           heightHintId: 'in-pool:alpha-pack/beta:hint',
+          editHash: '#/character/alpha-pack/beta',
+          editAriaLabel: '編輯：甲包／角色Ｂ',
         },
       ],
     });
+  });
+
+  it('編輯…: each character’s link opens the 角色編輯 page on it (Story 5.1); a pack that does not fit the API has none', () => {
+    const view = packListView(
+      {
+        installed: [
+          ALPHA,
+          {
+            ...BRAVO,
+            apiVersion: '2.0',
+            compatibility: {
+              compatible: false,
+              reason: 'major-mismatch',
+              required: '2.0',
+            },
+          },
+        ],
+      },
+      settings(),
+    );
+
+    expect(EDIT_LINK_LABEL).toBe('編輯…');
+    expect(character(view, 'alpha-pack', 'zeta').editHash).toBe(
+      characterPageHash(characterKey('alpha-pack', 'zeta')),
+    );
+    expect(
+      panelTargetFromHash(character(view, 'alpha-pack', 'beta').editHash ?? ''),
+    ).toStrictEqual({ page: 'character', character: 'alpha-pack/beta' });
+    expect(character(view, 'bravo-pack', 'zeta').editHash).toBeNull();
+    expect(character(view, 'bravo-pack', 'zeta').editAriaLabel).toBe(
+      '編輯：乙包／另一個Ｚ',
+    );
   });
 
   it('列出: sorts by id even if handed out of order', () => {

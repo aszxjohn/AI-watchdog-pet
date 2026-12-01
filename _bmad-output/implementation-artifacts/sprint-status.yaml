@@ -29,7 +29,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 # - Retrospective appends its action items to action_items; the status view surfaces open ones
 generated: 11-03-2026 15:49
-last_updated: 11-27-2026 13:22
+last_updated: 12-01-2026 15:07
 project: gundam-pet
 project_key: NOKEY
 tracking_system: file-system
@@ -80,8 +80,8 @@ development_status:
   4-9-招式-舞台照包宣告的節奏移動角色: backlog
   epic-4-retrospective: optional
 
-  epic-5: backlog
-  5-1-角色編輯頁-固定參數: backlog
+  epic-5: in-progress
+  5-1-角色編輯頁-固定參數: in-progress
   5-2-依角色包宣告自動產生參數欄位: backlog
   5-3-展示模式與編輯頁預覽: backlog
   epic-5-retrospective: optional

@@ -22,6 +22,7 @@ import {
   settingsRevSchema,
   settingsStateSchema,
   settingsValuesSchema,
+  setFixedOpSchema,
   type DetectionTimings,
 } from '../../src/shared/settings';
 import { expectRejected, expectRoundTrip } from './schema-helpers';
@@ -445,6 +446,17 @@ describe('fixedOverrides schema', () => {
     ['one character out of the pool', { 'pack-a/char-a': { inPool: false } }],
     ['an entry with nothing in it', { 'pack-a/char-a': {} }],
     [
+      'scale, inPool and badges together (Story 5.1)',
+      { 'pack-a/char-a': { scale: 1.2, inPool: false, badges: false } },
+    ],
+    [
+      'a scale at either end of its range, and badges on',
+      {
+        'pack-a/char-a': { scale: 0.5 },
+        'pack-a/char-b': { scale: 2, badges: true },
+      },
+    ],
+    [
       'the same character id in two packs',
       {
         'pack-a/char-a': { inPool: false },
@@ -473,9 +485,17 @@ describe('fixedOverrides schema', () => {
     ['three parts', { 'pack-a/char-a/x': { inPool: false } }],
     ['an all-digit pack id', { '123/char-a': { inPool: false } }],
     ['an upper-case character id', { 'pack-a/Char-a': { inPool: false } }],
-    ['a parameter not kept yet', { 'pack-a/char-a': { scale: 1.5 } }],
+    [
+      'a parameter not kept yet',
+      { 'pack-a/char-a': { wander: { enabled: false } } },
+    ],
     ['an unknown parameter', { 'pack-a/char-a': { colour: 'red' } }],
     ['a string inPool', { 'pack-a/char-a': { inPool: 'no' } }],
+    ['a scale off its grid', { 'pack-a/char-a': { scale: 1.25 } }],
+    ['a scale below its range', { 'pack-a/char-a': { scale: 0.4 } }],
+    ['a string scale', { 'pack-a/char-a': { scale: '1.2' } }],
+    ['a null scale', { 'pack-a/char-a': { scale: null } }],
+    ['a number for badges', { 'pack-a/char-a': { badges: 0 } }],
     ['a boolean entry', { 'pack-a/char-a': false }],
     ['an own __proto__ key', withProtoKey({ inPool: false })],
     ['an array', [{ inPool: false }]],
@@ -498,8 +518,28 @@ describe('the keyed ops', () => {
     ['setPackEnabled true', { ...PACK_OFF, value: true }],
     ['setFixed inPool false', OUT_OF_POOL],
     ['setFixed inPool true', { ...OUT_OF_POOL, value: true }],
+    ['setFixed inPool null (reset)', { ...OUT_OF_POOL, value: null }],
+    ['setFixed scale 1.2', { ...OUT_OF_POOL, param: 'scale', value: 1.2 }],
+    ['setFixed scale 0.5', { ...OUT_OF_POOL, param: 'scale', value: 0.5 }],
+    ['setFixed scale 2', { ...OUT_OF_POOL, param: 'scale', value: 2 }],
+    [
+      'setFixed scale null (reset)',
+      { ...OUT_OF_POOL, param: 'scale', value: null },
+    ],
+    [
+      'setFixed badges false',
+      { ...OUT_OF_POOL, param: 'badges', value: false },
+    ],
+    [
+      'setFixed badges null (reset)',
+      { ...OUT_OF_POOL, param: 'badges', value: null },
+    ],
   ])('round-trips %s', (_label, value) => {
     expectRoundTrip(settingsOpSchema, value);
+  });
+
+  it('parses the setFixed of Story 3.3 (inPool, a boolean) as it did', () => {
+    expect(setFixedOpSchema.parse(OUT_OF_POOL)).toStrictEqual(OUT_OF_POOL);
   });
 
   it('round-trips a patch with a set and both keyed ops', () => {
@@ -540,9 +580,35 @@ describe('the keyed ops', () => {
     ],
     [
       'setFixed of a parameter not kept yet',
-      { ...OUT_OF_POOL, param: 'scale', value: 1.5 },
+      { ...OUT_OF_POOL, param: 'wander', value: { enabled: false } },
     ],
+    ['setFixed of an unknown parameter', { ...OUT_OF_POOL, param: 'colour' }],
     ['setFixed with a number value', { ...OUT_OF_POOL, value: 0 }],
+    [
+      'setFixed scale off its grid',
+      { ...OUT_OF_POOL, param: 'scale', value: 1.25 },
+    ],
+    [
+      'setFixed scale above its range',
+      { ...OUT_OF_POOL, param: 'scale', value: 2.1 },
+    ],
+    [
+      'setFixed scale as a boolean',
+      { ...OUT_OF_POOL, param: 'scale', value: true },
+    ],
+    [
+      'setFixed scale as a string',
+      { ...OUT_OF_POOL, param: 'scale', value: '1.2' },
+    ],
+    [
+      'setFixed scale with no value',
+      { op: 'setFixed', characterKey: 'pack-a/char-a', param: 'scale' },
+    ],
+    [
+      'setFixed badges as a number',
+      { ...OUT_OF_POOL, param: 'badges', value: 1 },
+    ],
+    ['setFixed inPool as a scale', { ...OUT_OF_POOL, value: 1.2 }],
     ['setFixed with no param', { ...OUT_OF_POOL, param: undefined }],
     ['setFixed with an extra key', { ...OUT_OF_POOL, packId: 'pack-a' }],
     [

@@ -1,0 +1,181 @@
+/**
+ * The 角色編輯 page (Story 5.1's first half), in real Electron: the
+ * production build (`.vite/`, from scripts/e2e-build.mjs) launched by
+ * Playwright's `_electron` with a temporary HOME and userData, the probe
+ * pack (the contract test pack under the probe's id) handed over as a
+ * launch argument and imported once ready. It covers what only App.tsx's
+ * wiring does: 儲存 reaching main/settings, and a URL change held back
+ * while the page has unsaved changes (留下 puts the URL back, 放棄 goes).
+ *
+ * The URL fragment is set from the page, as the navigation links and the
+ * tray menu do. Panel controls get a dispatched click (see crash.spec.ts:
+ * the stage window lies over the panel); the slider gets a key press.
+ * Results are read from the panels' StageView and the page. One launch for
+ * the whole file (serial); nothing connects anywhere but the app itself.
+ */
+import {
+  expect,
+  test,
+  type ElectronApplication,
+  type Locator,
+  type Page,
+} from '@playwright/test';
+import fs from 'node:fs';
+import path from 'node:path';
+import {
+  BADGES_LABEL,
+  LEAVE_DISCARD_LABEL,
+  LEAVE_QUESTION,
+  LEAVE_STAY_LABEL,
+  SCALE_LABEL,
+} from '../../src/panels/character-edit';
+import { SAVE_LABEL } from '../../src/panels/timing-fields';
+import { characterKey } from '../../src/shared/packs';
+import { characterPageHash, panelPageHash } from '../../src/shared/panels';
+import {
+  closeStage,
+  HEALTHY_FRAME,
+  LAUNCH_TIMEOUT_MS,
+  launchStage,
+  makeDirs,
+  PROBE_PACK_ID,
+  probeEntryWithFrame,
+  readStageView,
+  removeDirs,
+  WINDOW_TIMEOUT_MS,
+  windowAt,
+  writeProbePack,
+  type E2eDirs,
+} from './helpers';
+
+/** The contract pack's first character, under the probe's pack id. */
+const KEY = characterKey(PROBE_PACK_ID, 'probe-one');
+
+/** How long the import of the launch argument may take. */
+const INSTALL_TIMEOUT_MS = 30_000;
+
+test.describe.configure({ mode: 'serial' });
+
+let dirs: E2eDirs;
+let app: ElectronApplication;
+let panels: Page;
+
+/** Presses `button` once it is enabled, with a dispatched click. */
+async function press(button: Locator): Promise<void> {
+  await expect(button).toBeEnabled();
+  await button.dispatchEvent('click');
+}
+
+/** Sets the panel's URL fragment, as a navigation link or the tray menu does. */
+async function goTo(hash: string): Promise<void> {
+  await panels.evaluate((next) => {
+    (globalThis as unknown as { location: { hash: string } }).location.hash =
+      next;
+  }, hash);
+}
+
+function currentHash(): Promise<string> {
+  return panels.evaluate(
+    () =>
+      (globalThis as unknown as { location: { hash: string } }).location.hash,
+  );
+}
+
+/** The page the panel shows (App.tsx's `data-page`). */
+function shownPage(): Locator {
+  return panels.locator('main.panel-page');
+}
+
+/** The question about unsaved changes. */
+function leaveQuestion(): Locator {
+  return panels.getByRole('group', { name: LEAVE_QUESTION });
+}
+
+test.beforeAll(async () => {
+  test.setTimeout(
+    LAUNCH_TIMEOUT_MS + WINDOW_TIMEOUT_MS + INSTALL_TIMEOUT_MS + 30_000,
+  );
+  dirs = makeDirs();
+  const awpet = await writeProbePack(
+    dirs.root,
+    probeEntryWithFrame(HEALTHY_FRAME),
+  );
+  app = await launchStage(dirs, awpet);
+  panels = await windowAt(app, 'app://panels/');
+  await expect
+    .poll(
+      async () => Object.keys((await readStageView(panels)).view.characters),
+      { timeout: INSTALL_TIMEOUT_MS },
+    )
+    .toContain(KEY);
+});
+
+// The run log goes with the test results (CI uploads them when a test
+// fails) before the temporary folders are removed.
+test.afterAll(async () => {
+  if (app !== undefined) {
+    await closeStage(app);
+  }
+  if (dirs !== undefined) {
+    if (fs.existsSync(dirs.logs)) {
+      fs.cpSync(
+        dirs.logs,
+        path.join(test.info().project.outputDir, 'character-edit-run-log'),
+        { recursive: true },
+      );
+    }
+    removeDirs(dirs);
+  }
+});
+
+test('改大小後儲存（名牌與標記）: turning 名牌與標記 off and pressing 儲存 makes StageView’s badges false, from the user', async () => {
+  await goTo(characterPageHash(KEY));
+  await expect(shownPage()).toHaveAttribute('data-page', 'character');
+
+  const badges = panels.getByRole('checkbox', { name: BADGES_LABEL });
+  await expect(badges).toBeChecked();
+  await press(badges);
+  await expect(badges).not.toBeChecked();
+  await press(panels.getByRole('button', { name: SAVE_LABEL, exact: true }));
+
+  await expect
+    .poll(async () => {
+      const character = (await readStageView(panels)).view.characters[KEY];
+      return {
+        badges: character?.fixed.badges,
+        source: character?.fixedSources?.badges,
+      };
+    })
+    .toStrictEqual({ badges: false, source: 'user' });
+});
+
+test('有草稿時離開: with 大小 changed, a fragment for 角色包 is held back and asked about; 留下 puts the URL back on the character', async () => {
+  const slider = panels.getByRole('slider', { name: SCALE_LABEL });
+  await expect(slider).toHaveAttribute('aria-valuetext', '100%');
+  await slider.press('ArrowRight');
+  await expect(slider).toHaveAttribute('aria-valuetext', '110%');
+
+  await goTo(panelPageHash('packs'));
+
+  await expect(leaveQuestion()).toBeVisible();
+  await expect(shownPage()).toHaveAttribute('data-page', 'character');
+  await press(leaveQuestion().getByRole('button', { name: LEAVE_STAY_LABEL }));
+  await expect.poll(currentHash).toBe(characterPageHash(KEY));
+  await expect(leaveQuestion()).toHaveCount(0);
+  await expect(shownPage()).toHaveAttribute('data-page', 'character');
+  await expect(slider).toHaveAttribute('aria-valuetext', '110%');
+});
+
+test('有草稿時離開: asked again, 放棄 drops the change and shows 角色包', async () => {
+  await goTo(panelPageHash('packs'));
+
+  await expect(leaveQuestion()).toBeVisible();
+  await press(
+    leaveQuestion().getByRole('button', { name: LEAVE_DISCARD_LABEL }),
+  );
+  await expect(shownPage()).toHaveAttribute('data-page', 'packs');
+  await expect(leaveQuestion()).toHaveCount(0);
+  expect((await readStageView(panels)).view.characters[KEY]?.fixed.scale).toBe(
+    1,
+  );
+});

@@ -6,6 +6,7 @@ import {
 import {
   fixedParamsSchema,
   paramValuesSchema,
+  scaleSchema,
   wanderAreasSchema,
   wanderSchema,
 } from './pack-api';
@@ -191,14 +192,66 @@ export const stageFixedParamsSchema = fixedParamsSchema.extend({
 export type StageFixedParams = z.infer<typeof stageFixedParamsSchema>;
 
 /**
+ * Where a fixed parameter's effective value comes from (Story 5.1): the
+ * user's override (`user`), the manifest character's `defaults` (`pack`),
+ * or the stage default (`stage`). English codes; the panel words them.
+ */
+export const FIXED_SOURCE_CODES = ['user', 'pack', 'stage'] as const;
+
+export const fixedSourceSchema = z.enum(FIXED_SOURCE_CODES);
+
+export type FixedSource = z.infer<typeof fixedSourceSchema>;
+
+/**
+ * A source of `inPool` or `badges`: never `pack`, since a manifest's
+ * `defaults` give neither.
+ */
+const unpackedSourceSchema = fixedSourceSchema.exclude(['pack']);
+
+/**
+ * Where `fixed`'s `scale`, `inPool` and `badges` come from (Story 5.1, the
+ * character editing page), as src/shared/params' fixedSources works them
+ * out. `wander` comes with Story 5.1's second half.
+ */
+export const stageFixedSourcesSchema = z.strictObject({
+  scale: fixedSourceSchema,
+  inPool: unpackedSourceSchema,
+  badges: unpackedSourceSchema,
+});
+
+export type StageFixedSources = z.infer<typeof stageFixedSourcesSchema>;
+
+/**
+ * What 還原預設 brings `fixed`'s `scale` back to (Story 5.1): its value
+ * without the user's override, and where that comes from, the manifest
+ * character's `defaults` (`pack`) or the stage default (`stage`), never
+ * `user` (src/shared/params' scaleDefault). The character editing page
+ * shows it before the reset is saved. `inPool` and `badges` need none: a
+ * manifest gives neither, so theirs is always FIXED_PARAM_DEFAULTS, from
+ * `stage`.
+ */
+export const stageScaleDefaultSchema = z.strictObject({
+  value: scaleSchema,
+  source: fixedSourceSchema.exclude(['user']),
+});
+
+export type StageScaleDefault = z.infer<typeof stageScaleDefaultSchema>;
+
+/**
  * One character's effective values (AD-23): `params`, what the pack gets
  * (each declared key once), and `fixed`, what the stage applies (never
  * handed to the pack). A declared parameter named like a fixed one stays in
- * `params`.
+ * `params`. `fixedSources` (Story 5.1) says where `fixed`'s values come
+ * from, and `scaleDefault` (Story 5.1) what 還原預設 brings `scale` back
+ * to; main/settings always sends both, and they are optional only so a
+ * character written without them (a test fixture) still parses. Like
+ * `fixed`, neither is ever handed to the pack.
  */
 export const stageCharacterSchema = z.strictObject({
   params: paramValuesSchema,
   fixed: stageFixedParamsSchema,
+  fixedSources: stageFixedSourcesSchema.exactOptional(),
+  scaleDefault: stageScaleDefaultSchema.exactOptional(),
 });
 
 export type StageCharacter = z.infer<typeof stageCharacterSchema>;

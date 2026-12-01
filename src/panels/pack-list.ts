@@ -13,6 +13,8 @@
  *   one place they are worked out. Settings of packs or characters that
  *   are not installed stay in settings.json and are not listed.
  * - 加入池子 can be changed whether or not the pack is 上場.
+ * - Each character of a pack that fits this stage's API has 編輯…, a link
+ *   that opens the 角色編輯 page on it (characterPageHash, Story 5.1).
  * - A pack whose `apiVersion` does not fit this stage (installed before
  *   the app changed its API version) says why, in the words an
  *   `api-incompatible` refusal uses (Story 3.5); it is not in the pool
@@ -58,6 +60,7 @@ import {
   type StagePackExport,
   type StagePacks,
 } from '../shared/packs';
+import { characterPageHash } from '../shared/panels';
 import type { SandboxFailureReason } from '../shared/sandbox';
 import {
   isInPool,
@@ -74,6 +77,7 @@ export const PACK_LIST_HEADING = '已安裝';
 export const NO_PACKS_TEXT = '還沒有安裝角色包';
 export const ENABLED_LABEL = '上場';
 export const IN_POOL_LABEL = '加入池子';
+export const EDIT_LINK_LABEL = '編輯…';
 
 /** What a failed change says before its code and message. */
 export const PACK_LIST_PATCH_FAILED = '無法變更角色包設定';
@@ -216,6 +220,14 @@ export interface PackListCharacter {
    * names in `aria-describedby`; null when there is no hint.
    */
   readonly heightHintId: string | null;
+  /**
+   * Where 編輯… goes: the 角色編輯 page on this character
+   * (characterPageHash); null for a pack that does not fit this stage's
+   * API, whose characters cannot be edited (no 編輯…).
+   */
+  readonly editHash: string | null;
+  /** What a screen reader names 編輯… by, the pack and character included. */
+  readonly editAriaLabel: string;
 }
 
 export interface PackListPack {
@@ -232,7 +244,8 @@ export interface PackListPack {
   readonly characters: readonly PackListCharacter[];
 }
 
-function compareIds(a: string, b: string): number {
+/** Code-unit order of two ids: the list's pack order (and the 角色編輯 page's). */
+export function compareIds(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0;
 }
 
@@ -273,6 +286,10 @@ export function packListView(
             },
             heightHint,
             heightHintId: heightHint === null ? null : `${id}:hint`,
+            editHash: pack.compatibility.compatible
+              ? characterPageHash(key)
+              : null,
+            editAriaLabel: `編輯：${pack.name}／${character.name}`,
           };
         }),
       };

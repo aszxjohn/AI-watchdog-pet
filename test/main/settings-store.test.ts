@@ -18,11 +18,13 @@ import {
   SETTINGS_FLUSH_DEBOUNCE_MS,
 } from '../../src/shared/constants';
 import { settingsGet, settingsPatch } from '../../src/shared/ipc';
+import { characterKey, type CharacterKey } from '../../src/shared/packs';
 import {
   isInPool,
   isPackEnabled,
   SETTINGS_DEFAULTS,
   settingsFileSchema,
+  type SetFixedOp,
   type SettingsOp,
   type SettingsPatch,
 } from '../../src/shared/settings';
@@ -1124,6 +1126,49 @@ function poolOp(key: string, value: boolean): SettingsOp {
   };
 }
 
+const CHAR_A = characterKey('pack-a', 'char-a');
+const CHAR_B = characterKey('pack-b', 'char-b');
+
+type FixedValue<P extends SetFixedOp['param']> = Extract<
+  SetFixedOp,
+  { param: P }
+>['value'];
+
+/**
+ * One fixed parameter of `key` set to `value` (null resets it), as an op.
+ * One builder per parameter, looked up by `param`, so TypeScript checks
+ * that `value` fits that parameter.
+ */
+function fixedOp<P extends SetFixedOp['param']>(
+  key: CharacterKey,
+  param: P,
+  value: FixedValue<P>,
+): SetFixedOp {
+  const build: {
+    [Q in SetFixedOp['param']]: (value: FixedValue<Q>) => SetFixedOp;
+  } = {
+    scale: (scale) => ({
+      op: 'setFixed',
+      characterKey: key,
+      param: 'scale',
+      value: scale,
+    }),
+    inPool: (inPool) => ({
+      op: 'setFixed',
+      characterKey: key,
+      param: 'inPool',
+      value: inPool,
+    }),
+    badges: (badges) => ({
+      op: 'setFixed',
+      characterKey: key,
+      param: 'badges',
+      value: badges,
+    }),
+  };
+  return build[param](value);
+}
+
 /** 加入池子 of `key` set to `value`, alone in a patch at `baseRev`. */
 function setPool(baseRev: number, key: string, value: boolean): SettingsPatch {
   return { baseRev, ops: [poolOp(key, value)] };
@@ -1531,6 +1576,11 @@ describe('I/O matrix', () => {
       'a non-boolean inPool',
       { 'pack-a/char-a': { inPool: 0 } },
     ],
+    [
+      'fixedOverrides',
+      'a scale off its grid',
+      { 'pack-a/char-a': { scale: 1.25 } },
+    ],
   ])(
     '壞設定: %s with %s takes its default whole and is backed up; the other fields are kept',
     (field, _label, bad) => {
@@ -1604,8 +1654,36 @@ describe('I/O matrix', () => {
           {
             op: 'setFixed',
             characterKey: 'pack-a/char-a',
+            param: 'wander',
+            value: { enabled: false },
+          },
+        ],
+      },
+    ],
+    [
+      'a setFixed scale off its grid (Story 5.1)',
+      {
+        baseRev: 0,
+        ops: [
+          {
+            op: 'setFixed',
+            characterKey: 'pack-a/char-a',
             param: 'scale',
-            value: 1.5,
+            value: 1.25,
+          },
+        ],
+      },
+    ],
+    [
+      'a setFixed badges that is not a boolean (Story 5.1)',
+      {
+        baseRev: 0,
+        ops: [
+          {
+            op: 'setFixed',
+            characterKey: 'pack-a/char-a',
+            param: 'badges',
+            value: 'off',
           },
         ],
       },
@@ -1767,5 +1845,172 @@ describe('I/O matrix', () => {
       FIXED_OVERRIDES_MAX_ENTRIES,
     );
     expect(isInPool(values, 'pack-new', 'char-new')).toBe(false);
+  });
+
+  // Story 5.1: the character editing page saves scale, inPool and badges
+  // with one patch of setFixed ops; value null resets one.
+  it('改大小後儲存: setFixed scale 1.2 keeps scale 1.2 for that character only and writes it; one patch, one rev', () => {
+    writeFile({
+      schemaVersion: 1,
+      fixedOverrides: { 'pack-a/char-b': { inPool: false } },
+    });
+    const store = load();
+    const onChange = vi.fn();
+    store.onChange(onChange);
+
+    const result = store.patch({
+      baseRev: 0,
+      ops: [fixedOp(CHAR_A, 'scale', 1.2)],
+    });
+
+    expect(result).toStrictEqual({ rev: 1, merged: false, saved: true });
+    expect(onChange).toHaveBeenCalledOnce();
+    expect(store.get().values.fixedOverrides).toStrictEqual({
+      'pack-a/char-a': { scale: 1.2 },
+      'pack-a/char-b': { inPool: false },
+    });
+    expect(flushedFile().fixedOverrides).toStrictEqual({
+      'pack-a/char-a': { scale: 1.2 },
+      'pack-a/char-b': { inPool: false },
+    });
+  });
+
+  it('改大小後儲存: one patch with scale, inPool and badges of one character changes all three at one rev', () => {
+    const store = load();
+
+    const result = store.patch({
+      baseRev: 0,
+      ops: [
+        fixedOp(CHAR_A, 'scale', 0.7),
+        fixedOp(CHAR_A, 'inPool', false),
+        fixedOp(CHAR_A, 'badges', false),
+      ],
+    });
+
+    expect(result.rev).toBe(1);
+    expect(store.get().values.fixedOverrides).toStrictEqual({
+      'pack-a/char-a': { scale: 0.7, inPool: false, badges: false },
+    });
+    expect(settingsFileSchema.safeParse(flushedFile()).success).toBe(true);
+  });
+
+  it('還原預設: value null removes only that parameter; the others stay', () => {
+    writeFile({
+      schemaVersion: 1,
+      fixedOverrides: {
+        'pack-a/char-a': { scale: 1.5, inPool: false, badges: false },
+      },
+    });
+    const store = load();
+
+    store.patch({
+      baseRev: 0,
+      ops: [fixedOp(CHAR_A, 'scale', null), fixedOp(CHAR_A, 'badges', null)],
+    });
+
+    expect(store.get().values.fixedOverrides).toStrictEqual({
+      'pack-a/char-a': { inPool: false },
+    });
+    expect(flushedFile().fixedOverrides).toStrictEqual({
+      'pack-a/char-a': { inPool: false },
+    });
+  });
+
+  it('還原預設: resetting the last parameter removes the entry; a reset of one not kept changes nothing', () => {
+    writeFile({
+      schemaVersion: 1,
+      fixedOverrides: { 'pack-a/char-a': { scale: 1.5 } },
+    });
+    const store = load();
+    const onChange = vi.fn();
+    store.onChange(onChange);
+
+    expect(
+      store.patch({
+        baseRev: 0,
+        ops: [fixedOp(CHAR_B, 'inPool', null)],
+      }).rev,
+    ).toBe(0);
+    expect(onChange).not.toHaveBeenCalled();
+
+    store.patch({ baseRev: 0, ops: [fixedOp(CHAR_A, 'scale', null)] });
+
+    expect(store.get().values.fixedOverrides).toStrictEqual({});
+    expect(flushedFile().fixedOverrides).toStrictEqual({});
+  });
+
+  it('加入池子／名牌設回舞台預設: inPool or badges set to the stage default (on) is removed from fixedOverrides', () => {
+    writeFile({
+      schemaVersion: 1,
+      fixedOverrides: {
+        'pack-a/char-a': { scale: 1.5, inPool: false, badges: false },
+      },
+    });
+    const store = load();
+
+    store.patch({
+      baseRev: 0,
+      ops: [fixedOp(CHAR_A, 'inPool', true), fixedOp(CHAR_A, 'badges', true)],
+    });
+
+    expect(store.get().values.fixedOverrides).toStrictEqual({
+      'pack-a/char-a': { scale: 1.5 },
+    });
+  });
+
+  it('加入池子／名牌設回舞台預設: badges off is kept; badges on again leaves no entry', () => {
+    const store = load();
+
+    store.patch({
+      baseRev: 0,
+      ops: [fixedOp(CHAR_A, 'badges', false)],
+    });
+    expect(store.get().values.fixedOverrides).toStrictEqual({
+      'pack-a/char-a': { badges: false },
+    });
+
+    store.patch({
+      baseRev: 1,
+      ops: [fixedOp(CHAR_A, 'badges', true)],
+    });
+    expect(store.get().values.fixedOverrides).toStrictEqual({});
+  });
+
+  it.each([
+    ['the stage default', 1],
+    ['the smallest', 0.5],
+    ['the largest', 2],
+    ['a pack-suggested value', 0.9],
+  ])(
+    '大小設成任一合法值: a scale equal to %s (%d) is kept as set',
+    (_label, scale) => {
+      const store = load();
+
+      const result = store.patch({
+        baseRev: 0,
+        ops: [fixedOp(CHAR_A, 'scale', scale)],
+      });
+
+      expect(result.rev).toBe(1);
+      expect(store.get().values.fixedOverrides).toStrictEqual({
+        'pack-a/char-a': { scale },
+      });
+    },
+  );
+
+  it('大小設成任一合法值: a scale off the grid is refused by the schema and changes nothing', () => {
+    const store = load();
+    store.patch({ baseRev: 0, ops: [fixedOp(CHAR_A, 'scale', 1.2)] });
+    const before = store.get();
+
+    expect(() =>
+      store.patch({
+        baseRev: 1,
+        ops: [fixedOp(CHAR_A, 'scale', 1.25)],
+      }),
+    ).toThrow();
+
+    expect(store.get().rev).toBe(1);
+    expect(store.get().values).toBe(before.values);
   });
 });

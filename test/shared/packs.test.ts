@@ -5,6 +5,7 @@ import { describe, expect, expectTypeOf, it } from 'vitest';
 import {
   characterKey,
   characterKeySchema,
+  characterLabel,
   PACK_ENTRY_FAILURE_CODES,
   PACK_ENTRY_PROBLEMS,
   PACK_EXPORT_FAILURE_CODES,
@@ -85,6 +86,12 @@ describe('the import limits (chosen 2026-11-16)', () => {
     expect(PACK_IMPORT_MAX_PATH_LENGTH).toBe(255);
     expect(PACK_IMPORT_MAX_PATH_SEGMENTS).toBe(32);
     expect(PACK_REJECTED_NAME_MAX_LENGTH).toBe(200);
+  });
+});
+
+describe('characterLabel (Story 5.1)', () => {
+  it('names a character with its pack: <character name>（<pack name>）', () => {
+    expect(characterLabel('探針甲', '範例包')).toBe('探針甲（範例包）');
   });
 });
 

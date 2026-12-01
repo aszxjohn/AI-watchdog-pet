@@ -2,7 +2,7 @@ import {
   FIXED_OVERRIDES_MAX_ENTRIES,
   PACK_ENABLED_MAX_ENTRIES,
 } from './constants';
-import { FIXED_PARAM_DEFAULTS, packIdSchema } from './pack-api';
+import { FIXED_PARAM_DEFAULTS, packIdSchema, scaleSchema } from './pack-api';
 import { characterKey, characterKeySchema } from './packs';
 import { z } from './zod-setup';
 
@@ -13,10 +13,11 @@ import { z } from './zod-setup';
  *
  * Two settings are kept by key (Story 3.3): `packEnabled` (上場, per pack)
  * and `fixedOverrides` (the fixed parameters the user changed, per
- * character). Each holds only the values that differ from the stage
- * default, is changed one key at a time (`setPackEnabled`, `setFixed`),
- * never by a whole-value `set`, and is read only through isPackEnabled and
- * isInPool below.
+ * character). Each holds only what the user changed (fixedOverrideSchema
+ * says which values count), is changed one key at a time
+ * (`setPackEnabled`, `setFixed`), never by a whole-value `set`, and is read
+ * through isPackEnabled and isInPool below, or (the other fixed
+ * parameters) through main/settings' effective values.
  */
 
 /**
@@ -63,18 +64,21 @@ function keyedRecord<K extends z.ZodType<string>, V extends z.ZodType>(
 }
 
 /**
- * The fixed parameters one character's entry in `fixedOverrides` may hold,
- * each only when it differs from FIXED_PARAM_DEFAULTS. Only `inPool` so far
- * (Story 3.3); Story 3.6 adds `scale` and the rest.
+ * The fixed parameters one character's entry in `fixedOverrides` may hold:
+ * `inPool` (Story 3.3), `scale` and `badges` (Story 5.1). `wander` comes
+ * with Story 5.1's second half.
  *
- * "Differs from FIXED_PARAM_DEFAULTS" holds only for a parameter the
- * manifest cannot give a default (`inPool`, `badges`). For `scale` and
- * `wander`, which a manifest's `defaults` can set, Story 3.6 must compare
- * against the effective default (manifest `defaults` ?? stage default),
- * and compare objects (`wander`) by value, not with `===`.
+ * `inPool` and `badges` are kept only when they differ from
+ * FIXED_PARAM_DEFAULTS: a manifest cannot give them a default, so the stage
+ * default is their only one. `scale` is kept as the user set it, even when
+ * it equals the pack's suggestion or the stage default: main/settings has
+ * no manifest to tell its effective default by, so a value the user saved
+ * counts as theirs until it is reset (`setFixed` with `value: null`).
  */
 export const fixedOverrideSchema = z.strictObject({
+  scale: scaleSchema.exactOptional(),
   inPool: z.boolean().exactOptional(),
+  badges: z.boolean().exactOptional(),
 });
 
 export type FixedOverride = z.infer<typeof fixedOverrideSchema>;
@@ -132,10 +136,11 @@ export const settingsFieldSchemas = {
   packEnabled: keyedRecord(packIdSchema, z.boolean(), PACK_ENABLED_MAX_ENTRIES),
   /**
    * The fixed parameters the user changed, per character key
-   * (`<packId>/<characterId>`), each only where it differs from
-   * FIXED_PARAM_DEFAULTS (Story 3.3), at most FIXED_OVERRIDES_MAX_ENTRIES
-   * characters. A character that is not installed (or is gone from the
-   * pack's new version) keeps its entry. Read it with isInPool.
+   * (`<packId>/<characterId>`), as fixedOverrideSchema keeps them (Stories
+   * 3.3, 5.1), at most FIXED_OVERRIDES_MAX_ENTRIES characters. A character
+   * that is not installed (or is gone from the pack's new version) keeps
+   * its entry. Read `inPool` with isInPool; main/settings works out the
+   * effective values (src/shared/params' effectiveFixed).
    */
   fixedOverrides: keyedRecord(
     characterKeySchema,
@@ -301,18 +306,36 @@ export const setPackEnabledOpSchema = z.strictObject({
   value: z.boolean(),
 });
 
+/** One variant of setFixedOpSchema: `param` with its own `value` schema. */
+function setFixedVariant<P extends string, V extends z.ZodType>(
+  param: P,
+  value: V,
+) {
+  return z.strictObject({
+    op: z.literal('setFixed'),
+    characterKey: characterKeySchema,
+    param: z.literal(param),
+    value: value.nullable(),
+  });
+}
+
 /**
  * `{ op: 'setFixed', characterKey, param, value }`: one fixed parameter of
- * that one character. Only `inPool` so far. A value equal to
- * FIXED_PARAM_DEFAULTS removes the parameter from the character's entry in
- * `fixedOverrides`, and an entry left empty is removed.
+ * that one character, told apart by `param`: `scale` (on SCALE_GRID),
+ * `inPool` or `badges` (booleans). `value: null` resets it: the parameter
+ * is removed from the character's entry in `fixedOverrides`, so its value
+ * goes back to the pack's suggestion or the stage default. An `inPool` or
+ * `badges` equal to FIXED_PARAM_DEFAULTS is removed too; a `scale` is kept
+ * whatever it is (fixedOverrideSchema says why). An entry left empty is
+ * removed.
  */
-export const setFixedOpSchema = z.strictObject({
-  op: z.literal('setFixed'),
-  characterKey: characterKeySchema,
-  param: z.literal('inPool'),
-  value: z.boolean(),
-});
+export const setFixedOpSchema = z.discriminatedUnion('param', [
+  setFixedVariant('scale', scaleSchema),
+  setFixedVariant('inPool', z.boolean()),
+  setFixedVariant('badges', z.boolean()),
+]);
+
+export type SetFixedOp = z.infer<typeof setFixedOpSchema>;
 
 /** One operation of a patch, told apart by `op`. */
 export const settingsOpSchema = z.discriminatedUnion('op', [

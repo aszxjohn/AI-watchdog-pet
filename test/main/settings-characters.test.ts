@@ -62,11 +62,22 @@ const STAGE_FIXED = {
   },
 };
 
-/** The contract pack's two characters, with nothing overridden. */
+/** Every fixed parameter from the stage default (Story 5.1). */
+const STAGE_SOURCES = { scale: 'stage', inPool: 'stage', badges: 'stage' };
+
+/** 還原預設 of a character whose manifest suggests no scale (Story 5.1). */
+const STAGE_SCALE_DEFAULT = { value: 1, source: 'stage' };
+
+/**
+ * The contract pack's two characters, with nothing overridden: probe-two's
+ * manifest suggests scale 0.9.
+ */
 const CONTRACT_CHARACTERS = {
   [ONE]: {
     params: { glow: true, bob: 2, skin: 'probe-one-plain' },
     fixed: STAGE_FIXED,
+    fixedSources: STAGE_SOURCES,
+    scaleDefault: STAGE_SCALE_DEFAULT,
   },
   [TWO]: {
     params: { 'blink-every': 3, mood: 'calm' },
@@ -75,6 +86,8 @@ const CONTRACT_CHARACTERS = {
       scale: 0.9,
       wander: { ...STAGE_FIXED.wander, speed: 'slow' },
     },
+    fixedSources: { ...STAGE_SOURCES, scale: 'pack' },
+    scaleDefault: { value: 0.9, source: 'pack' },
   },
 };
 
@@ -491,6 +504,10 @@ describe('I/O matrix', () => {
         [TWO]: {
           ...CONTRACT_CHARACTERS[TWO],
           fixed: { ...CONTRACT_CHARACTERS[TWO].fixed, inPool: false },
+          fixedSources: {
+            ...CONTRACT_CHARACTERS[TWO].fixedSources,
+            inPool: 'user',
+          },
         },
       },
     ]);
@@ -520,7 +537,81 @@ describe('I/O matrix', () => {
     expect(characters.get().characters[ONE]).toStrictEqual({
       params: { scale: 4 },
       fixed: STAGE_FIXED,
+      fixedSources: STAGE_SOURCES,
+      scaleDefault: STAGE_SCALE_DEFAULT,
     });
+  });
+
+  // Story 5.1: what the character editing page saves, and where each value
+  // comes from.
+  it('改大小後儲存: scale 1.2 in fixedOverrides makes that character’s scale 1.2, from the user; the other character stays', () => {
+    const { settings, characters, heard } = wire();
+
+    settings.set({ fixedOverrides: { [ONE]: { scale: 1.2 } } });
+
+    expect(heard).toHaveLength(1);
+    expect(characters.get().characters[ONE]).toStrictEqual({
+      ...CONTRACT_CHARACTERS[ONE],
+      fixed: { ...STAGE_FIXED, scale: 1.2 },
+      fixedSources: { ...STAGE_SOURCES, scale: 'user' },
+    });
+    expect(characters.get().characters[TWO]).toStrictEqual(
+      CONTRACT_CHARACTERS[TWO],
+    );
+  });
+
+  it('還原預設: once the override is gone, scale goes back to the pack’s suggestion (pack), or else the stage default (stage)', () => {
+    const { settings, characters } = wire({
+      settings: {
+        fixedOverrides: { [ONE]: { scale: 1.2 }, [TWO]: { scale: 1.5 } },
+      },
+    });
+    expect(characters.get().characters[TWO]?.fixed.scale).toBe(1.5);
+    expect(characters.get().characters[TWO]?.fixedSources?.scale).toBe('user');
+    // What 還原預設 will bring back is published while the override holds.
+    expect(characters.get().characters[TWO]?.scaleDefault).toStrictEqual({
+      value: 0.9,
+      source: 'pack',
+    });
+    expect(characters.get().characters[ONE]?.scaleDefault).toStrictEqual(
+      STAGE_SCALE_DEFAULT,
+    );
+
+    settings.set({ fixedOverrides: {} });
+
+    expect(characters.get()).toStrictEqual({ characters: CONTRACT_CHARACTERS });
+  });
+
+  it('大小設成任一合法值: an override equal to the pack’s suggestion still counts as the user’s, and listeners hear the change of source', () => {
+    const { settings, characters, heard } = wire();
+
+    settings.set({ fixedOverrides: { [TWO]: { scale: 0.9 } } });
+
+    expect(characters.get().characters[TWO]?.fixed).toStrictEqual(
+      CONTRACT_CHARACTERS[TWO].fixed,
+    );
+    expect(characters.get().characters[TWO]?.fixedSources).toStrictEqual({
+      ...STAGE_SOURCES,
+      scale: 'user',
+    });
+    expect(heard).toHaveLength(1);
+  });
+
+  it('加入池子／名牌設回舞台預設: badges off in fixedOverrides turns that character’s badges off, from the user; with no entry they are on, from the stage', () => {
+    const { settings, characters } = wire({
+      settings: { fixedOverrides: { [ONE]: { badges: false } } },
+    });
+    expect(characters.get().characters[ONE]?.fixed.badges).toBe(false);
+    expect(characters.get().characters[ONE]?.fixedSources).toStrictEqual({
+      ...STAGE_SOURCES,
+      badges: 'user',
+    });
+
+    settings.set({ fixedOverrides: {} });
+
+    expect(characters.get().characters[ONE]).toStrictEqual(
+      CONTRACT_CHARACTERS[ONE],
+    );
   });
 
   it('換版本: another version that declares other parameters: the characters follow its manifest', () => {
@@ -540,6 +631,8 @@ describe('I/O matrix', () => {
     expect(characters.get().characters[TWO]).toStrictEqual({
       params: { shy: false },
       fixed: STAGE_FIXED,
+      fixedSources: STAGE_SOURCES,
+      scaleDefault: STAGE_SCALE_DEFAULT,
     });
     expect(heard).toHaveLength(1);
   });
@@ -781,6 +874,52 @@ describe('with main/packs and StageView, as main.ts wires them', () => {
         ...STAGE_FIXED,
         scale: 1.8,
       });
+      settings.flushSync();
+    });
+
+    it('改大小後儲存: a settings patch with setFixed scale 1.2 and badges off reaches StageView as that character’s values and sources; value null puts the pack’s suggestion back', async () => {
+      const { settings, packs, hub, deltas } = wireStage();
+      await install(packs);
+
+      settings.patch({
+        baseRev: 0,
+        ops: [
+          {
+            op: 'setFixed',
+            characterKey: TWO,
+            param: 'scale',
+            value: 1.2,
+          },
+          {
+            op: 'setFixed',
+            characterKey: TWO,
+            param: 'badges',
+            value: false,
+          },
+        ],
+      });
+
+      expect(hub.snapshot().view.characters[TWO]).toStrictEqual({
+        ...CONTRACT_CHARACTERS[TWO],
+        fixed: { ...CONTRACT_CHARACTERS[TWO].fixed, scale: 1.2, badges: false },
+        fixedSources: { scale: 'user', inPool: 'stage', badges: 'user' },
+      });
+      expect(hub.snapshot().view.characters[ONE]).toStrictEqual(
+        CONTRACT_CHARACTERS[ONE],
+      );
+
+      settings.patch({
+        baseRev: 1,
+        ops: [
+          { op: 'setFixed', characterKey: TWO, param: 'scale', value: null },
+          { op: 'setFixed', characterKey: TWO, param: 'badges', value: null },
+        ],
+      });
+
+      expect(hub.snapshot().view.characters).toStrictEqual(CONTRACT_CHARACTERS);
+      for (const delta of deltas()) {
+        expect(stageViewDeltaSchema.safeParse(delta).success).toBe(true);
+      }
       settings.flushSync();
     });
 

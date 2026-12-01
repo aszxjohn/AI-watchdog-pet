@@ -16,13 +16,14 @@
  *
  * Changes arrive only as patches. `set` replaces a field; `setPackEnabled`
  * and `setFixed` change one key of a keyed setting (`packEnabled`,
- * `fixedOverrides`), removing it when the value is the stage default, so
- * the file holds only what differs. A patch whose result fails the schema
- * (a keyed setting over its most entries) throws and changes nothing. A
- * patch shows up in get() and onChange immediately; the file is written
- * once SETTINGS_FLUSH_DEBOUNCE_MS after the
- * first change not yet on disk, always to a temp file renamed over
- * settings.json (main/persist). flushSync() writes whatever is pending
+ * `fixedOverrides`), removing it when the value is the stage default or is
+ * reset with `null` (a fixed parameter's `scale` only when reset; see
+ * withFixed), so the file holds only what the user changed. A patch whose
+ * result fails the schema (a keyed setting over its most entries) throws
+ * and changes nothing. A patch shows up in get() and onChange immediately;
+ * the file is written once SETTINGS_FLUSH_DEBOUNCE_MS after the first
+ * change not yet on disk, always to a temp file renamed over settings.json
+ * (main/persist). flushSync() writes whatever is pending
  * right now (app quit). A failed write is logged, its temp file removed,
  * and the values kept in memory for the next flush.
  *
@@ -48,6 +49,7 @@ import {
   settingsPatchSchema,
   settingsValuesSchema,
   type FixedOverride,
+  type SetFixedOp,
   type SettingsOp,
   type SettingsPatch,
   type SettingsPatchResult,
@@ -179,9 +181,47 @@ function withEntry<T>(
 }
 
 /**
+ * A character's `fixedOverrides` entry after `op`, a new object: the
+ * parameter is removed when `op.value` is null (reset, Story 5.1), and an
+ * `inPool` or `badges` equal to FIXED_PARAM_DEFAULTS is removed too (a
+ * manifest cannot default them, so the stage default is their only one).
+ * A `scale` is kept as set, even when it equals the pack's suggestion or
+ * the stage default: this store has no manifest to tell its effective
+ * default by, so a saved value counts as the user's until it is reset.
+ */
+function withFixed(entry: FixedOverride, op: SetFixedOp): FixedOverride {
+  const next: FixedOverride = { ...entry };
+  switch (op.param) {
+    case 'scale':
+      if (op.value === null) {
+        delete next.scale;
+      } else {
+        next.scale = op.value;
+      }
+      break;
+    case 'inPool':
+    case 'badges':
+      if (op.value === null || op.value === FIXED_PARAM_DEFAULTS[op.param]) {
+        delete next[op.param];
+      } else {
+        next[op.param] = op.value;
+      }
+      break;
+    default: {
+      // A parameter added to setFixedOpSchema must be handled above.
+      const unreachable: never = op;
+      return unreachable;
+    }
+  }
+  return next;
+}
+
+/**
  * Applies one op to `next`, a copy of the values being built: `set`
- * replaces its field; `setPackEnabled` and `setFixed` change one key,
- * keeping only a value that differs from the stage default.
+ * replaces its field; `setPackEnabled` changes one key, keeping only a
+ * value that differs from the stage default; `setFixed` changes one
+ * parameter of one character (withFixed), and an entry left empty is
+ * removed.
  */
 function applyOp(next: Record<string, unknown>, op: SettingsOp): void {
   switch (op.op) {
@@ -196,20 +236,13 @@ function applyOp(next: Record<string, unknown>, op: SettingsOp): void {
       );
       return;
     case 'setFixed': {
-      // Dropping the parameter when it equals FIXED_PARAM_DEFAULTS is right
-      // only for one the manifest cannot give a default (`inPool`). Story
-      // 3.6's `scale` and `wander` can be defaulted by the manifest: compare
-      // them against the effective default (manifest `defaults` ?? stage
-      // default), and `wander`, an object, by value rather than `===`.
       const overrides = next.fixedOverrides as SettingsValues['fixedOverrides'];
-      const entry: FixedOverride = Object.hasOwn(overrides, op.characterKey)
-        ? { ...overrides[op.characterKey] }
-        : {};
-      if (op.value === FIXED_PARAM_DEFAULTS[op.param]) {
-        delete entry[op.param];
-      } else {
-        entry[op.param] = op.value;
-      }
+      const entry = withFixed(
+        (Object.hasOwn(overrides, op.characterKey)
+          ? overrides[op.characterKey]
+          : undefined) ?? {},
+        op,
+      );
       next.fixedOverrides = withEntry<FixedOverride>(
         overrides,
         op.characterKey,

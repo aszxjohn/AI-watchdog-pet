@@ -346,3 +346,12 @@
 - source_spec: `_bmad-output/implementation-artifacts/spec-3-9-probe-e2e.md`
   summary: 「管理 session」頁的 e2e：2 個 session，在頁面上實際按「全部釋放（N）」與確認、「全部顯示（M）」、每列的鎖定勾選框與「鎖定展示」開關，用 StageView 與 DOM 斷言結果（含鎖定展示開著時釋放類按鈕全部停用、取消最後一勾時鎖定自動關掉）
   evidence: 使用者 2026-11-27 原本選擇併入 Story 3.9 探針 e2e，spec 寫完約 3,700 token，改選拆開。規劃時的做法可沿用：面板操作用 `locator.dispatchEvent('click')`（舞台視窗蓋在面板上，`click()` 的 rAF 穩定檢查可能卡住）、換頁用 `location.hash = panelPageHash('sessions')`、兩個 session 名稱可能相同所以用 `sessionRows(view)` 算出第幾列再定位、標籤從 `src/panels/session-rows.ts` import；工具列在 `App.tsx:384-470`、表格列在 `:547-610`。
+- source_spec: `_bmad-output/implementation-artifacts/spec-5-1-character-edit-fixed-params.md`
+  summary: Story 5.1（下）：角色編輯頁的遊走偏好四欄（是否遊走、九宮格偏好區域可多選、活動量、速度），含逐欄來源、還原預設、儲存與離開前確認，並把 `wander` 加進 `fixedOverrides`、`setFixed` 與 `fixedSources`
+  evidence: 使用者 2026-12-01 選擇把 5.1 拆兩段：遊走欄位最複雜（九宮格、逐欄來源），畫面上的效果也要等 A 線 4.1；上段先做編輯頁、三個入口，以及大小、加入池子、名牌與標記。
+- source_spec: `_bmad-output/implementation-artifacts/spec-5-1-character-edit-fixed-params.md`
+  summary: settings.json 沒有向前相容：舊版 build 讀到新版加的 `fixedOverrides` 欄位（5.1 的 `scale`、`badges`），會把整個 `fixedOverrides` 當壞欄位退回預設（另存 `.broken-` 備份），連「加入池子」也一起不見
+  evidence: 5.1 審查 E6。舊版的 `fixedOverrideSchema` 是 strictObject；升 `schemaVersion` 只會讓舊版把整個檔當壞檔。兩線並行時最容易遇到：A 線 worktree 的 build 還沒合併 5.1，用同一個 userData 啟動就會觸發。可選做法：載入時對 keyed 設定逐項驗證、只丟壞掉的項目，或保留不認得的欄位原樣寫回。
+- source_spec: `_bmad-output/implementation-artifacts/spec-5-1-character-edit-fixed-params.md`
+  summary: `display-options.test.ts`、`pack-list.test.ts`、`timing-fields.test.ts` 各有一份 `manualPatch`，改用 5.1 新增的 `test/helpers/manual-patch.ts`
+  evidence: 5.1 審查 B11。`pack-list.test.ts` A 線 4.1 也在改，兩線都合併後再統一，避免合併衝突。

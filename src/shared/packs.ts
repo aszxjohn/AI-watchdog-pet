@@ -87,6 +87,18 @@ export const characterKeySchema = z.custom<CharacterKey>(
   { message: 'a character key is <packId>/<characterId>' },
 );
 
+/**
+ * How a character is named where characters of every pack are listed
+ * together (the 示範模式 menu, the character editing page's picker):
+ * `<character name>（<pack name>）`. The one place this is worded.
+ */
+export function characterLabel(
+  characterName: string,
+  packName: string,
+): string {
+  return `${characterName}（${packName}）`;
+}
+
 /** What the stage keeps of one character of an installed pack. */
 export const packCharacterSummarySchema = z.strictObject({
   id: idSchema,

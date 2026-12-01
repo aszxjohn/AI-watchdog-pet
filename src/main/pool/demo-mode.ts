@@ -38,6 +38,7 @@
 import {
   characterKey,
   type CharacterKey,
+  characterLabel,
   type StagePack,
 } from '../../shared/packs';
 import type {
@@ -56,7 +57,7 @@ export const DEMO_START_STATE: StateCode = 'idle';
 /** One character the 示範模式 menu lists. */
 export interface DemoCharacter {
   readonly key: CharacterKey;
-  /** What the menu shows: `<character name>（<pack name>）`. */
+  /** What the menu shows: characterLabel, `<character name>（<pack name>）`. */
   readonly label: string;
 }
 
@@ -146,7 +147,7 @@ export function demoCharactersOf(
       pack.characters.map(
         (character): DemoCharacter => ({
           key: characterKey(pack.id, character.id),
-          label: `${character.name}（${pack.name}）`,
+          label: characterLabel(character.name, pack.name),
         }),
       ),
     );

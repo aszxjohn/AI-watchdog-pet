@@ -284,12 +284,13 @@ function demoItem(id: string, handlers = actions(), demo = OFF) {
 }
 
 describe('tray menu template', () => {
-  it('lists 管理 session, 角色包, 舞台設定, 示範模式, a separator and 結束', () => {
+  it('lists 管理 session, 角色包, 舞台設定, 角色編輯, 示範模式, a separator and 結束', () => {
     const template = trayMenuTemplate(actions(), DEMO_MENU_OFF);
     expect(template.map((item) => item.type ?? item.label)).toStrictEqual([
       '管理 session',
       '角色包',
       '舞台設定',
+      '角色編輯',
       '示範模式',
       'separator',
       '結束',
@@ -302,6 +303,7 @@ describe('tray menu template', () => {
     [0, 'sessions'],
     [1, 'packs'],
     [2, 'settings'],
+    [3, 'character'],
   ] as const)('item %i opens the %s page', (index, page) => {
     const handlers = actions();
     const item = trayMenuTemplate(handlers, OFF)[index];
@@ -313,7 +315,7 @@ describe('tray menu template', () => {
 
   it('結束 quits', () => {
     const handlers = actions();
-    const item = trayMenuTemplate(handlers, OFF)[5];
+    const item = trayMenuTemplate(handlers, OFF).at(-1);
     expect(item?.id).toBe('quit');
     click(item);
     expect(handlers.quit).toHaveBeenCalledOnce();
@@ -339,6 +341,7 @@ describe('tray menu template', () => {
       'open-sessions',
       'open-packs',
       'open-settings',
+      'open-character',
       'demo',
       'separator',
       'quit',
@@ -599,6 +602,7 @@ describe('createTray', () => {
       '管理 session',
       '角色包',
       '舞台設定',
+      '角色編輯',
       '示範模式',
       undefined,
       '結束',

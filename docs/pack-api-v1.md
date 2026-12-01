@@ -285,7 +285,7 @@ zip -r -X contract-pack.awpet contract-pack -x '*.DS_Store'
 
 遊走本身在 Epic 4 才加入。
 
-`badges` 目前一律是開的：使用者調整固定參數的設定與介面在角色編輯頁加入（Epic 5），在那之前沒有地方可以關。
+使用者可以在面板的角色編輯頁逐角色調整 `scale`、`inPool` 與 `badges`（例如關掉名牌與標記），也可以還原成 manifest 的 `defaults` 或舞台預設；調整值只存在舞台的設定裡，不寫進角色包，也不會傳給包。使用者存過的 `scale` 一律算使用者的設定，即使當時剛好等於 `defaults.scale`；之後包的新版本改了 `defaults.scale`，這個角色仍照使用者存的值，直到使用者按「還原預設」。`wander` 的調整之後加入，在那之前一律照 manifest 的 `defaults` 與舞台預設。
 
 ### 5.2 推薦身高
 

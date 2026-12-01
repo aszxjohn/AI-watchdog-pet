@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
-  currentHashPage,
-  followHashPage,
+  currentHashTarget,
+  followHashTarget,
   type HashTarget,
 } from '../../src/panels/hash-page';
-import type { PanelPageId } from '../../src/shared/panels';
+import type { PanelTarget } from '../../src/shared/panels';
 
 /** A stand-in for `window`: a fragment and its hashchange listeners. */
 function fakeWindow(hash: string) {
@@ -31,56 +31,62 @@ function fakeWindow(hash: string) {
   };
 }
 
-describe('currentHashPage', () => {
+describe('currentHashTarget', () => {
   it.each([
-    ['#/sessions', 'sessions'],
-    ['#/packs', 'packs'],
-    ['#/settings', 'settings'],
-    ['', 'sessions'],
-    ['#/editor', 'sessions'],
-    ['#packs', 'sessions'],
-  ] as const)('%j -> %s', (hash, page) => {
-    expect(currentHashPage(fakeWindow(hash).target)).toBe(page);
+    ['#/sessions', { page: 'sessions' }],
+    ['#/packs', { page: 'packs' }],
+    ['#/settings', { page: 'settings' }],
+    ['#/character', { page: 'character' }],
+    [
+      '#/character/sample-pack/unit-a',
+      { page: 'character', character: 'sample-pack/unit-a' },
+    ],
+    ['', { page: 'sessions' }],
+    ['#/editor', { page: 'sessions' }],
+    ['#packs', { page: 'sessions' }],
+    ['#/character/not a key', { page: 'sessions' }],
+  ] as const)('%j -> %j', (hash, expected) => {
+    expect(currentHashTarget(fakeWindow(hash).target)).toStrictEqual(expected);
   });
 });
 
-describe('followHashPage', () => {
-  it('reports the initial page at once', () => {
+describe('followHashTarget', () => {
+  it('reports the initial target at once', () => {
     const win = fakeWindow('#/packs');
-    const onPage = vi.fn<(page: PanelPageId) => void>();
-    followHashPage(win.target, onPage);
-    expect(onPage.mock.calls).toStrictEqual([['packs']]);
+    const onTarget = vi.fn<(next: PanelTarget) => void>();
+    followHashTarget(win.target, onTarget);
+    expect(onTarget.mock.calls).toStrictEqual([[{ page: 'packs' }]]);
   });
 
-  it('reports the page after each hashchange', () => {
+  it('reports the target after each hashchange, the character included', () => {
     const win = fakeWindow('#/sessions');
-    const onPage = vi.fn<(page: PanelPageId) => void>();
-    followHashPage(win.target, onPage);
-    win.navigate('#/settings');
+    const onTarget = vi.fn<(next: PanelTarget) => void>();
+    followHashTarget(win.target, onTarget);
+    win.navigate('#/character/sample-pack/unit-b');
     win.navigate('#/packs');
-    expect(onPage.mock.calls).toStrictEqual([
-      ['sessions'],
-      ['settings'],
-      ['packs'],
+    expect(onTarget.mock.calls).toStrictEqual([
+      [{ page: 'sessions' }],
+      [{ page: 'character', character: 'sample-pack/unit-b' }],
+      [{ page: 'packs' }],
     ]);
   });
 
   it('falls back to sessions for an unknown fragment', () => {
     const win = fakeWindow('#/packs');
-    const onPage = vi.fn<(page: PanelPageId) => void>();
-    followHashPage(win.target, onPage);
+    const onTarget = vi.fn<(next: PanelTarget) => void>();
+    followHashTarget(win.target, onTarget);
     win.navigate('#/no-such-page');
-    expect(onPage).toHaveBeenLastCalledWith('sessions');
+    expect(onTarget).toHaveBeenLastCalledWith({ page: 'sessions' });
   });
 
   it('stops listening once cleaned up', () => {
     const win = fakeWindow('#/sessions');
-    const onPage = vi.fn<(page: PanelPageId) => void>();
-    const stop = followHashPage(win.target, onPage);
+    const onTarget = vi.fn<(next: PanelTarget) => void>();
+    const stop = followHashTarget(win.target, onTarget);
     expect(win.listeners.size).toBe(1);
     stop();
     expect(win.listeners.size).toBe(0);
     win.navigate('#/packs');
-    expect(onPage).toHaveBeenCalledOnce();
+    expect(onTarget).toHaveBeenCalledOnce();
   });
 });

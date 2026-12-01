@@ -11,6 +11,7 @@ import { ADAPTER_HEALTH_CODES, SOURCE_CODES } from '../../src/shared/sources';
 import {
   applyStageViewDelta,
   DISPLAY_LABEL_MAX_LENGTH,
+  FIXED_SOURCE_CODES,
   displayIdSchema,
   stageAdapterSchema,
   stageAdaptersSchema,
@@ -133,6 +134,16 @@ const CHARACTERS = {
     params: {},
     fixed: { ...FIXED, scale: 0.9, wander: { ...FIXED.wander, speed: 'slow' } },
   },
+};
+/** probe-b with where its fixed parameters come from (Story 5.1). */
+const WITH_SOURCES = {
+  ...CHARACTERS['sample-pack/probe-b'],
+  fixedSources: { scale: 'pack', inPool: 'stage', badges: 'stage' },
+};
+/** probe-b also with what 還原預設 brings its scale back to (Story 5.1). */
+const WITH_DEFAULT = {
+  ...WITH_SOURCES,
+  scaleDefault: { value: 0.9, source: 'pack' },
 };
 
 describe('displayIdSchema', () => {
@@ -367,8 +378,66 @@ describe('stageCharactersSchema (Story 3.6)', () => {
         ...CHARACTERS,
       },
     ],
+    [
+      'a character with where its fixed parameters come from (Story 5.1)',
+      { 'sample-pack/probe-b': WITH_SOURCES },
+    ],
+    [
+      'every source of scale, and both of inPool and badges',
+      {
+        'sample-pack/probe-a': {
+          ...WITH_SOURCES,
+          fixedSources: { scale: 'stage', inPool: 'user', badges: 'stage' },
+        },
+        'sample-pack/probe-b': {
+          ...WITH_SOURCES,
+          fixedSources: { scale: 'user', inPool: 'stage', badges: 'user' },
+        },
+      },
+    ],
   ])('round-trips %s', (_label, value) => {
     expectRoundTrip(stageCharactersSchema, value);
+  });
+
+  it.each([
+    ['inPool from the pack', { ...WITH_SOURCES.fixedSources, inPool: 'pack' }],
+    ['badges from the pack', { ...WITH_SOURCES.fixedSources, badges: 'pack' }],
+    ['an unknown source', { ...WITH_SOURCES.fixedSources, scale: 'manifest' }],
+    ['a source missing', { scale: 'pack', inPool: 'stage' }],
+    [
+      'a wander source (not yet)',
+      { ...WITH_SOURCES.fixedSources, wander: 'stage' },
+    ],
+    ['undefined', undefined],
+    ['null', null],
+  ])('rejects fixedSources with %s', (_label, fixedSources) => {
+    expectRejected(stageCharactersSchema, {
+      'sample-pack/probe-b': { ...WITH_SOURCES, fixedSources },
+    });
+  });
+
+  it.each([
+    ['from the pack', WITH_DEFAULT.scaleDefault],
+    ['from the stage', { value: 1, source: 'stage' }],
+  ])('round-trips a scaleDefault %s', (_label, scaleDefault) => {
+    expectRoundTrip(stageCharactersSchema, {
+      'sample-pack/probe-b': { ...WITH_DEFAULT, scaleDefault },
+    });
+  });
+
+  it.each([
+    ['from the user', { value: 0.9, source: 'user' }],
+    ['off the grid', { value: 1.25, source: 'pack' }],
+    ['a value missing', { source: 'stage' }],
+    ['null', null],
+  ])('rejects a scaleDefault %s', (_label, scaleDefault) => {
+    expectRejected(stageCharactersSchema, {
+      'sample-pack/probe-b': { ...WITH_DEFAULT, scaleDefault },
+    });
+  });
+
+  it('uses English codes for the sources', () => {
+    expect(FIXED_SOURCE_CODES).toStrictEqual(['user', 'pack', 'stage']);
   });
 
   it.each([

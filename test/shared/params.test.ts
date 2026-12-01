@@ -13,9 +13,15 @@ import {
   effectiveFixed,
   effectiveParams,
   type FixedParamsOverride,
+  fixedSources,
+  scaleDefault,
 } from '../../src/shared/params';
 import { fixedOverrideSchema } from '../../src/shared/settings';
-import { stageFixedParamsSchema } from '../../src/shared/stage-view';
+import {
+  stageFixedParamsSchema,
+  stageFixedSourcesSchema,
+  stageScaleDefaultSchema,
+} from '../../src/shared/stage-view';
 
 /** One declaration of each type, as a manifest declares them. */
 const DECLS: ParamDecl[] = [
@@ -212,6 +218,117 @@ describe('effectiveFixed', () => {
   it("takes settings' fixedOverrides entries as they are kept", () => {
     const kept = fixedOverrideSchema.parse({ inPool: false });
     expect(effectiveFixed(undefined, kept).inPool).toBe(false);
+  });
+});
+
+describe('fixedSources (Story 5.1)', () => {
+  it('scale: the override (user), else the manifest default (pack), else the stage default (stage)', () => {
+    expect(fixedSources({ scale: 0.8 }, { scale: 1.2 }).scale).toBe('user');
+    expect(fixedSources({ scale: 0.8 }, {}).scale).toBe('pack');
+    expect(fixedSources({ scale: 0.8 }, undefined).scale).toBe('pack');
+    expect(fixedSources({}, {}).scale).toBe('stage');
+    expect(fixedSources(undefined, undefined).scale).toBe('stage');
+  });
+
+  it('inPool and badges: the override (user), else the stage default; never pack', () => {
+    expect(
+      fixedSources({ scale: 0.8 }, { inPool: false, badges: false }),
+    ).toStrictEqual({ scale: 'pack', inPool: 'user', badges: 'user' });
+    expect(fixedSources({ scale: 0.8 }, { scale: 1.2 })).toStrictEqual({
+      scale: 'user',
+      inPool: 'stage',
+      badges: 'stage',
+    });
+  });
+
+  it('does not count an override effectiveFixed passes over', () => {
+    const override = {
+      scale: 1.25,
+      inPool: 'no',
+      badges: 0,
+    } as unknown as FixedParamsOverride;
+    expect(fixedSources({ scale: 0.8 }, override)).toStrictEqual({
+      scale: 'pack',
+      inPool: 'stage',
+      badges: 'stage',
+    });
+    expect(fixedSources(undefined, override).scale).toBe('stage');
+  });
+
+  it('answers a frozen value the StageView schema takes', () => {
+    const sources = fixedSources({ scale: 0.8 }, { badges: false });
+    expect(Object.isFrozen(sources)).toBe(true);
+    expect(stageFixedSourcesSchema.safeParse(sources).success).toBe(true);
+  });
+
+  // scale's source names the value effectiveFixed took: the override's
+  // (1.2), the manifest's (0.8) or the stage's (1), all different, so a
+  // wrong source shows. inPool and badges may equal the stage default
+  // (true), where the value cannot tell the source, so their source is
+  // checked against the expected code.
+  const SCALES = [undefined, 1.2, 1.25, 'x'];
+  const MANIFEST_SCALES = [undefined, 0.8];
+  const FLAGS = [
+    [undefined, 'stage'],
+    [false, 'user'],
+    [true, 'user'],
+    ['no', 'stage'],
+    [0, 'stage'],
+  ] as const;
+  it.each(
+    SCALES.flatMap((scale) =>
+      MANIFEST_SCALES.flatMap((manifestScale) =>
+        FLAGS.map(
+          ([flag, source]) => [scale, manifestScale, flag, source] as const,
+        ),
+      ),
+    ),
+  )(
+    'agrees with effectiveFixed: override scale %j, manifest scale %j, inPool and badges %j (from %s)',
+    (scale, manifestScale, flag, flagSource) => {
+      const override = {
+        ...(scale === undefined ? {} : { scale }),
+        ...(flag === undefined ? {} : { inPool: flag, badges: flag }),
+      } as unknown as FixedParamsOverride;
+      const defaults =
+        manifestScale === undefined ? {} : { scale: manifestScale };
+      const fixed = effectiveFixed(defaults, override);
+      const sources = fixedSources(defaults, override);
+      const scaleFrom = {
+        user: override.scale,
+        pack: defaults.scale,
+        stage: FIXED_PARAM_DEFAULTS.scale,
+      };
+
+      expect(fixed.scale).toBe(scaleFrom[sources.scale]);
+      for (const param of ['inPool', 'badges'] as const) {
+        expect(sources[param], param).toBe(flagSource);
+        expect(fixed[param], param).toBe(
+          flagSource === 'user' ? flag : FIXED_PARAM_DEFAULTS[param],
+        );
+      }
+    },
+  );
+});
+
+describe('scaleDefault (Story 5.1)', () => {
+  it('還原預設: the manifest default (pack), else the stage default (stage), whatever the user saved', () => {
+    expect(scaleDefault({ scale: 0.8 })).toStrictEqual({
+      value: 0.8,
+      source: 'pack',
+    });
+    expect(scaleDefault({})).toStrictEqual({ value: 1, source: 'stage' });
+    expect(scaleDefault(undefined)).toStrictEqual({
+      value: 1,
+      source: 'stage',
+    });
+  });
+
+  it('passes over a manifest default effectiveFixed passes over, and answers a frozen value the StageView schema takes', () => {
+    const offGrid = scaleDefault({ scale: 1.25 });
+    expect(offGrid).toStrictEqual({ value: 1, source: 'stage' });
+    expect(Object.isFrozen(offGrid)).toBe(true);
+    expect(stageScaleDefaultSchema.safeParse(offGrid).success).toBe(true);
   });
 });
 

@@ -1,14 +1,18 @@
 /**
- * Which panel page the URL fragment selects, following later changes. Main
- * opens or switches the panel by loading `#/<page id>`, and the side
- * navigation links change it, so this listener is what makes a tray menu
- * choice show up on screen. No React and no DOM types, so it is unit-tested
- * under Node.
+ * What the URL fragment selects, following later changes: a panel page
+ * and, on the character editing page (Story 5.1), the character
+ * (panelTargetFromHash). Main opens or switches the panel by loading
+ * `#/<page id>`, and the side navigation links, the 角色包 page's 編輯…
+ * links and the editing page's character picker change it, so this
+ * listener is what makes a tray menu choice show up on screen. Whether the
+ * panel shows the target at once or first asks about unsaved changes is
+ * panelNavigation's (character-edit.ts). No React and no DOM types, so it
+ * is unit-tested under Node.
  */
 import {
   MAIN_PANEL_PAGE,
-  panelPageFromHash,
-  type PanelPageId,
+  panelTargetFromHash,
+  type PanelTarget,
 } from '../shared/panels';
 
 /** The parts of `window` this reads. */
@@ -18,21 +22,24 @@ export interface HashTarget {
   removeEventListener(type: 'hashchange', listener: () => void): void;
 }
 
-/** The page `target`'s fragment selects; the main page for any other. */
-export function currentHashPage(target: HashTarget): PanelPageId {
-  return panelPageFromHash(target.location.hash) ?? MAIN_PANEL_PAGE;
+/** What any fragment panelTargetFromHash does not read selects. */
+const MAIN_TARGET: PanelTarget = Object.freeze({ page: MAIN_PANEL_PAGE });
+
+/** What `target`'s fragment selects; the main page for any other. */
+export function currentHashTarget(target: HashTarget): PanelTarget {
+  return panelTargetFromHash(target.location.hash) ?? MAIN_TARGET;
 }
 
 /**
- * Calls `onPage` with the current page, then again on every `hashchange`.
- * Returns a function that stops listening.
+ * Calls `onTarget` with the current target, then again on every
+ * `hashchange`. Returns a function that stops listening.
  */
-export function followHashPage(
+export function followHashTarget(
   target: HashTarget,
-  onPage: (page: PanelPageId) => void,
+  onTarget: (next: PanelTarget) => void,
 ): () => void {
   const listener = (): void => {
-    onPage(currentHashPage(target));
+    onTarget(currentHashTarget(target));
   };
   target.addEventListener('hashchange', listener);
   listener();
