@@ -1,0 +1,7 @@
+# Folders that ripgrep-based search (including Claude Code's Grep and Glob)
+# skips by default. Searching one of these paths explicitly still works.
+# Why: a repo-wide search for a symbol otherwise returns mostly hits from
+# planning docs, prototypes and asset packs, not from the code itself.
+_bmad-output/
+prototypes/
+packs/

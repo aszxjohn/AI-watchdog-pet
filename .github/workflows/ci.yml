@@ -39,6 +39,8 @@ jobs:
 
       - run: npm run typecheck
       - run: npm run lint
+      # CODEMAP.md is generated; fail when it no longer matches the code.
+      - run: npm run codemap:check
       - run: npm test
       - run: npm run depcruise
 
