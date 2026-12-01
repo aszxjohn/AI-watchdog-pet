@@ -2,6 +2,7 @@
  * Runtime constants (AD-26). Each one is defined here once; every process
  * imports it from here instead of repeating the literal.
  */
+import type { Wander } from './pack-api/fixed-params';
 
 /**
  * The product name as shown to the user: tray tooltip, window title, panel
@@ -403,10 +404,11 @@ export const BITMAP_MAX_PER_SECOND = TICK_HZ + 6;
 export const FRAME_EVENTS_MAX = 256;
 
 /**
- * Until characters wander (Epic 4), they stand in one row near the bottom
- * right of the canvas (Story 3.6): the first actor rightmost,
- * STAGE_ROW_RIGHT_MARGIN DIP from the world's right edge, their feet
- * STAGE_ROW_BOTTOM_MARGIN DIP above its bottom edge (past a Windows
+ * world/layout.ts's row (Story 3.6), buildScene's default placing (the
+ * overlay places the actors by wandering since Story 4.1, world/wander.ts:
+ * WANDER_*): one row near the bottom right of the canvas, the first actor
+ * rightmost, STAGE_ROW_RIGHT_MARGIN DIP from the world's right edge, their
+ * feet STAGE_ROW_BOTTOM_MARGIN DIP above its bottom edge (past a Windows
  * taskbar of 48 DIP or a bottom macOS Dock), each as wide as its `bounds`
  * times its 大小 and STAGE_ROW_GAP DIP from the next. One that does not fit
  * is not drawn.
@@ -418,3 +420,54 @@ export const STAGE_ROW_BOTTOM_MARGIN = 96;
 
 /** See STAGE_ROW_RIGHT_MARGIN. */
 export const STAGE_ROW_GAP = 16;
+
+/**
+ * How fast a wandering character walks (Story 4.1), by its `wander.speed`:
+ * DIP a second at 大小 1, times its 大小.
+ */
+export const WANDER_SPEED_DIP_PER_SECOND: Readonly<
+  Record<Wander['speed'], number>
+> = Object.freeze({ slow: 50, medium: 100, fast: 200 });
+
+/**
+ * How long a wandering character stands between two walks (Story 4.1), by
+ * its `wander.activity`: a time between `min` and `max` ms, drawn afresh
+ * for each stop. The busier, the shorter.
+ */
+export const WANDER_PAUSE_MS: Readonly<
+  Record<Wander['activity'], Readonly<{ min: number; max: number }>>
+> = Object.freeze({
+  low: Object.freeze({ min: 12_000, max: 24_000 }),
+  medium: Object.freeze({ min: 5000, max: 10_000 }),
+  high: Object.freeze({ min: 1500, max: 4000 }),
+});
+
+/**
+ * How far one walk goes (Story 4.1): between `min` and `max` times the
+ * character's height (its `hitbox` height times its 大小), drawn afresh for
+ * each walk.
+ */
+export const WANDER_STEP_HEIGHTS: Readonly<{ min: number; max: number }> =
+  Object.freeze({ min: 1.5, max: 4 });
+
+/**
+ * The chance that a walk is a preferred one (Story 4.1): it heads for the
+ * character's `wander.areas`, weighing each candidate point by how close it
+ * is to the nearest of them. Every other walk weighs every direction the
+ * same, so the character still goes everywhere now and then.
+ */
+export const WANDER_PREFERRED_CHANCE = 0.7;
+
+/**
+ * How many directions, evenly spread around the circle, a walk picks its
+ * next point from (Story 4.1): one candidate each, those that would put the
+ * hitbox outside the wander area dropped.
+ */
+export const WANDER_DIRECTIONS = 16;
+
+/**
+ * Personal space (Story 4.1): a candidate point within about this many of
+ * the character's heights (its `hitbox` height times its 大小) of another
+ * character, where it stands or where it is heading, counts for much less.
+ */
+export const WANDER_PERSONAL_SPACE_HEIGHTS = 2;

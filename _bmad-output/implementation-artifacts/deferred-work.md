@@ -346,3 +346,6 @@
 - source_spec: `_bmad-output/implementation-artifacts/spec-3-9-probe-e2e.md`
   summary: 「管理 session」頁的 e2e：2 個 session，在頁面上實際按「全部釋放（N）」與確認、「全部顯示（M）」、每列的鎖定勾選框與「鎖定展示」開關，用 StageView 與 DOM 斷言結果（含鎖定展示開著時釋放類按鈕全部停用、取消最後一勾時鎖定自動關掉）
   evidence: 使用者 2026-11-27 原本選擇併入 Story 3.9 探針 e2e，spec 寫完約 3,700 token，改選拆開。規劃時的做法可沿用：面板操作用 `locator.dispatchEvent('click')`（舞台視窗蓋在面板上，`click()` 的 rAF 穩定檢查可能卡住）、換頁用 `location.hash = panelPageHash('sessions')`、兩個 session 名稱可能相同所以用 `sessionRows(view)` 算出第幾列再定位、標籤從 `src/panels/session-rows.ts` import；工具列在 `App.tsx:384-470`、表格列在 `:547-610`。
+- source_spec: `_bmad-output/implementation-artifacts/spec-4-1-wander.md`
+  summary: 角色遊走後，畫面更新仍限每秒 30 格(`src/overlay/renderer/display.ts` 的 `capFrameRate`)，走路是 30 fps;要不要在有角色移動時提高上限(例如 60),需先量 CPU／GPU 預算
+  evidence: Story 4.1 審查 B5(low)。上限原本的理由是「包的 draw 每 tick 最多變一次」，遊走後位置在兩個 tick 之間也會變;使用者 2026-12-01 預覽時接受目前的走路效果。

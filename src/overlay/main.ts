@@ -14,6 +14,12 @@ import 'pixi.js/unsafe-eval';
 //   at every world tick and keeps its latest valid draw;
 // - world/world.ts ticks TICK_HZ times a second while there is an actor
 //   and the system is neither asleep nor locked;
+// - world/wander.ts moves the actors (Story 4.1), wired by
+//   world/wander-stage.ts: at each tick, before the packs hear it (so a
+//   `frame`'s `motion` is this tick's), within the canvas display's work
+//   area; each display frame places them where they are at the world's
+//   stage time, which stands still while paused, and a 1.0 pack's actor
+//   facing right is drawn mirrored;
 // - each display frame, while there is an actor and nothing is paused (at
 //   most TICK_HZ a second, renderer/display.ts), renderer/scene.ts works
 //   out what to draw from StageView, the looks and the latest draws,
@@ -74,6 +80,8 @@ import {
 import { buildScene, particleActorsOf } from './renderer/scene';
 import { createTextureStore } from './renderer/textures';
 import { startOverlay, type InitialisedCanvas } from './start';
+import { createWanderer } from './world/wander';
+import { createWanderStage } from './world/wander-stage';
 import { createWorld, isPaused } from './world/world';
 
 // Before any texture loads: the default loader decodes in a blob Worker,
@@ -104,6 +112,9 @@ const log = api === undefined ? () => {} : createPackLog(api.packs);
 const looks =
   api === undefined ? undefined : createLooks({ api: api.packs, log });
 
+// Where each actor is (Story 4.1): moved on at each world tick.
+const wanderer = createWanderer();
+
 // The packs' sandboxes; none without the preload API (startOverlay logs that).
 const packHost =
   api === undefined
@@ -120,12 +131,22 @@ const packHost =
         }),
         clock,
         looks,
+        motion: (actorId) => wanderer.motion(actorId),
       });
+
+// Wandering's wiring: each tick, then the packs; each frame's placing.
+const wandering = createWanderStage({
+  wanderer,
+  packHost,
+  view: () => view,
+  look: (packId) => looks?.get(packId),
+  time: () => world.time(),
+});
 
 const world = createWorld({
   clock,
   onTick: (tick) => {
-    packHost?.tick(tick);
+    wandering.onTick(tick);
   },
 });
 
@@ -226,6 +247,8 @@ function drawFrame(dtMs = 0): void {
   const scene = buildScene({
     view,
     look: (packId) => looks?.get(packId),
+    // Where the wanderer has the actors now, and which way they face.
+    ...wandering.placing(),
     draw: (packId) => packHost.drawOf(packId),
     troubled: (packId) => packHost.troubled(packId),
     ready: (packId, version, asset, frame) =>

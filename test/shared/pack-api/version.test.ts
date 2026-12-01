@@ -58,18 +58,19 @@ describe('I/O matrix', () => {
 });
 
 describe('PACK_API_VERSION', () => {
-  it('is 1.0 and cannot be changed', () => {
-    expect(PACK_API_VERSION).toStrictEqual({ major: 1, minor: 0 });
+  it('is 1.1 and cannot be changed', () => {
+    expect(PACK_API_VERSION).toStrictEqual({ major: 1, minor: 1 });
     expect(Object.isFrozen(PACK_API_VERSION)).toBe(true);
-    expect(formatApiVersion(PACK_API_VERSION)).toBe('1.0');
+    expect(formatApiVersion(PACK_API_VERSION)).toBe('1.1');
   });
 
   it('is what the check compares with when no stage version is given', () => {
     expect(checkApiCompatibility('1.0')).toStrictEqual({ compatible: true });
-    expect(checkApiCompatibility('1.1')).toStrictEqual({
+    expect(checkApiCompatibility('1.1')).toStrictEqual({ compatible: true });
+    expect(checkApiCompatibility('1.2')).toStrictEqual({
       compatible: false,
       reason: 'pack-newer',
-      required: '1.1',
+      required: '1.2',
     });
   });
 });

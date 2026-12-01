@@ -218,7 +218,7 @@ describe('stage messages', () => {
     ['a NaN dt', changed(MESSAGES.frame, ['dt'], Number.NaN)],
     ['no events', removed(MESSAGES.frame, ['events'])],
     [
-      'a motion field on a frame actor (API 1.1)',
+      'a frame actor motion that is not moving and facing',
       changed(MESSAGES.frame, ['actors', 0, 'motion'], { vx: 1 }),
     ],
     [
@@ -301,15 +301,50 @@ describe('init actors', () => {
 });
 
 describe('frame actors', () => {
-  it('round-trips an actor and its state', () => {
+  it('round-trips an actor and its state, with no motion (API 1.0)', () => {
     expectRoundTrip(frameActorSchema, { actorId: 'a1', state: 'done' });
   });
+
+  it.each([
+    { moving: true, facing: 'right' },
+    { moving: false, facing: 'left' },
+  ])(
+    'round-trips an actor with motion %o (API 1.1), alone and in a frame',
+    (motion) => {
+      expectRoundTrip(frameActorSchema, {
+        actorId: 'a1',
+        state: 'done',
+        motion,
+      });
+      expectRoundTrip(
+        stageMessageSchema,
+        changed(MESSAGES.frame, ['actors', 0, 'motion'], motion),
+      );
+    },
+  );
 
   it.each([
     ['no state', { actorId: 'a1' }],
     ['an unknown state', { actorId: 'a1', state: 'sleeping' }],
     ['an empty actor id', { actorId: '', state: 'done' }],
-    ['motion (API 1.1)', { actorId: 'a1', state: 'done', motion: {} }],
+    ['an empty motion', { actorId: 'a1', state: 'done', motion: {} }],
+    [
+      'a motion facing up',
+      { actorId: 'a1', state: 'done', motion: { moving: true, facing: 'up' } },
+    ],
+    [
+      'a motion with moving as a number',
+      { actorId: 'a1', state: 'done', motion: { moving: 1, facing: 'left' } },
+    ],
+    [
+      'a motion with an extra field',
+      {
+        actorId: 'a1',
+        state: 'done',
+        motion: { moving: true, facing: 'left', x: 10 },
+      },
+    ],
+    ['a null motion', { actorId: 'a1', state: 'done', motion: null }],
   ])('rejects %s', (_label, value) => {
     expectRejected(frameActorSchema, value);
   });
@@ -340,7 +375,10 @@ describe('frameEventSchema', () => {
   });
 
   it.each([
-    ['motion (API 1.1)', { type: 'motion', actorId: 'a1' }],
+    [
+      'motion (an actor field, not an event)',
+      { type: 'motion', actorId: 'a1' },
+    ],
     ['no actor', { type: 'enter' }],
     ['an extra field', { type: 'leave', actorId: 'a1', x: 0 }],
   ])('rejects %s', (_label, value) => {

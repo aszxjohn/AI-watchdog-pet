@@ -15,15 +15,17 @@ export interface ApiVersionParts {
 }
 
 /**
- * The API version this stage implements: 1.0.
+ * The API version this stage implements: 1.1.
  *
  * In 1.0 a `frame` carries only the `enter` and `leave` events and no actor
- * `motion`. Epic 4 adds `motion` and the other events (coming close, a hit,
- * being picked up) as 1.1.
+ * `motion`; the stage mirrors a 1.0 pack's actor that faces right. 1.1 adds
+ * a `frame` actor's `motion` (Story 4.1), and the pack draws the facing
+ * itself. Later Epic 4 stories add the rest of 1.1 (the other events:
+ * coming close, a hit, being picked up) without raising the minor again.
  */
 export const PACK_API_VERSION: ApiVersionParts = Object.freeze({
   major: 1,
-  minor: 0,
+  minor: 1,
 });
 
 /** `<major>.<minor>`, each 1 to 3 digits. */
@@ -59,6 +61,30 @@ export function parseApiVersion(version: ApiVersion): ApiVersionParts {
 /** `<major>.<minor>` without leading zeros. */
 export function formatApiVersion(parts: ApiVersionParts): ApiVersion {
   return `${parts.major}.${parts.minor}`;
+}
+
+/**
+ * The API version a `frame` actor's `motion` came in (Story 4.1). A pack
+ * declaring an older minor gets no `motion`, and the stage mirrors its
+ * actor while it faces right (such a pack is taken to draw it facing left).
+ */
+export const MOTION_API_VERSION: ApiVersionParts = Object.freeze({
+  major: 1,
+  minor: 1,
+});
+
+/**
+ * Whether a pack declaring `packApiVersion` (one that passed
+ * apiVersionSchema; parseApiVersion throws otherwise) is written for
+ * `since` or a later minor of the same major: the stage sends it what
+ * `since` added.
+ */
+export function declaresAtLeast(
+  packApiVersion: ApiVersion,
+  since: ApiVersionParts,
+): boolean {
+  const pack = parseApiVersion(packApiVersion);
+  return pack.major === since.major && pack.minor >= since.minor;
 }
 
 /**

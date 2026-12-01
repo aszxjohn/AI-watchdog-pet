@@ -249,11 +249,11 @@ describe('I/O matrix', () => {
       `無法上場：${rejectionText({ code: 'api-incompatible', reason: 'major-mismatch', required: '2.0' })}`,
     ]);
     expect(view[0]?.incompatible).toBe(
-      '無法上場：需要舞台 API ≥ 1.9（目前是 1.0），請先更新 app',
+      '無法上場：需要舞台 API ≥ 1.9（目前是 1.1），請先更新 app',
     );
     expect(incompatibleText({ compatible: true })).toBeNull();
     expect(apiIncompatibleText('major-mismatch', '2.0')).toBe(
-      '這個角色包的 API 版本不相容（角色包是 2.0，舞台是 1.0）',
+      '這個角色包的 API 版本不相容（角色包是 2.0，舞台是 1.1）',
     );
   });
 

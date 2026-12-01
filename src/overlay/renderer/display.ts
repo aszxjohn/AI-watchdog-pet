@@ -3,9 +3,11 @@
  * for the display, as small functions over the parts it touches, so they
  * are unit-tested under Node with fakes.
  *
- * - The render loop draws at most TICK_HZ frames a second: a pack's draw
- *   changes at most once a tick, so a faster display would only redraw the
- *   same picture.
+ * - The render loop draws at most TICK_HZ frames a second, for the CPU and
+ *   GPU budget. A pack's draw changes at most once a tick, but since Story
+ *   4.1 the actors' positions move between ticks too (wandering), so a
+ *   walk is drawn at up to TICK_HZ frames a second, not at the display's
+ *   rate (raising the cap is recorded in deferred-work).
  * - The canvas draws at its display's `scaleFactor` (StageView `canvas`):
  *   moved to a display of another scale, it stays sharp and the same size
  *   in DIP. Until the canvas is placed, the resolution stays as it is.

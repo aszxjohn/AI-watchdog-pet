@@ -20,6 +20,7 @@ import {
   buildScene,
   hitAreaOf,
   particleActorsOf,
+  sceneMembers,
   sceneSprite,
   sceneSprites,
   type SceneInput,
@@ -1556,5 +1557,160 @@ describe('I/O matrix', () => {
     expect(
       fake.made.filter((texture) => texture.destroyed === false),
     ).toHaveLength(2);
+  });
+});
+
+/** probe-one's hitbox moved off its middle (Story 4.1's mirroring). */
+const OFF_HITBOX = { x: -20, y: -110, width: 50, height: 110 };
+
+/** probe-one's anchor moved off its middle. */
+const OFF_ANCHOR = { x: 12, y: -124 };
+
+/**
+ * The look of `packId` declaring API `apiVersion`, its probe-one's hitbox
+ * and anchor off the middle, so mirroring them changes them.
+ */
+function offCentreLook(packId: string, apiVersion: string): PackLook {
+  const raw = contractManifest() as {
+    characters: Record<string, unknown>[];
+  };
+  const manifest = manifestSchema.parse({
+    ...raw,
+    id: packId,
+    version: '1.0.0',
+    apiVersion,
+    characters: raw.characters.map((each) =>
+      each.id === 'probe-one'
+        ? { ...each, hitbox: OFF_HITBOX, anchor: OFF_ANCHOR }
+        : each,
+    ),
+  });
+  return packLook(packId, '1.0.0', manifest, { 'probe-two-sheet': SHEET });
+}
+
+// Story 4.1: wandering's placing and facing.
+describe('I/O matrix', () => {
+  it('1.0 包往右走: a 1.0 pack’s actor facing right is mirrored (its drawing, placeholder and bounds as given, for pixi-stage.ts to flip), its area that takes the mouse and its badge anchor mirrored about its origin; facing left it is not; a 1.1 pack’s actor facing right is not either', () => {
+    const actors = [
+      actor('a1', `${ALPHA}/probe-one`),
+      actor('a2', `${ALPHA}/probe-one`, 'error'),
+      actor('b1', `${BRAVO}/probe-one`),
+    ];
+    const at = new Map([
+      ['a1', { x: 400, y: 600 }],
+      ['a2', { x: 600, y: 610 }],
+      ['b1', { x: 900, y: 620 }],
+    ]);
+    const base = input({
+      actors,
+      looks: {
+        [ALPHA]: offCentreLook(ALPHA, '1.0'),
+        [BRAVO]: offCentreLook(BRAVO, '1.1'),
+      },
+      draws: {
+        [ALPHA]: drawOf({ a1: [SPRITE, SPARKLE] }),
+        [BRAVO]: drawOf({ b1: [SPRITE] }),
+      },
+    });
+
+    const right = buildScene({
+      ...base,
+      place: () => at,
+      facing: () => 'right',
+    });
+
+    const [a1, a2, b1] = right.actors;
+    expect(a1).toMatchObject({
+      actorId: 'a1',
+      mirrored: true,
+      x: 400,
+      y: 600,
+      bounds: { x: -40, y: -130, width: 80, height: 130 },
+      sprites: [sceneSprite(SPRITE)],
+      emitters: [SPARKLE],
+      badge: { anchor: { x: -12, y: -124 } },
+    });
+    expect(a2).toMatchObject({
+      actorId: 'a2',
+      mirrored: true,
+      placeholder: OFF_HITBOX,
+      badge: { anchor: { x: -12, y: -124 } },
+    });
+    expect('mirrored' in (b1 ?? {})).toBe(false);
+    expect(b1?.badge?.anchor).toStrictEqual(OFF_ANCHOR);
+    expect(right.areas).toStrictEqual([
+      // Mirrored: x −20 − 50 = −30 to 20.
+      {
+        key: 'claude-code:a1',
+        x: 400 - 30,
+        y: 600 - 110,
+        width: 50,
+        height: 110,
+      },
+      {
+        key: 'claude-code:a2',
+        x: 600 - 30,
+        y: 610 - 110,
+        width: 50,
+        height: 110,
+      },
+      // BRAVO's 大小 1.5, not mirrored.
+      {
+        key: 'claude-code:b1',
+        x: 900 - 20 * 1.5,
+        y: 620 - 110 * 1.5,
+        width: 50 * 1.5,
+        height: 110 * 1.5,
+      },
+    ]);
+
+    const left = buildScene({ ...base, place: () => at, facing: () => 'left' });
+    expect(left.actors.some((each) => 'mirrored' in each)).toBe(false);
+    expect(left.actors[0]?.badge?.anchor).toStrictEqual(OFF_ANCHOR);
+    expect(left.areas[0]).toMatchObject({ x: 400 - 20 });
+  });
+
+  it('遊走成員: sceneMembers gives each actor the stage can place, in StageView’s order, with its hitbox, 大小 and wander (what world/wander.ts takes), placeholders and a pack in trouble included; one buildScene cannot place is left out, its pack in missing', () => {
+    const { view, look } = input({
+      actors: [
+        actor('a1', `${ALPHA}/probe-one`, 'error'),
+        actor('x1', `${ALPHA}/gone-character`),
+        actor('b1', `${BRAVO}/probe-one`),
+        actor('c1', 'charlie-pack/probe-one'),
+      ],
+    });
+    const slow = {
+      ...fixed(1.5),
+      wander: { ...fixed(1.5).wander, speed: 'slow' as const, areas: [0] },
+    };
+
+    const { members, missing } = sceneMembers(
+      {
+        ...view,
+        characters: {
+          ...view.characters,
+          [`${BRAVO}/probe-one`]: { params: {}, fixed: slow },
+        },
+      },
+      look,
+    );
+
+    expect(
+      members.map(({ key, hitbox, scale, wander }) => ({
+        key,
+        hitbox,
+        scale,
+        wander,
+      })),
+    ).toStrictEqual([
+      {
+        key: 'a1',
+        hitbox: PROBE_ONE_HITBOX,
+        scale: 1,
+        wander: fixed(1).wander,
+      },
+      { key: 'b1', hitbox: PROBE_ONE_HITBOX, scale: 1.5, wander: slow.wander },
+    ]);
+    expect(missing).toStrictEqual(new Set([ALPHA]));
   });
 });
