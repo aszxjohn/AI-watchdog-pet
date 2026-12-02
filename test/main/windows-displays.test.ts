@@ -52,7 +52,14 @@ describe('toStageDisplays', () => {
 
     expect(
       Object.keys(toStageDisplays([electronDisplay], 1)[0] ?? {}),
-    ).toStrictEqual(['id', 'label', 'bounds', 'scaleFactor', 'primary']);
+    ).toStrictEqual([
+      'id',
+      'label',
+      'bounds',
+      'workArea',
+      'scaleFactor',
+      'primary',
+    ]);
   });
 
   it('keeps an unnamed display, rounds its bounds and fixes a bad scale factor', () => {
@@ -76,6 +83,31 @@ describe('toStageDisplays', () => {
       primary: true,
     });
     expect(stageDisplaysSchema.safeParse([display]).success).toBe(true);
+  });
+
+  it('工作區: carries each display’s work area (what the menu bar, Dock and taskbar leave), rounded; one with a coordinate that is not a finite number is left out', () => {
+    const displays = toStageDisplays(
+      [
+        {
+          ...BUILT_IN,
+          workArea: { x: 0, y: 32.6, width: 1512, height: 874.4 },
+        },
+        {
+          ...EXTERNAL,
+          workArea: { x: 1512, y: NaN, width: 2560, height: 1400 },
+        },
+      ],
+      BUILT_IN.id,
+    );
+
+    expect(displays[0]?.workArea).toStrictEqual({
+      x: 0,
+      y: 33,
+      width: 1512,
+      height: 874,
+    });
+    expect('workArea' in (displays[1] ?? {})).toBe(false);
+    expect(stageDisplaysSchema.safeParse(displays).success).toBe(true);
   });
 
   it('cuts a label that is too long', () => {
@@ -166,6 +198,45 @@ describe('resolveCanvasPlacement', () => {
         displays.find((d) => d.id === placement?.displayId)?.bounds,
       );
     }
+  });
+});
+
+describe('the work area', () => {
+  const displays = toStageDisplays(
+    [
+      BUILT_IN,
+      // The Dock on the left of the external display.
+      {
+        ...EXTERNAL,
+        workArea: { x: 1592, y: -175, width: 2480, height: 1415 },
+      },
+    ],
+    BUILT_IN.id,
+  );
+
+  it('工作區: the canvas placement carries its display’s work area (a copy, in screen DIP), and none for a display without one', () => {
+    const placement = resolveCanvasPlacement(EXTERNAL.id, displays);
+
+    expect(placement).toStrictEqual({
+      displayId: EXTERNAL.id,
+      bounds: EXTERNAL.bounds,
+      workArea: { x: 1592, y: -175, width: 2480, height: 1415 },
+      scaleFactor: 1.5,
+      fallback: false,
+    });
+    expect(placement?.workArea).not.toBe(displays[1]?.workArea);
+    expect(stageCanvasSchema.safeParse(placement).success).toBe(true);
+    expect('workArea' in (resolveCanvasPlacement(null, displays) ?? {})).toBe(
+      false,
+    );
+  });
+
+  it('工作區: the run log line names it after the scale', () => {
+    const placement = resolveCanvasPlacement(EXTERNAL.id, displays);
+
+    expect(placement && describePlacement(placement)).toBe(
+      'display 69733632, 2560x1440 at 1512,-200, scale 1.5, work area 2480x1415 at 1592,-175',
+    );
   });
 });
 

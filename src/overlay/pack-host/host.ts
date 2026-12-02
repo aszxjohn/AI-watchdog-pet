@@ -46,11 +46,12 @@
  *   (looks.ts: its manifest at the sandbox's version) its messages, worked
  *   out by stage-messages.ts from what it sent before: `init` first, then
  *   `despawn`, `params`, `spawn`, `meta` as things change, and a `frame`
- *   unless the previous one is still unanswered (no queue: a slow pack
- *   only skips ticks, and no other pack waits for it). Before the `init`,
- *   a pack with characters with `advancedBitmap` gets their ids, for its
- *   bootstrap alone (SandboxBitmapCharactersMessage, Story 3.6's last
- *   part).
+ *   (with each actor's `motion`, from `motion`, for a pack declaring API
+ *   1.1 or later: Story 4.1) unless the previous one is still unanswered
+ *   (no queue: a slow pack only skips ticks, and no other pack waits for
+ *   it). Before the `init`, a pack with characters with `advancedBitmap`
+ *   gets their ids, for its bootstrap alone
+ *   (SandboxBitmapCharactersMessage, Story 3.6's last part).
  * - A message of `type: 'draw'` answers the unanswered `frame` when its
  *   `seq` is that frame's (any other is `stale-draw`), and is then checked
  *   (draw-rules.ts, with each of that frame's actors' character as the
@@ -144,7 +145,11 @@ import {
   STAGE_LOG_RATE_WINDOW_MS,
 } from '../../shared/constants';
 import type { IpcResult } from '../../shared/ipc';
-import type { StageCall, StageMessage } from '../../shared/pack-api';
+import type {
+  FrameActorMotion,
+  StageCall,
+  StageMessage,
+} from '../../shared/pack-api';
 import type { PackEntryResult, StagePack } from '../../shared/packs';
 import {
   type PackLogEntry,
@@ -259,6 +264,12 @@ export interface PackHostOptions {
    * pack gets any stage message.
    */
   readonly looks?: Pick<Looks, 'get'>;
+  /**
+   * How the stage moves an actor now (world/wander.ts, Story 4.1), for the
+   * `frame` of a pack declaring API 1.1 or later; none by default (every
+   * actor is then sent standing, facing left).
+   */
+  readonly motion?: (actorId: string) => FrameActorMotion | undefined;
   /** Hears each accepted `fire`, `hold` and `face` (Epic 4 acts on them). */
   readonly onCall?: (packId: string, call: StageCall) => void;
   /** Where a `packs:log` that failed is reported (the console). */
@@ -382,6 +393,7 @@ export function createPackHost({
   frames,
   clock,
   looks = NO_LOOKS,
+  motion = () => undefined,
   onCall = () => {},
   logError = console.error,
 }: PackHostOptions): PackHost {
@@ -988,6 +1000,8 @@ export function createPackHost({
             actors: latest.actors,
             characters: latest.characters,
             character: (characterId) => look.character(characterId),
+            apiVersion: look.manifest.apiVersion,
+            motion,
             t,
             events,
           }),

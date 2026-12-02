@@ -59,7 +59,7 @@ const REJECTIONS: Readonly<
   'manifest-not-json': [{ code: 'manifest-not-json' }, ['不是有效的 JSON']],
   'api-incompatible': [
     { code: 'api-incompatible', reason: 'pack-newer', required: '1.3' },
-    ['需要舞台 API ≥ 1.3', '目前是 1.0'],
+    ['需要舞台 API ≥ 1.3', '目前是 1.1'],
   ],
   'invalid-manifest': [
     { code: 'invalid-manifest', issues: [] },
@@ -134,14 +134,14 @@ describe('the Chinese texts', () => {
         reason: 'major-mismatch',
         required: '2.0',
       }),
-    ).toBe('這個角色包的 API 版本不相容（角色包是 2.0，舞台是 1.0）');
+    ).toBe('這個角色包的 API 版本不相容（角色包是 2.0，舞台是 1.1）');
     expect(
       rejectionText({
         code: 'api-incompatible',
         reason: 'pack-newer',
         required: '1.3',
       }),
-    ).toBe('需要舞台 API ≥ 1.3（目前是 1.0），請先更新 app');
+    ).toBe('需要舞台 API ≥ 1.3（目前是 1.1），請先更新 app');
   });
 
   it.each(PACK_SIZE_LIMITS.map((limit) => [limit]))(
@@ -301,7 +301,7 @@ describe('I/O matrix', () => {
       canChoose: true,
       status: {
         tone: 'error',
-        text: '無法匯入：需要舞台 API ≥ 1.3（目前是 1.0），請先更新 app',
+        text: '無法匯入：需要舞台 API ≥ 1.3（目前是 1.1），請先更新 app',
         details: [],
       },
       confirm: null,

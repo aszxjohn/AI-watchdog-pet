@@ -23,6 +23,7 @@ import {
 import {
   createPackHost,
   type PackHostApi,
+  type PackHostOptions,
   type SandboxFrameHandlers,
 } from '../../src/overlay/pack-host/host';
 import {
@@ -45,6 +46,7 @@ import {
   TICK_HZ,
 } from '../../src/shared/constants';
 import {
+  type FrameActorMotion,
   manifestSchema,
   type PackManifest,
   stageMessageSchema,
@@ -79,12 +81,19 @@ const SHEET = {
   },
 };
 
-/** The contract pack's look under `packId` (the same manifest). */
-function lookOf(packId: string, version = '1.0.0'): PackLook {
+/**
+ * The contract pack's look under `packId` (the same manifest, declaring
+ * `apiVersion`: the contract pack's 1.0 by default).
+ */
+function lookOf(
+  packId: string,
+  version = '1.0.0',
+  apiVersion = MANIFEST.apiVersion,
+): PackLook {
   return packLook(
     packId,
     version,
-    { ...MANIFEST, id: packId, version },
+    { ...MANIFEST, id: packId, version, apiVersion },
     {
       'probe-two-sheet': SHEET,
     },
@@ -425,6 +434,8 @@ function setup(
     bitmap?: boolean;
     /** main's answer to `packs:runtime-failed` (Story 3.9); no by default. */
     restart?: boolean;
+    /** pack-host's `motion` option (Story 4.1); none by default. */
+    motion?: PackHostOptions['motion'];
   } = {},
 ) {
   const clock = fakeClock();
@@ -510,6 +521,7 @@ function setup(
       clearTimer: clock.clearTimer,
     },
     looks: { get: (packId) => looks.get(packId) },
+    ...(options.motion === undefined ? {} : { motion: options.motion }),
     logError: () => {},
   });
   return { host, clock, logs, frames, looks, failures, stuck };
@@ -662,6 +674,51 @@ describe('I/O matrix', () => {
     t.host.tick({ t: 66, events: [] });
     expect(types(alpha)).toStrictEqual(['init', 'frame']);
     expect(alpha.posted[1]).toMatchObject({ seq: 0, t: 66, dt: 0 });
+  });
+
+  it('1.1 包往右走: a pack whose look declares 1.1 gets in each posted frame each actor’s motion as the motion option gives it that tick; a 1.0 pack’s posted frame has none', async () => {
+    const motions = new Map<string, FrameActorMotion>([
+      ['a1', { moving: true, facing: 'right' }],
+      ['b1', { moving: true, facing: 'right' }],
+    ]);
+    const t = setup({ motion: (actorId) => motions.get(actorId) });
+    t.looks.set(ALPHA, lookOf(ALPHA, '1.0.0', '1.1'));
+    await showReady(t, [actor('a1', ALPHA), actor('b1', BRAVO)]);
+
+    t.host.tick({ t: 0, events: [] });
+
+    const alpha = frameOf(t, ALPHA);
+    expect(alpha.posted[1]).toStrictEqual({
+      type: 'frame',
+      seq: 0,
+      t: 0,
+      dt: 0,
+      actors: [
+        {
+          actorId: 'a1',
+          state: 'working',
+          motion: { moving: true, facing: 'right' },
+        },
+      ],
+      events: [],
+    });
+    const bravo = frameOf(t, BRAVO);
+    expect(bravo.posted[1]).toStrictEqual({
+      type: 'frame',
+      seq: 0,
+      t: 0,
+      dt: 0,
+      actors: [{ actorId: 'b1', state: 'working' }],
+      events: [],
+    });
+
+    alpha.handlers.onMessage(draw({ a1: [] }, 0));
+    motions.set('a1', { moving: false, facing: 'right' });
+    t.host.tick({ t: 33, events: [] });
+    expect(alpha.posted[2]).toMatchObject({
+      type: 'frame',
+      actors: [{ actorId: 'a1', motion: { moving: false, facing: 'right' } }],
+    });
   });
 
   it('在途: while its frame is unanswered a pack gets no frame (spawns still go), and its latest draw stays', async () => {

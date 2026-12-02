@@ -162,6 +162,10 @@ describe('stageDisplaySchema', () => {
     ['a display left of and above the primary', SECOND],
     ['an unnamed display', { ...DISPLAY, label: '' }],
     ['a fractional scale factor', { ...DISPLAY, scaleFactor: 1.25 }],
+    [
+      'a display with a work area (Story 4.1)',
+      { ...DISPLAY, workArea: { x: 0, y: 25, width: 1512, height: 957 } },
+    ],
   ])('round-trips %s', (_label, value) => {
     expectRoundTrip(stageDisplaySchema, value);
   });
@@ -188,7 +192,12 @@ describe('stageDisplaySchema', () => {
     ['a zero scale factor', { ...DISPLAY, scaleFactor: 0 }],
     ['an infinite scale factor', { ...DISPLAY, scaleFactor: Infinity }],
     ['primary as a string', { ...DISPLAY, primary: 'yes' }],
-    ['an extra key', { ...DISPLAY, workArea: DISPLAY.bounds }],
+    [
+      'a fractional work area',
+      { ...DISPLAY, workArea: { ...DISPLAY.bounds, y: 24.5 } },
+    ],
+    ['an undefined work area', { ...DISPLAY, workArea: undefined }],
+    ['an extra key', { ...DISPLAY, rotation: 0 }],
   ])('rejects %s', (_label, value) => {
     expectRejected(stageDisplaySchema, value);
   });
@@ -217,6 +226,10 @@ describe('stageCanvasSchema', () => {
   it.each([
     ['the design-notes canvas', CANVAS],
     ['a fallback canvas', { ...CANVAS, fallback: true }],
+    [
+      'a canvas with a work area (Story 4.1)',
+      { ...CANVAS, workArea: { ...CANVAS.bounds, height: 957 } },
+    ],
     ['null (not placed yet)', null],
   ])('round-trips %s', (_label, value) => {
     expectRoundTrip(stageCanvasSchema, value);
@@ -227,6 +240,10 @@ describe('stageCanvasSchema', () => {
     ['no fallback', { ...CANVAS, fallback: undefined }],
     ['a negative display id', { ...CANVAS, displayId: -1 }],
     ['zero width', { ...CANVAS, bounds: { ...CANVAS.bounds, width: 0 } }],
+    [
+      'a work area of zero height',
+      { ...CANVAS, workArea: { ...CANVAS.bounds, height: 0 } },
+    ],
     ['a negative scale factor', { ...CANVAS, scaleFactor: -2 }],
     ['an extra key', { ...CANVAS, primary: true }],
   ])('rejects %s', (_label, value) => {

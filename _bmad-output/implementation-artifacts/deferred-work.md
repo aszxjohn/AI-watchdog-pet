@@ -355,3 +355,6 @@
 - source_spec: `_bmad-output/implementation-artifacts/spec-5-1-character-edit-fixed-params.md`
   summary: `display-options.test.ts`、`pack-list.test.ts`、`timing-fields.test.ts` 各有一份 `manualPatch`，改用 5.1 新增的 `test/helpers/manual-patch.ts`
   evidence: 5.1 審查 B11。`pack-list.test.ts` A 線 4.1 也在改，兩線都合併後再統一，避免合併衝突。
+- source_spec: `_bmad-output/implementation-artifacts/spec-4-1-wander.md`
+  summary: 角色遊走後，畫面更新仍限每秒 30 格(`src/overlay/renderer/display.ts` 的 `capFrameRate`)，走路是 30 fps;要不要在有角色移動時提高上限(例如 60),需先量 CPU／GPU 預算
+  evidence: Story 4.1 審查 B5(low)。上限原本的理由是「包的 draw 每 tick 最多變一次」，遊走後位置在兩個 tick 之間也會變;使用者 2026-12-01 預覽時接受目前的走路效果。

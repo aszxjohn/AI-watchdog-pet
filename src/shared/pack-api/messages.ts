@@ -4,7 +4,8 @@ import { idSchema, repeatedIndexes, ruleIssue } from './common';
 import { paramValuesSchema } from './params';
 
 /**
- * Messages the stage sends a pack (API 1.0). Stage and pack address actors
+ * Messages the stage sends a pack (API 1.0; 1.1 adds a `frame` actor's
+ * `motion`, see PACK_API_VERSION). Stage and pack address actors
  * only by `actorId`; `characterId` only picks a character's look and
  * parameters, and one character may have several actors at once. A pack
  * never sees session keys, sources, confidence or another pack's identity.
@@ -138,14 +139,38 @@ export const frameEventSchema = z.discriminatedUnion('type', [
 
 export type FrameEvent = z.infer<typeof frameEventSchema>;
 
+/** Which way an actor faces (API 1.1). Every actor starts facing left. */
+export const FACING_CODES = ['left', 'right'] as const;
+
+export const facingSchema = z.enum(FACING_CODES);
+
+export type Facing = z.infer<typeof facingSchema>;
+
+/**
+ * How the stage is moving an actor this tick (API 1.1, Story 4.1), in step
+ * with where the stage draws it: whether it is walking (`moving`) and which
+ * way it faces (`facing`: `left` or `right` as it last walked; a vertical
+ * walk or a stop keeps the facing). The stage alone moves actors; a pack
+ * picks its frames by this and never times a move itself, nor learns where
+ * the actor is.
+ */
+export const frameActorMotionSchema = z.strictObject({
+  moving: z.boolean(),
+  facing: facingSchema,
+});
+
+export type FrameActorMotion = z.infer<typeof frameActorMotionSchema>;
+
 /**
  * One of this pack's actors in a `frame`: its state, after `fallback` (one
  * in neither `states` nor `fallback` as it is: the stage draws its
- * placeholder then, and its `draw` is not used).
+ * placeholder then, and its `draw` is not used), and, for a pack that
+ * declares API 1.1 or later, its `motion` (a 1.0 pack gets none).
  */
 export const frameActorSchema = z.strictObject({
   actorId: actorIdSchema,
   state: stateCodeSchema,
+  motion: frameActorMotionSchema.exactOptional(),
 });
 
 /**

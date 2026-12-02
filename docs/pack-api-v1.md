@@ -210,7 +210,7 @@ zip -r -X contract-pack.awpet contract-pack -x '*.DS_Store'
 - 單位是基準像素（還沒乘上固定參數「大小」）。
 - y 向下，所以腳底以上是負的 y。
 
-舞台在外面依序套上：角色在世界中的位置、「大小」、角色之間的前後（依 y 排序）。
+舞台在外面依序套上：角色在世界中的位置（遊走，見 5.1）、「大小」、角色之間的前後（依 y 排序）；宣告 1.0 的包的角色面向右時，再以原點為軸左右鏡像（第 9 節）。
 
 方框是 `{ "x", "y", "width", "height" }`，`width`、`height` 必須大於 0；點是 `{ "x", "y" }`。
 
@@ -283,7 +283,15 @@ zip -r -X contract-pack.awpet contract-pack -x '*.DS_Store'
 "defaults": { "scale": 0.9, "wander": { "speed": "slow" } }
 ```
 
-遊走本身在 Epic 4 才加入。
+**遊走怎麼運作：** 角色的位置只歸舞台。包拿不到座標，也不能指定位置。
+
+- **範圍：** 所選螢幕的工作區，也就是扣掉選單列、Dock、工作列之後的部分（平台沒回報工作區時用整個畫面）。`hitbox`（乘上「大小」，連同它的左右鏡像）整個留在範圍內。範圍變了（換螢幕、Dock 移位），超出的角色下一個 tick 起收回範圍內：正在走的重選目的地，停著的（包括 `enabled` 關閉的）收回後繼續停著。範圍放不下角色時，角色站在範圍中央不動。
+- **走走停停：** 先停一段時間（`activity`：`low` 12～24 秒、`medium` 5～10 秒、`high` 1.5～4 秒），再朝新的點走（`speed`：`slow`、`medium`、`fast` 每秒 50、100、200 DIP，再乘上「大小」），走到再停。一次走的距離通常是角色高度（`hitbox` 高乘上「大小」）的 1.5～4 倍；靠近範圍邊緣、那麼遠的點都會出界時會走得更短。
+- **`areas` 是軟偏好：** 九宮格切在上面說的範圍上。大部分的走法會往偏好的格子去，其餘隨機，所以角色大多待在偏好格，偶爾經過別格。角色之間會盡量保持約兩個身高的距離，但不會互相擋住，重疊時 y 較大（較低）的畫在上面。
+- **出場：** 新角色出現在偏好格內、盡量離別的角色遠的地方，先停一段時間再開始走。
+- **`enabled` 關閉：** 角色停在出場的位置不動；走到一半才關，就停在當下的位置。
+- **暫停：** 系統睡眠或螢幕鎖定時舞台時間停止，角色停在原處，恢復後從原處繼續。
+- **面向：** 往右走面向右、往左走面向左；幾乎垂直地走或停下時保持原本的面向；一開始面向左。宣告 API 1.1 的包從 `frame` 的 `motion` 知道角色是否在走、面向哪邊，自己換圖（第 7 節）；宣告 1.0 的包看不到面向，由舞台替它左右鏡像（第 9 節）。
 
 使用者可以在面板的角色編輯頁逐角色調整 `scale`、`inPool` 與 `badges`（例如關掉名牌與標記），也可以還原成 manifest 的 `defaults` 或舞台預設；調整值只存在舞台的設定裡，不寫進角色包，也不會傳給包。使用者存過的 `scale` 一律算使用者的設定，即使當時剛好等於 `defaults.scale`；之後包的新版本改了 `defaults.scale`，這個角色仍照使用者存的值，直到使用者按「還原預設」。`wander` 的調整之後加入，在那之前一律照 manifest 的 `defaults` 與舞台預設。
 
@@ -378,7 +386,9 @@ zip -r -X contract-pack.awpet contract-pack -x '*.DS_Store'
 - `seq`：≥ 0 的整數。
 - `t`：舞台時間，毫秒，≥ 0。這是包**唯一**的時鐘。
 - `dt`：與上一個 `frame` 相隔的毫秒數，≥ 0。
-- `actors[]`：己方每個 actor 一筆 `{ actorId, state }`。
+- `actors[]`：己方每個 actor 一筆 `{ actorId, state }`；包宣告 API 1.1 以上時再加 `motion`。
+  - `motion`（1.1）：`{ moving, facing }`，跟舞台這個 tick 畫角色的位置一致（5.1 的遊走）。`moving` 是角色是否正在走（`true` 或 `false`）；`facing` 是 `left` 或 `right`，往右走時是 `right`、往左走時是 `left`，幾乎垂直地走或停下時保持原值，一開始是 `left`。舞台還沒替角色找到位置時送 `{ moving: false, facing: 'left' }`。包依 `motion` 選動畫格與面向，不要自己計時位移，也拿不到座標。
+  - 只有 `frame` 帶 `motion`；`init`、`spawn` 不帶。宣告 1.0 的包收不到 `motion`，面向由舞台鏡像（第 9 節）。
 - `events[]`：上一則 `frame` 之後的所有事件，包括這包被跳過的 tick 裡發生的（見 8.3）。v1.0 只有 `{ type: 'enter', actorId }` 與 `{ type: 'leave', actorId }`，代表任何一包的 actor 進場或離場。
 
 注意：
@@ -523,7 +533,7 @@ if (busy) {
 | `stage.log(…)` | 寫入運行紀錄，自動帶上包 id。有限速，超過的會被丟掉 |
 | `stage.canvas(actorId, width, height)` | 只限 `advancedBitmap` 的角色：取得這個 actor 的畫布的 2d context（見下） |
 | `stage.snapshot(actorId)` | 把這個 actor 的畫布內容變成 `ImageBitmap`，放進 `bitmap` 指令送出（見下） |
-| `stage.fire(fromActorId, { target, object })` | 發射飛行物件；`object` 是 `projectiles` 的 key。v1.1 起必須帶出發點 `from`（本地座標，例如槍口），沒帶就不發射（第 9 節） |
+| `stage.fire(fromActorId, { target, object })` | 發射飛行物件；`object` 是 `projectiles` 的 key。出發點 `from`（本地座標，例如槍口）是 1.1 規劃的內容，目前的舞台**還沒實作**：現在只取 `target` 與 `object`，等舞台實作後才必須帶 `from`（第 9 節） |
 | `stage.hold(actorId, on)` | 讓己方角色停在原地或恢復遊走 |
 | `stage.face(actorId, 'left' \| 'right')` | 讓己方角色轉向 |
 
@@ -601,7 +611,13 @@ if (busy) {
   - 新增訊息、指令或欄位：升 minor。
   - 移除，或改變原本的意思：升 major。
 - 舞台只送包宣告的 minor 以內的訊息與欄位。即使如此，包仍必須**忽略不認得的訊息與欄位**。
-- 1.1 預計加入：`frame` 裡每個 actor 的 `motion`（是否在移動、面向、是否被捏起來、招式進度）；互動事件（靠近、被擊中、被捏起來、別的角色狀態改變）；招式（manifest `moves`、`stateMoves` 與 `stage.move`，讓舞台照包宣告的節奏移動角色）；`stage.fire` 必須帶出發點 `from`（沒帶就不發射）、可另帶角度，以及 `projectiles` 的速度與射程。
+- 舞台目前實作 **1.1**，宣告 1.0 或 1.1 的包都能安裝與執行。
+- 1.1 **目前只實作了** `frame` 裡每個 actor 的 `motion` 的 `moving` 與 `facing`（第 7 節）。以下 1.1 的內容還沒實作，會在後續版本陸續補齊（不再升 minor）：`motion` 的其他欄位（是否被捏起來、招式進度）；互動事件（靠近、被擊中、被捏起來、別的角色狀態改變）；招式（manifest `moves`、`stateMoves` 與 `stage.move`）；`stage.fire` 的出發點 `from` 與角度；`projectiles` 的物件寫法（`{ asset, speed, range }`）。
+- 還沒實作的就**不要用**：manifest 帶了 `moves`、`stateMoves`，或 `projectiles` 用物件寫法，目前的舞台會當成格式錯誤拒絕匯入，直到舞台實作為止；新的事件舞台也還不會送。
+
+**宣告 1.0 的包往右走時由舞台鏡像：** 1.0 的包收不到 `motion`，看不到面向，所以舞台假設 1.0 的包都把角色畫成**面向左**。角色面向右時，舞台以本地原點（腳底中心）為軸把整隻角色左右翻轉：sprite、`bitmap`、粒子、佔位、`bounds` 裁切、`hitbox`（滑鼠範圍）都跟著翻（x 變成 −x），名牌的位置用翻過的 `anchor`，但名牌上的字不翻。面向左時照原樣畫。宣告 1.1 的包舞台不翻，由包依 `motion.facing` 自己換圖。所以 1.0 的包若有左右不對稱的文字或圖案，往右走時會是反的；要避免就宣告 1.1 自己處理面向。
+
+**宣告 1.1 的包：** 舞台不會替它翻 `bounds`、`hitbox`、`anchor`，兩個面向都用 manifest 寫的同一組。所以請讓這三個以 x = 0 左右對稱，或寬到兩個面向的畫面都放得下；否則角色面向右時，畫面可能被 `bounds` 裁掉、滑鼠範圍或名牌位置對不上身體。
 
 **更新已安裝的包：**
 

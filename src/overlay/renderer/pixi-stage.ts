@@ -5,12 +5,17 @@
  * (test/overlay/pixi-stage); only loading an image needs the browser, and
  * main.ts passes that in.
  *
- * - Each drawn actor is one Container at its position and 大小, clipped by
+ * - Each drawn actor is one Container at its position (on the nearest
+ *   whole device pixel at the scene's `resolution`) and 大小, clipped by
  *   a rectangle mask of its `bounds` (a child of it, so it moves and
  *   scales with it), holding one Sprite per sprite command, top-left
- *   anchored. Containers and sprites are kept from frame to frame and
- *   reused; an actor no longer drawn has its container destroyed (its
- *   textures stay with the texture store).
+ *   anchored. A `mirrored` actor's container has its x scale negative
+ *   (Story 4.1), so everything in it (sprites, bitmap, particles,
+ *   placeholder, mask) is flipped about its local origin; its name tag,
+ *   in the badge layer, is not (the scene mirrors its `anchor`).
+ *   Containers and sprites are kept from frame to frame and reused; an
+ *   actor no longer drawn has its container destroyed (its textures stay
+ *   with the texture store).
  * - Actors are put in the scene's order, bottom first.
  * - A sprite whose texture is not there (still loading, or failed) is
  *   hidden for that frame.
@@ -880,8 +885,17 @@ export function createPixiStage(
       for (const actor of scene.actors) {
         drawn.add(actor.actorId);
         const node = nodeOf(actor.actorId);
-        node.container.position.set(actor.x, actor.y);
-        node.container.scale.set(actor.scale);
+        // On a whole device pixel, as its name tag is: one standing at a
+        // fraction (wandering, Story 4.1) is not blurred by linear sampling.
+        node.container.position.set(
+          onDevicePixel(actor.x, scene.resolution),
+          onDevicePixel(actor.y, scene.resolution),
+        );
+        // Mirrored (Story 4.1): flipped about its local origin, with all in it.
+        node.container.scale.set(
+          actor.mirrored === true ? -actor.scale : actor.scale,
+          actor.scale,
+        );
         const { x, y, width, height } = actor.bounds;
         const bounds = `${x} ${y} ${width} ${height}`;
         if (node.bounds !== bounds) {

@@ -897,7 +897,7 @@ describe('I/O matrix', () => {
   });
 
   it.each<[string, string]>([
-    ['1.1', 'pack-newer'],
+    ['1.2', 'pack-newer'],
     ['1.12', 'pack-newer'],
     ['2.0', 'major-mismatch'],
     ['0.9', 'major-mismatch'],
@@ -921,7 +921,7 @@ describe('I/O matrix', () => {
   it('版本: is checked before the whole schema: a newer manifest with fields this stage does not know is told the version', async () => {
     const rejection = rejectionOf(
       await inspectWithManifest((manifest) => {
-        manifest.apiVersion = '1.1';
+        manifest.apiVersion = '1.2';
         manifest.interactions = { pickUp: true };
         manifest.name = '';
       }),
@@ -930,7 +930,7 @@ describe('I/O matrix', () => {
     expect(rejection).toStrictEqual({
       code: 'api-incompatible',
       reason: 'pack-newer',
-      required: '1.1',
+      required: '1.2',
     });
   });
 
