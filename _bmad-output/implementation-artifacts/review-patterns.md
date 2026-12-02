@@ -83,3 +83,4 @@
 | RP-27 | 顯示字串或型別重複定義，或平台用語寫死（選單列 vs 系統匣） | `shared/constants`、menu、panels 文案 | 中文顯示名與型別只定義一處；文案測試涵蓋兩個平台分支 | spec-1-5-tray-entry-panel-window B12a；spec-2-3-demo-sessions-panel B7、B8；spec-2-6-turn-end-inference VG2；spec-epic-2-demo-square-shell B12 |
 
 - 補充出處（5.1 上段審查，兩線並行期間只在檔尾追加）：RP-14 再現（spec-5-1-character-edit-fixed-params VG1、B7：面板 `App.tsx` 的草稿與離開確認接線只靠 e2e 才驗得到）；RP-16（同 B6：布林值等於預設時分不出來源）；RP-24（同 B8～B10：提問沒移焦點、`<output>` 重複播報、同一句提示唸兩次）。
+- 補充出處（5.1 下段審查）：RP-14 再現（spec-5-1-wander-params VG1、B1：九宮格與單選鈕的 `App.tsx` 接線只有 e2e 驗得到，第一版 e2e 只點了勾選框）。

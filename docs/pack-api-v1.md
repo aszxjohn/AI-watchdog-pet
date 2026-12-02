@@ -285,7 +285,7 @@ zip -r -X contract-pack.awpet contract-pack -x '*.DS_Store'
 
 遊走本身在 Epic 4 才加入。
 
-使用者可以在面板的角色編輯頁逐角色調整 `scale`、`inPool` 與 `badges`（例如關掉名牌與標記），也可以還原成 manifest 的 `defaults` 或舞台預設；調整值只存在舞台的設定裡，不寫進角色包，也不會傳給包。使用者存過的 `scale` 一律算使用者的設定，即使當時剛好等於 `defaults.scale`；之後包的新版本改了 `defaults.scale`，這個角色仍照使用者存的值，直到使用者按「還原預設」。`wander` 的調整之後加入，在那之前一律照 manifest 的 `defaults` 與舞台預設。
+使用者可以在面板的角色編輯頁逐角色調整 `scale`、`inPool`、`badges`（例如關掉名牌與標記）與 `wander` 的四個欄位（是否遊走、偏好區域、活動量、速度），每個欄位各自顯示值的來源，也可以各自還原成 manifest 的 `defaults` 或舞台預設；調整值只存在舞台的設定裡，不寫進角色包，也不會傳給包。使用者存過的 `scale` 一律算使用者的設定，即使當時剛好等於 `defaults.scale`；`wander` 各欄只有改成跟目前值不同時才會存，存了之後算使用者的設定。之後包的新版本改了 `defaults`，這些存過的欄位仍照使用者存的值，直到使用者按該欄的「還原預設」。`wander` 逐欄合併：使用者只改了速度時，其他欄位仍照 manifest 的 `defaults` 與舞台預設。
 
 ### 5.2 推薦身高
 

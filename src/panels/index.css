@@ -571,3 +571,63 @@ body {
 .setting fieldset:disabled .character-field {
   color: var(--muted);
 }
+
+/*
+ * 角色編輯 › 偏好區域 (Story 5.1's second half): the screen as a 3 × 3 grid
+ * of toggle buttons, the cells on filled; 至少選一格 under it while one
+ * cell is left on, narrower than the grid, so the column keeps its width.
+ */
+.character-areas-cell {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+.character-areas {
+  display: grid;
+  grid-template-columns: repeat(3, 3.2em);
+  grid-auto-rows: 2em;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+}
+
+.character-areas button {
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 2px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 11px;
+}
+
+.character-areas button[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-fg);
+}
+
+.character-areas button:disabled {
+  cursor: not-allowed;
+}
+
+.character-hint {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+/* 角色編輯 › 活動量 and 速度: three radio buttons in a row. */
+.character-choices {
+  display: inline-flex;
+  gap: 12px;
+}
+
+.character-choice {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}

@@ -145,6 +145,28 @@ const WITH_DEFAULT = {
   ...WITH_SOURCES,
   scaleDefault: { value: 0.9, source: 'pack' },
 };
+/**
+ * probe-b with where each wander field comes from and what 還原預設 brings
+ * each back to, as main/settings sends it (Story 5.1's second half).
+ */
+const WITH_WANDER = {
+  ...WITH_DEFAULT,
+  fixedSources: {
+    ...WITH_SOURCES.fixedSources,
+    wander: {
+      enabled: 'user',
+      areas: 'stage',
+      activity: 'stage',
+      speed: 'pack',
+    },
+  },
+  wanderDefault: {
+    enabled: { value: true, source: 'stage' },
+    areas: { value: [6, 7, 8], source: 'stage' },
+    activity: { value: 'medium', source: 'stage' },
+    speed: { value: 'slow', source: 'pack' },
+  },
+};
 
 describe('displayIdSchema', () => {
   it('accepts exactly what the canvasDisplayId setting accepts', () => {
@@ -405,8 +427,22 @@ describe('stageCharactersSchema (Story 3.6)', () => {
     ['an unknown source', { ...WITH_SOURCES.fixedSources, scale: 'manifest' }],
     ['a source missing', { scale: 'pack', inPool: 'stage' }],
     [
-      'a wander source (not yet)',
+      'one wander source for every field',
       { ...WITH_SOURCES.fixedSources, wander: 'stage' },
+    ],
+    [
+      'a wander field’s source missing',
+      {
+        ...WITH_SOURCES.fixedSources,
+        wander: { enabled: 'user', areas: 'stage', activity: 'stage' },
+      },
+    ],
+    [
+      'an unknown wander source',
+      {
+        ...WITH_WANDER.fixedSources,
+        wander: { ...WITH_WANDER.fixedSources.wander, speed: 'manifest' },
+      },
     ],
     ['undefined', undefined],
     ['null', null],
@@ -433,6 +469,46 @@ describe('stageCharactersSchema (Story 3.6)', () => {
   ])('rejects a scaleDefault %s', (_label, scaleDefault) => {
     expectRejected(stageCharactersSchema, {
       'sample-pack/probe-b': { ...WITH_DEFAULT, scaleDefault },
+    });
+  });
+
+  it('round-trips a character with where each wander field comes from and what 還原預設 brings it back to (Story 5.1’s second half)', () => {
+    expectRoundTrip(stageCharactersSchema, {
+      'sample-pack/probe-b': WITH_WANDER,
+    });
+  });
+
+  it.each([
+    [
+      'a field from the user',
+      {
+        ...WITH_WANDER.wanderDefault,
+        speed: { value: 'slow', source: 'user' },
+      },
+    ],
+    [
+      'empty areas',
+      { ...WITH_WANDER.wanderDefault, areas: { value: [], source: 'stage' } },
+    ],
+    [
+      'a speed for activity',
+      {
+        ...WITH_WANDER.wanderDefault,
+        activity: { value: 'fast', source: 'pack' },
+      },
+    ],
+    [
+      'a field missing',
+      {
+        enabled: WITH_WANDER.wanderDefault.enabled,
+        areas: WITH_WANDER.wanderDefault.areas,
+        activity: WITH_WANDER.wanderDefault.activity,
+      },
+    ],
+    ['null', null],
+  ])('rejects a wanderDefault with %s', (_label, wanderDefault) => {
+    expectRejected(stageCharactersSchema, {
+      'sample-pack/probe-b': { ...WITH_WANDER, wanderDefault },
     });
   });
 

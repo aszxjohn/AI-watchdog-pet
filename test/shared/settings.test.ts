@@ -463,6 +463,23 @@ describe('fixedOverrides schema', () => {
         'pack-b/char-a': { inPool: true },
       },
     ],
+    [
+      'every wander field (Story 5.1’s second half)',
+      {
+        'pack-a/char-a': {
+          wander: {
+            enabled: false,
+            areas: [0, 8],
+            activity: 'high',
+            speed: 'fast',
+          },
+        },
+      },
+    ],
+    [
+      'a wander with only some fields, beside scale',
+      { 'pack-a/char-a': { scale: 1.2, wander: { speed: 'slow' } } },
+    ],
   ])('round-trips %s', (_label, value) => {
     expectRoundTrip(schema, value);
   });
@@ -485,11 +502,21 @@ describe('fixedOverrides schema', () => {
     ['three parts', { 'pack-a/char-a/x': { inPool: false } }],
     ['an all-digit pack id', { '123/char-a': { inPool: false } }],
     ['an upper-case character id', { 'pack-a/Char-a': { inPool: false } }],
-    [
-      'a parameter not kept yet',
-      { 'pack-a/char-a': { wander: { enabled: false } } },
-    ],
     ['an unknown parameter', { 'pack-a/char-a': { colour: 'red' } }],
+    ['an unknown wander field', { 'pack-a/char-a': { wander: { x: 1 } } }],
+    ['empty areas', { 'pack-a/char-a': { wander: { areas: [] } } }],
+    ['repeated areas', { 'pack-a/char-a': { wander: { areas: [6, 6] } } }],
+    ['an area off the grid', { 'pack-a/char-a': { wander: { areas: [9] } } }],
+    [
+      'a speed for activity',
+      { 'pack-a/char-a': { wander: { activity: 'fast' } } },
+    ],
+    [
+      'an activity for speed',
+      { 'pack-a/char-a': { wander: { speed: 'high' } } },
+    ],
+    ['a string enabled', { 'pack-a/char-a': { wander: { enabled: 'no' } } }],
+    ['a null wander', { 'pack-a/char-a': { wander: null } }],
     ['a string inPool', { 'pack-a/char-a': { inPool: 'no' } }],
     ['a scale off its grid', { 'pack-a/char-a': { scale: 1.25 } }],
     ['a scale below its range', { 'pack-a/char-a': { scale: 0.4 } }],
@@ -533,6 +560,38 @@ describe('the keyed ops', () => {
     [
       'setFixed badges null (reset)',
       { ...OUT_OF_POOL, param: 'badges', value: null },
+    ],
+    [
+      'setFixed wanderEnabled false',
+      { ...OUT_OF_POOL, param: 'wanderEnabled', value: false },
+    ],
+    [
+      'setFixed wanderAreas [0, 6, 7, 8]',
+      { ...OUT_OF_POOL, param: 'wanderAreas', value: [0, 6, 7, 8] },
+    ],
+    [
+      'setFixed wanderActivity high',
+      { ...OUT_OF_POOL, param: 'wanderActivity', value: 'high' },
+    ],
+    [
+      'setFixed wanderSpeed fast',
+      { ...OUT_OF_POOL, param: 'wanderSpeed', value: 'fast' },
+    ],
+    [
+      'setFixed wanderEnabled null (reset)',
+      { ...OUT_OF_POOL, param: 'wanderEnabled', value: null },
+    ],
+    [
+      'setFixed wanderAreas null (reset)',
+      { ...OUT_OF_POOL, param: 'wanderAreas', value: null },
+    ],
+    [
+      'setFixed wanderActivity null (reset)',
+      { ...OUT_OF_POOL, param: 'wanderActivity', value: null },
+    ],
+    [
+      'setFixed wanderSpeed null (reset)',
+      { ...OUT_OF_POOL, param: 'wanderSpeed', value: null },
     ],
   ])('round-trips %s', (_label, value) => {
     expectRoundTrip(settingsOpSchema, value);
@@ -579,8 +638,28 @@ describe('the keyed ops', () => {
       { ...OUT_OF_POOL, characterKey: 'pack-a/_x' },
     ],
     [
-      'setFixed of a parameter not kept yet',
+      'setFixed of the whole wander (it goes field by field)',
       { ...OUT_OF_POOL, param: 'wander', value: { enabled: false } },
+    ],
+    [
+      'setFixed wanderAreas empty',
+      { ...OUT_OF_POOL, param: 'wanderAreas', value: [] },
+    ],
+    [
+      'setFixed wanderAreas repeated',
+      { ...OUT_OF_POOL, param: 'wanderAreas', value: [7, 7] },
+    ],
+    [
+      'setFixed wanderActivity as a speed',
+      { ...OUT_OF_POOL, param: 'wanderActivity', value: 'fast' },
+    ],
+    [
+      'setFixed wanderSpeed as an activity',
+      { ...OUT_OF_POOL, param: 'wanderSpeed', value: 'high' },
+    ],
+    [
+      'setFixed wanderEnabled as a string',
+      { ...OUT_OF_POOL, param: 'wanderEnabled', value: 'off' },
     ],
     ['setFixed of an unknown parameter', { ...OUT_OF_POOL, param: 'colour' }],
     ['setFixed with a number value', { ...OUT_OF_POOL, value: 0 }],

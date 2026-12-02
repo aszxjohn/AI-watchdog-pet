@@ -7,8 +7,10 @@ import {
   fixedParamsSchema,
   paramValuesSchema,
   scaleSchema,
+  wanderActivitySchema,
   wanderAreasSchema,
   wanderSchema,
+  wanderSpeedSchema,
 } from './pack-api';
 import {
   characterKeySchema,
@@ -209,17 +211,37 @@ export type FixedSource = z.infer<typeof fixedSourceSchema>;
 const unpackedSourceSchema = fixedSourceSchema.exclude(['pack']);
 
 /**
+ * Where each field of `fixed`'s `wander` comes from (Story 5.1's second
+ * half): any of the three, since a manifest's `defaults` may give any
+ * `wander` field.
+ */
+export const stageWanderSourcesSchema = z.strictObject({
+  enabled: fixedSourceSchema,
+  areas: fixedSourceSchema,
+  activity: fixedSourceSchema,
+  speed: fixedSourceSchema,
+});
+
+export type StageWanderSources = z.infer<typeof stageWanderSourcesSchema>;
+
+/**
  * Where `fixed`'s `scale`, `inPool` and `badges` come from (Story 5.1, the
- * character editing page), as src/shared/params' fixedSources works them
- * out. `wander` comes with Story 5.1's second half.
+ * character editing page), and each field of its `wander` (Story 5.1's
+ * second half), as src/shared/params' fixedSources works them out.
+ * main/settings always sends `wander`; it is optional only so sources
+ * written without it (a test fixture) still parse.
  */
 export const stageFixedSourcesSchema = z.strictObject({
   scale: fixedSourceSchema,
   inPool: unpackedSourceSchema,
   badges: unpackedSourceSchema,
+  wander: stageWanderSourcesSchema.exactOptional(),
 });
 
 export type StageFixedSources = z.infer<typeof stageFixedSourcesSchema>;
+
+/** Where a value 還原預設 brings back comes from: never `user`. */
+const resetSourceSchema = fixedSourceSchema.exclude(['user']);
 
 /**
  * What 還原預設 brings `fixed`'s `scale` back to (Story 5.1): its value
@@ -232,26 +254,53 @@ export type StageFixedSources = z.infer<typeof stageFixedSourcesSchema>;
  */
 export const stageScaleDefaultSchema = z.strictObject({
   value: scaleSchema,
-  source: fixedSourceSchema.exclude(['user']),
+  source: resetSourceSchema,
 });
 
 export type StageScaleDefault = z.infer<typeof stageScaleDefaultSchema>;
+
+/**
+ * What 還原預設 brings each field of `fixed`'s `wander` back to (Story
+ * 5.1's second half), as StageScaleDefault does for `scale`: the field's
+ * value without the user's override, and where that comes from, the
+ * manifest character's `defaults` (`pack`) or the stage default (`stage`)
+ * (src/shared/params' wanderDefault).
+ */
+export const stageWanderDefaultSchema = z.strictObject({
+  enabled: z.strictObject({ value: z.boolean(), source: resetSourceSchema }),
+  areas: z.strictObject({
+    value: wanderAreasSchema.readonly(),
+    source: resetSourceSchema,
+  }),
+  activity: z.strictObject({
+    value: wanderActivitySchema,
+    source: resetSourceSchema,
+  }),
+  speed: z.strictObject({
+    value: wanderSpeedSchema,
+    source: resetSourceSchema,
+  }),
+});
+
+export type StageWanderDefault = z.infer<typeof stageWanderDefaultSchema>;
 
 /**
  * One character's effective values (AD-23): `params`, what the pack gets
  * (each declared key once), and `fixed`, what the stage applies (never
  * handed to the pack). A declared parameter named like a fixed one stays in
  * `params`. `fixedSources` (Story 5.1) says where `fixed`'s values come
- * from, and `scaleDefault` (Story 5.1) what 還原預設 brings `scale` back
- * to; main/settings always sends both, and they are optional only so a
- * character written without them (a test fixture) still parses. Like
- * `fixed`, neither is ever handed to the pack.
+ * from, and `scaleDefault` (Story 5.1) and `wanderDefault` (Story 5.1's
+ * second half) what 還原預設 brings `scale` and each `wander` field back
+ * to; main/settings always sends all three, and they are optional only so
+ * a character written without them (a test fixture) still parses. Like
+ * `fixed`, none is ever handed to the pack.
  */
 export const stageCharacterSchema = z.strictObject({
   params: paramValuesSchema,
   fixed: stageFixedParamsSchema,
   fixedSources: stageFixedSourcesSchema.exactOptional(),
   scaleDefault: stageScaleDefaultSchema.exactOptional(),
+  wanderDefault: stageWanderDefaultSchema.exactOptional(),
 });
 
 export type StageCharacter = z.infer<typeof stageCharacterSchema>;

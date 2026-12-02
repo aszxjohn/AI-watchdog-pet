@@ -1,10 +1,10 @@
 /**
- * The 角色編輯 page (Story 5.1's first half), built from StageView alone
- * (AD-20): the `packs` section (which characters, and their names), the
- * `characters` section (each one's effective fixed parameters, where each
- * comes from and what 還原預設 brings `scale` back to, all worked out by
- * main/settings) and the settings rev. No React and no DOM types, so it is
- * unit-tested under Node.
+ * The 角色編輯 page (Story 5.1), built from StageView alone (AD-20): the
+ * `packs` section (which characters, and their names), the `characters`
+ * section (each one's effective fixed parameters, where each comes from and
+ * what 還原預設 brings `scale` and each `wander` field back to, all worked
+ * out by main/settings) and the settings rev. No React and no DOM types, so
+ * it is unit-tested under Node.
  *
  * - The characters: every one StageView's `characters` section has (the
  *   installed packs that fit this stage's API), packs by id and each
@@ -17,13 +17,18 @@
  *   Choosing another character changes the URL.
  * - The fields (the page's upper half): 大小 (a slider over SCALE_GRID in
  *   percent: 50% to 200%, steps of 10%), 加入池子 and 名牌與標記
- *   (checkboxes). Each shows its value and where it comes from (我的設定,
- *   角色包建議 or 舞台預設); 還原預設 can be pressed while that is 我的設定.
+ *   (checkboxes), and the wander preference (Story 5.1's second half):
+ *   是否遊走 (a checkbox), 偏好區域 (a 3 × 3 grid of toggle buttons, at
+ *   least one cell on), 活動量 and 速度 (three choices each). Each shows
+ *   its value and where it comes from (我的設定, 角色包建議 or 舞台預設);
+ *   還原預設 can be pressed while that is 我的設定.
  * - What the user changes, 還原預設 included, is a draft the page keeps for
  *   one character (CharacterDraft) until 儲存 or 放棄修改. A field shows its
  *   draft and where the value will come from once saved; a reset shows what
- *   it resets to (scaleDefault for 大小, FIXED_PARAM_DEFAULTS for the
- *   others, which a manifest cannot give) and its source. 儲存 sends every
+ *   it resets to (scaleDefault for 大小, wanderDefault for the wander
+ *   fields, FIXED_PARAM_DEFAULTS for the others, which a manifest cannot
+ *   give) and its source. 偏好區域 is kept in cell order, and a draft with
+ *   the saved cells in another order changes nothing. 儲存 sends every
  *   changed field as a `setFixed` of one `settings:patch` at the StageView
  *   settings rev, `value: null` for a reset; what pressing it does is
  *   createCharacterEditActions. Nothing changes on screen until StageView
@@ -35,18 +40,28 @@
  *   panel drops the draft without asking: nothing holds the panel open.
  */
 import type { IpcError, IpcResult } from '../shared/ipc';
-import { FIXED_PARAM_DEFAULTS, SCALE_GRID } from '../shared/pack-api';
+import {
+  FIXED_PARAM_DEFAULTS,
+  SCALE_GRID,
+  type Wander,
+  WANDER_ACTIVITY_CODES,
+  WANDER_SPEED_CODES,
+  wanderActivitySchema,
+  wanderSpeedSchema,
+} from '../shared/pack-api';
 import {
   characterKey,
   characterLabel,
   type CharacterKey,
 } from '../shared/packs';
 import { characterPageHash, type PanelTarget } from '../shared/panels';
-import type {
-  SetFixedOp,
-  SettingsPatch,
-  SettingsPatchResult,
-  SettingsState,
+import {
+  WANDER_PARAM_FIELDS,
+  type SetFixedOp,
+  type SettingsPatch,
+  type SettingsPatchResult,
+  type SettingsState,
+  type WanderParam,
 } from '../shared/settings';
 import type {
   FixedSource,
@@ -64,6 +79,12 @@ export const CHARACTER_NOT_FOUND_TEXT = '找不到這個角色';
 export const FIXED_PARAMS_HEADING = '固定參數';
 export const SCALE_LABEL = '大小';
 export const BADGES_LABEL = '名牌與標記';
+export const WANDER_ENABLED_LABEL = '是否遊走';
+export const WANDER_AREAS_LABEL = '偏好區域';
+export const WANDER_ACTIVITY_LABEL = '活動量';
+export const WANDER_SPEED_LABEL = '速度';
+/** Beside 偏好區域 while one cell is left on, which cannot be turned off. */
+export const WANDER_AREAS_MIN_HINT = '至少選一格';
 export const RESET_LABEL = '還原預設';
 export const DISCARD_LABEL = '放棄修改';
 export const UNSAVED_MARK = '未儲存';
@@ -128,6 +149,64 @@ export function scaleFromPercent(percent: number): number {
   const { min, max, step } = SCALE_PERCENT;
   const snapped = min + Math.round((percent - min) / step) * step;
   return Math.min(max, Math.max(min, snapped)) / 100;
+}
+
+// ---------------------------------------------------------------------------
+// The wander preference (Story 5.1's second half).
+
+/** How the page words each activity code. */
+export const WANDER_ACTIVITY_TEXTS: Readonly<
+  Record<(typeof WANDER_ACTIVITY_CODES)[number], string>
+> = Object.freeze({ low: '低', medium: '中', high: '高' });
+
+/** How the page words each speed code. */
+export const WANDER_SPEED_TEXTS: Readonly<
+  Record<(typeof WANDER_SPEED_CODES)[number], string>
+> = Object.freeze({ slow: '慢', medium: '中', fast: '快' });
+
+/**
+ * The name of each cell of the 偏好區域 grid, by its number (row by row
+ * from the top left, as wanderAreaSchema numbers them): what a screen
+ * reader names its button by, and its text.
+ */
+export const WANDER_AREA_NAMES: readonly string[] = Object.freeze([
+  '左上',
+  '中上',
+  '右上',
+  '左中',
+  '中央',
+  '右中',
+  '左下',
+  '中下',
+  '右下',
+]);
+
+/** `areas` in cell order, each cell once, as a new list. */
+function sortedAreas(areas: readonly number[]): number[] {
+  return [...new Set(areas)].sort((a, b) => a - b);
+}
+
+/** Whether `a` and `b` hold the same cells, whatever their order. */
+function sameAreas(a: readonly number[], b: readonly number[]): boolean {
+  const left = sortedAreas(a);
+  const right = sortedAreas(b);
+  return (
+    left.length === right.length &&
+    left.every((cell, index) => cell === right[index])
+  );
+}
+
+/**
+ * `areas` with `cell` turned on or off, in cell order: the cell the
+ * pressed grid button stands for. The last cell left on stays on (the
+ * schema wants at least one).
+ */
+export function toggledAreas(areas: readonly number[], cell: number): number[] {
+  if (!areas.includes(cell)) {
+    return sortedAreas([...areas, cell]);
+  }
+  const rest = areas.filter((other) => other !== cell);
+  return rest.length === 0 ? sortedAreas(areas) : sortedAreas(rest);
 }
 
 // ---------------------------------------------------------------------------
@@ -198,6 +277,10 @@ export const EDITABLE_PARAMS: readonly EditableParam[] = Object.freeze([
   'scale',
   'inPool',
   'badges',
+  'wanderEnabled',
+  'wanderAreas',
+  'wanderActivity',
+  'wanderSpeed',
 ]);
 
 /** What a draft holds for `param`: the value to save, or null to reset it. */
@@ -216,8 +299,8 @@ export interface CharacterDraft {
 
 /**
  * `draft` with `param` of character `key` set to `value` (null: 還原預設),
- * a scale snapped onto SCALE_GRID (scaleFromPercent). A draft of another
- * character is not carried over.
+ * a scale snapped onto SCALE_GRID (scaleFromPercent), 偏好區域 in cell
+ * order, each cell once. A draft of another character is not carried over.
  */
 export function editDraft<P extends EditableParam>(
   draft: CharacterDraft | null,
@@ -227,26 +310,50 @@ export function editDraft<P extends EditableParam>(
 ): CharacterDraft {
   const values = draft !== null && draft.key === key ? draft.values : {};
   const kept =
-    typeof value === 'number' ? scaleFromPercent(scalePercent(value)) : value;
+    typeof value === 'number'
+      ? scaleFromPercent(scalePercent(value))
+      : Array.isArray(value)
+        ? sortedAreas(value)
+        : value;
   return { key, values: { ...values, [param]: kept } };
 }
 
+/** A value of an editable param, as StageView or a draft has it. */
+type EditableValue = number | boolean | string | readonly number[];
+
 /** One param of a character as StageView has it. */
 interface Saved {
-  readonly value: number | boolean;
+  readonly value: EditableValue;
   readonly source: FixedSource;
   /** What 還原預設 brings it back to, and where that comes from. */
   readonly reset: {
-    readonly value: number | boolean;
+    readonly value: EditableValue;
     readonly source: FixedSource;
   };
 }
 
+/** Whether `param` is one field of `wander`. */
+function isWanderParam(param: EditableParam): param is WanderParam {
+  return Object.hasOwn(WANDER_PARAM_FIELDS, param);
+}
+
 /**
- * `param` of `character`. main/settings always sends `fixedSources` and
- * `scaleDefault`; without them a value counts as the stage's.
+ * `param` of `character`. main/settings always sends `fixedSources`,
+ * `scaleDefault` and `wanderDefault`; without them a value counts as the
+ * stage's.
  */
 function savedOf(character: StageCharacter, param: EditableParam): Saved {
+  if (isWanderParam(param)) {
+    const field = WANDER_PARAM_FIELDS[param];
+    return {
+      value: character.fixed.wander[field],
+      source: character.fixedSources?.wander?.[field] ?? 'stage',
+      reset: character.wanderDefault?.[field] ?? {
+        value: FIXED_PARAM_DEFAULTS.wander[field],
+        source: 'stage',
+      },
+    };
+  }
   const source = character.fixedSources?.[param] ?? 'stage';
   if (param === 'scale') {
     return {
@@ -265,20 +372,27 @@ function savedOf(character: StageCharacter, param: EditableParam): Saved {
   };
 }
 
-/** Two values of `param` alike: scales by whole percent. */
+/**
+ * Two values of `param` alike: scales by whole percent, 偏好區域 by the
+ * cells they hold (whatever their order).
+ */
 function sameValue(
   param: EditableParam,
-  a: number | boolean,
-  b: number | boolean,
+  a: EditableValue,
+  b: EditableValue,
 ): boolean {
-  return param === 'scale' && typeof a === 'number' && typeof b === 'number'
-    ? scalePercent(a) === scalePercent(b)
-    : a === b;
+  if (param === 'scale' && typeof a === 'number' && typeof b === 'number') {
+    return scalePercent(a) === scalePercent(b);
+  }
+  if (typeof a === 'object' && typeof b === 'object') {
+    return sameAreas(a, b);
+  }
+  return a === b;
 }
 
 /** What a field shows: the saved value, or its draft once saved. */
 interface Shown {
-  readonly value: number | boolean;
+  readonly value: EditableValue;
   readonly source: FixedSource;
   /** Whether saving the draft changes what is kept. */
   readonly changed: boolean;
@@ -287,16 +401,18 @@ interface Shown {
 /**
  * `param` as the page shows it with `draft` (undefined: none). A reset
  * shows what it resets to, and changes something only when the saved value
- * is the user's. A value comes from the user once saved: a `scale` always
- * (the store keeps it whatever it is), an `inPool` or `badges` unless it
- * is the stage default (the store drops it). A `scale` that is the user's
- * already changes nothing at the same percent; one from the pack or the
- * stage becomes the user's even at the same value.
+ * is the user's. A value comes from the user once saved: a `scale` or a
+ * `wander` field always (the store keeps it whatever it is), an `inPool`
+ * or `badges` unless it is the stage default (the store drops it). A
+ * `scale` that is the user's already changes nothing at the same percent;
+ * one from the pack or the stage becomes the user's even at the same
+ * value. A `wander` field the same as saved changes nothing, whatever its
+ * source, as a checkbox turned off and on again changes nothing.
  */
 function shownOf(
   param: EditableParam,
   saved: Saved,
-  draft: number | boolean | null | undefined,
+  draft: EditableValue | null | undefined,
 ): Shown {
   if (draft === undefined) {
     return { value: saved.value, source: saved.source, changed: false };
@@ -311,6 +427,10 @@ function shownOf(
       changed: saved.source !== 'user' || !sameValue(param, draft, saved.value),
     };
   }
+  if (isWanderParam(param)) {
+    const changed = !sameValue(param, draft, saved.value);
+    return { value: draft, source: changed ? 'user' : saved.source, changed };
+  }
   return {
     value: draft,
     source: sameValue(param, draft, saved.reset.value)
@@ -320,29 +440,50 @@ function shownOf(
   };
 }
 
+function isActivityCode(value: unknown): value is Wander['activity'] {
+  return wanderActivitySchema.safeParse(value).success;
+}
+
+function isSpeedCode(value: unknown): value is Wander['speed'] {
+  return wanderSpeedSchema.safeParse(value).success;
+}
+
 /**
  * The `setFixed` that saves `value` (null: reset). A scale is sent as the
- * draft has it, already on the grid (editDraft).
+ * draft has it, already on the grid, and 偏好區域 in cell order (editDraft).
  */
 function setFixedOp(
   key: CharacterKey,
   param: EditableParam,
-  value: number | boolean | null,
+  value: EditableValue | null,
 ): SetFixedOp {
-  if (param === 'scale') {
-    return {
-      op: 'setFixed',
-      characterKey: key,
-      param,
-      value: typeof value === 'number' ? value : null,
-    };
+  const base = { op: 'setFixed', characterKey: key } as const;
+  switch (param) {
+    case 'scale':
+      return {
+        ...base,
+        param,
+        value: typeof value === 'number' ? value : null,
+      };
+    case 'inPool':
+    case 'badges':
+    case 'wanderEnabled':
+      return {
+        ...base,
+        param,
+        value: typeof value === 'boolean' ? value : null,
+      };
+    case 'wanderAreas':
+      return {
+        ...base,
+        param,
+        value: typeof value === 'object' && value !== null ? [...value] : null,
+      };
+    case 'wanderActivity':
+      return { ...base, param, value: isActivityCode(value) ? value : null };
+    case 'wanderSpeed':
+      return { ...base, param, value: isSpeedCode(value) ? value : null };
   }
-  return {
-    op: 'setFixed',
-    characterKey: key,
-    param,
-    value: typeof value === 'boolean' ? value : null,
-  };
 }
 
 /** Whether `draft` changes anything of `character`. */
@@ -386,13 +527,65 @@ export interface ScaleFieldView extends FixedFieldBase {
   readonly valueText: string;
 }
 
-/** 加入池子 or 名牌與標記: a checkbox. */
+/** 加入池子, 名牌與標記 or 是否遊走: a checkbox. */
 export interface ToggleFieldView extends FixedFieldBase {
-  readonly param: 'inPool' | 'badges';
+  readonly param: 'inPool' | 'badges' | 'wanderEnabled';
   readonly checked: boolean;
 }
 
-export type FixedFieldView = ScaleFieldView | ToggleFieldView;
+/** One cell of the 偏好區域 grid: a toggle button. */
+export interface AreaCellView {
+  /** Its number, 0 to 8, row by row from the top left. */
+  readonly cell: number;
+  /** WANDER_AREA_NAMES. */
+  readonly name: string;
+  /** What a screen reader names it by, the field and character included. */
+  readonly ariaLabel: string;
+  /** On (aria-pressed). */
+  readonly pressed: boolean;
+  /** The last cell left on: it cannot be turned off. */
+  readonly disabled: boolean;
+}
+
+/** 偏好區域: a 3 × 3 grid of toggle buttons. */
+export interface AreasFieldView extends FixedFieldBase {
+  readonly param: 'wanderAreas';
+  /** The cells on, in cell order. */
+  readonly areas: readonly number[];
+  /** All nine, in cell order. */
+  readonly cells: readonly AreaCellView[];
+  /** WANDER_AREAS_MIN_HINT while one cell is left on; else null. */
+  readonly hint: string | null;
+}
+
+/** One choice of 活動量 or 速度: a radio button. */
+export interface ChoiceOptionView<V extends string> {
+  /** The English code it saves. */
+  readonly code: V;
+  /** How the page words it. */
+  readonly label: string;
+  /** What a screen reader names it by, the field and character included. */
+  readonly ariaLabel: string;
+  readonly checked: boolean;
+}
+
+/** 活動量 or 速度: three radio buttons. */
+interface ChoiceFieldOf<
+  P extends 'wanderActivity' | 'wanderSpeed',
+> extends FixedFieldBase {
+  readonly param: P;
+  readonly options: readonly ChoiceOptionView<NonNullable<DraftValue<P>>>[];
+}
+
+export type ChoiceFieldView =
+  | ChoiceFieldOf<'wanderActivity'>
+  | ChoiceFieldOf<'wanderSpeed'>;
+
+export type FixedFieldView =
+  | ScaleFieldView
+  | ToggleFieldView
+  | AreasFieldView
+  | ChoiceFieldView;
 
 /** The picker: every character, and the one on the page (null: not there). */
 export interface CharacterPicker {
@@ -415,7 +608,7 @@ export type CharacterEditView =
       readonly key: CharacterKey;
       /** The character's option label. */
       readonly label: string;
-      /** 大小, 加入池子, 名牌與標記. */
+      /** 大小, 加入池子, 名牌與標記, 是否遊走, 偏好區域, 活動量, 速度. */
       readonly fields: readonly FixedFieldView[];
       /** The draft changes something: 放棄修改 can be pressed. */
       readonly unsaved: boolean;
@@ -430,7 +623,53 @@ const FIELD_LABELS: Readonly<Record<EditableParam, string>> = Object.freeze({
   scale: SCALE_LABEL,
   inPool: IN_POOL_LABEL,
   badges: BADGES_LABEL,
+  wanderEnabled: WANDER_ENABLED_LABEL,
+  wanderAreas: WANDER_AREAS_LABEL,
+  wanderActivity: WANDER_ACTIVITY_LABEL,
+  wanderSpeed: WANDER_SPEED_LABEL,
 });
+
+/** What a screen reader names a choice or cell by: `活動量：高，<character>`. */
+function choiceAriaLabel(
+  label: string,
+  choice: string,
+  character: string,
+): string {
+  return `${label}：${choice}，${character}`;
+}
+
+/** The 偏好區域 grid with `areas` on, for the character `character`. */
+function areaCells(
+  areas: readonly number[],
+  character: string,
+): readonly AreaCellView[] {
+  return WANDER_AREA_NAMES.map((name, cell) => {
+    const pressed = areas.includes(cell);
+    return {
+      cell,
+      name,
+      ariaLabel: choiceAriaLabel(WANDER_AREAS_LABEL, name, character),
+      pressed,
+      disabled: pressed && areas.length === 1,
+    };
+  });
+}
+
+/** The radio buttons of `codes`, worded by `texts`, `value` checked. */
+function choiceOptions<V extends string>(
+  codes: readonly V[],
+  texts: Readonly<Record<V, string>>,
+  value: unknown,
+  label: string,
+  character: string,
+): readonly ChoiceOptionView<V>[] {
+  return codes.map((code) => ({
+    code,
+    label: texts[code],
+    ariaLabel: choiceAriaLabel(label, texts[code], character),
+    checked: code === value,
+  }));
+}
 
 /**
  * The page for StageView, the character the URL names (`requested`,
@@ -477,16 +716,55 @@ export function characterEditView(
       canReset: shown.source === 'user',
       resetAriaLabel: `${RESET_LABEL}：${label}，${option.label}`,
     };
-    if (param === 'scale') {
-      const percent = scalePercent(shown.value as number);
-      return {
-        ...base,
-        param,
-        percent,
-        valueText: scalePercentText(percent),
-      };
+    switch (param) {
+      case 'scale': {
+        const percent = scalePercent(shown.value as number);
+        return {
+          ...base,
+          param,
+          percent,
+          valueText: scalePercentText(percent),
+        };
+      }
+      case 'inPool':
+      case 'badges':
+      case 'wanderEnabled':
+        return { ...base, param, checked: shown.value as boolean };
+      case 'wanderAreas': {
+        const areas = sortedAreas(shown.value as readonly number[]);
+        return {
+          ...base,
+          param,
+          areas,
+          cells: areaCells(areas, option.label),
+          hint: areas.length === 1 ? WANDER_AREAS_MIN_HINT : null,
+        };
+      }
+      case 'wanderActivity':
+        return {
+          ...base,
+          param,
+          options: choiceOptions(
+            WANDER_ACTIVITY_CODES,
+            WANDER_ACTIVITY_TEXTS,
+            shown.value,
+            label,
+            option.label,
+          ),
+        };
+      case 'wanderSpeed':
+        return {
+          ...base,
+          param,
+          options: choiceOptions(
+            WANDER_SPEED_CODES,
+            WANDER_SPEED_TEXTS,
+            shown.value,
+            label,
+            option.label,
+          ),
+        };
     }
-    return { ...base, param, checked: shown.value as boolean };
   });
   return {
     kind: 'ready',

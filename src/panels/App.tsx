@@ -13,8 +13,8 @@
  * character; 匯出… and 移除… per pack, with how the export went and the
  * removal asked on the pack's row) above the import (匯入角色包…, how it
  * went, the replace confirmation); 角色編輯 (Story 5.1) edits one
- * character's fixed parameters (大小, 加入池子, 名牌與標記), saved together
- * by 儲存.
+ * character's fixed parameters (大小, 加入池子, 名牌與標記, and the wander
+ * preference: 是否遊走, 偏好區域, 活動量, 速度), saved together by 儲存.
  *
  * The 角色編輯 page's fragment may also name the character
  * (`#/character/<packId>/<characterId>`). While that page has unsaved
@@ -31,7 +31,13 @@
  * back, never earlier. A character's fixed parameters change through
  * `settings.patch` too.
  */
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import {
+  useEffect,
+  useMemo,
+  useState,
+  type FormEvent,
+  type ReactElement,
+} from 'react';
 import { PRELOAD_API_KEY, PRODUCT_NAME } from '../shared/constants';
 import { PANEL_PAGES, panelPageHash, type PanelTarget } from '../shared/panels';
 import type { PanelsApi } from '../shared/preload-api';
@@ -51,6 +57,7 @@ import {
   RESET_LABEL,
   SCALE_PERCENT,
   scaleFromPercent,
+  toggledAreas,
   type CharacterDraft,
   type CharacterEditActionState,
   type CharacterEditView,
@@ -1056,13 +1063,15 @@ type DraftUpdate = (
 ) => void;
 
 /**
- * 角色編輯 › 固定參數: 大小, 加入池子 and 名牌與標記 of the character on the
- * page, each with where its value comes from and 還原預設, then 儲存 and
- * 放棄修改. What each shows, which draft is a change and the one patch 儲存
- * sends is characterEditView; the 儲存 logic (everything disabled until
- * main answers, a failure or the not-saved notice shown, the draft kept
- * unless main applied it) is createCharacterEditActions. Keyed by the
- * character, so a save's outcome does not carry over to another one.
+ * 角色編輯 › 固定參數: 大小, 加入池子, 名牌與標記, 是否遊走, 偏好區域 (a
+ * 3 × 3 grid of toggle buttons), 活動量 and 速度 (radio buttons) of the
+ * character on the page, each with where its value comes from and
+ * 還原預設, then 儲存 and 放棄修改. What each shows, which draft is a
+ * change and the one patch 儲存 sends is characterEditView; the 儲存 logic
+ * (everything disabled until main answers, a failure or the not-saved
+ * notice shown, the draft kept unless main applied it) is
+ * createCharacterEditActions. Keyed by the character, so a save's outcome
+ * does not carry over to another one.
  */
 function CharacterFixedForm({
   awp,
@@ -1117,11 +1126,11 @@ function CharacterFixedForm({
     });
   }
 
-  function field(entry: FixedFieldView) {
-    const sourceId = `${entry.id}-source`;
-    return (
-      <div key={entry.param} className="character-field">
-        {entry.param === 'scale' ? (
+  /** The field's label and input; `sourceId` is its source line's id. */
+  function control(entry: FixedFieldView, sourceId: string): ReactElement {
+    switch (entry.param) {
+      case 'scale':
+        return (
           <>
             <label htmlFor={entry.id}>{entry.label}</label>
             <span className="character-scale">
@@ -1145,7 +1154,11 @@ function CharacterFixedForm({
               </output>
             </span>
           </>
-        ) : (
+        );
+      case 'inPool':
+      case 'badges':
+      case 'wanderEnabled':
+        return (
           <label className="pack-checkbox character-toggle">
             <input
               id={entry.id}
@@ -1159,7 +1172,91 @@ function CharacterFixedForm({
             />
             <span>{entry.label}</span>
           </label>
-        )}
+        );
+      case 'wanderAreas': {
+        const hintId = `${entry.id}-hint`;
+        return (
+          <>
+            {/* The group's aria-label names the field and character. */}
+            <span aria-hidden="true">{entry.label}</span>
+            <span className="character-areas-cell">
+              <span
+                id={entry.id}
+                role="group"
+                className="character-areas"
+                aria-label={entry.ariaLabel}
+                aria-describedby={
+                  entry.hint === null ? sourceId : `${sourceId} ${hintId}`
+                }
+              >
+                {entry.cells.map((cell) => (
+                  <button
+                    key={cell.cell}
+                    type="button"
+                    aria-pressed={cell.pressed}
+                    aria-label={cell.ariaLabel}
+                    disabled={cell.disabled}
+                    onClick={() => {
+                      edit('wanderAreas', toggledAreas(entry.areas, cell.cell));
+                    }}
+                  >
+                    {cell.name}
+                  </button>
+                ))}
+              </span>
+              {entry.hint === null ? null : (
+                <span id={hintId} className="character-hint">
+                  {entry.hint}
+                </span>
+              )}
+            </span>
+          </>
+        );
+      }
+      case 'wanderActivity':
+      case 'wanderSpeed':
+        return (
+          <>
+            {/* The group's aria-label names the field and character. */}
+            <span aria-hidden="true">{entry.label}</span>
+            <span
+              id={entry.id}
+              role="radiogroup"
+              className="character-choices"
+              aria-label={entry.ariaLabel}
+              aria-describedby={sourceId}
+            >
+              {entry.options.map((option) => (
+                <label key={option.code} className="character-choice">
+                  <input
+                    type="radio"
+                    name={entry.id}
+                    value={option.code}
+                    checked={option.checked}
+                    aria-label={option.ariaLabel}
+                    onChange={() => {
+                      edit(entry.param, option.code);
+                    }}
+                  />
+                  <span>{option.label}</span>
+                </label>
+              ))}
+            </span>
+          </>
+        );
+      default: {
+        // A field added to FixedFieldView must be handled above.
+        const unreachable: never = entry;
+        return unreachable;
+      }
+    }
+  }
+
+  function field(entry: FixedFieldView) {
+    const sourceId = `${entry.id}-source`;
+    return (
+      <div key={entry.param} className="character-field">
+        {control(entry, sourceId)}
         <span
           id={sourceId}
           className={

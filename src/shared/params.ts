@@ -15,6 +15,8 @@ import type {
   FixedSource,
   StageFixedSources,
   StageScaleDefault,
+  StageWanderDefault,
+  StageWanderSources,
 } from './stage-view';
 import type { z } from './zod-setup';
 
@@ -58,9 +60,9 @@ export function effectiveParams(
 /**
  * The user's override of one character's fixed parameters, as main/settings
  * keeps it: any of them, `wander` field by field. main/settings'
- * `fixedOverrides` holds `scale`, `inPool` and `badges` (Stories 3.3, 5.1);
- * `wander` comes with Story 5.1's second half. effectiveFixed checks each
- * value it takes.
+ * `fixedOverrides` holds `scale`, `inPool` and `badges` (Stories 3.3, 5.1)
+ * and `wander` (Story 5.1's second half). effectiveFixed checks each value
+ * it takes.
  */
 export interface FixedParamsOverride {
   readonly scale?: number;
@@ -166,24 +168,45 @@ function sourceOf(
 }
 
 /**
- * Where effectiveFixed(characterDefaults, override)'s `scale`, `inPool` and
- * `badges` come from (Story 5.1, for the character editing page): an
- * override effectiveFixed takes is `user`, a manifest default it takes is
- * `pack` (only `scale` has one), and anything else is `stage`. An override
- * it passes over (off the grid, not a boolean) does not count. The answer
- * is frozen.
+ * Where effectiveFixed(characterDefaults, override)'s `scale`, `inPool`,
+ * `badges` and each field of `wander` come from (Story 5.1 and its second
+ * half, for the character editing page): an override effectiveFixed takes
+ * is `user`, a manifest default it takes is `pack` (only `scale` and the
+ * `wander` fields have one), and anything else is `stage`. An override it
+ * passes over (off the grid, not a boolean, empty or repeated `areas`, an
+ * unknown code) does not count. The answer is frozen, `wander` included.
  */
 export function fixedSources(
   characterDefaults: CharacterDefaults | undefined,
   override: FixedParamsOverride | undefined,
-): StageFixedSources {
+): Required<StageFixedSources> {
   const manifest = characterDefaults ?? {};
   const user = override ?? {};
+  const wander: StageWanderSources = {
+    enabled: sourceOf(
+      isBoolean,
+      user.wander?.enabled,
+      manifest.wander?.enabled,
+    ),
+    areas: sourceOf(isAreas, user.wander?.areas, manifest.wander?.areas),
+    activity: sourceOf(
+      isActivity,
+      user.wander?.activity,
+      manifest.wander?.activity,
+    ),
+    speed: sourceOf(isSpeed, user.wander?.speed, manifest.wander?.speed),
+  };
   return Object.freeze({
     scale: sourceOf(isScale, user.scale, manifest.scale),
     inPool: isBoolean(user.inPool) ? 'user' : 'stage',
     badges: isBoolean(user.badges) ? 'user' : 'stage',
+    wander: Object.freeze(wander),
   });
+}
+
+/** A source with no override: `pack` or `stage`. */
+function resetSource(source: FixedSource): 'pack' | 'stage' {
+  return source === 'pack' ? 'pack' : 'stage';
 }
 
 /**
@@ -198,6 +221,38 @@ export function scaleDefault(
   const source = fixedSources(characterDefaults, undefined).scale;
   return Object.freeze({
     value: effectiveFixed(characterDefaults, undefined).scale,
-    source: source === 'pack' ? 'pack' : 'stage',
+    source: resetSource(source),
+  });
+}
+
+/**
+ * What 還原預設 brings each field of a character's `wander` back to (Story
+ * 5.1's second half), as scaleDefault does for `scale`: effectiveFixed's
+ * `wander` without the user's override, field by field, each with where it
+ * comes from by fixedSources' rule, `pack` or `stage`. The answer is
+ * frozen, each field and the `areas` list included.
+ */
+export function wanderDefault(
+  characterDefaults: CharacterDefaults | undefined,
+): StageWanderDefault {
+  const sources = fixedSources(characterDefaults, undefined).wander;
+  const { wander } = effectiveFixed(characterDefaults, undefined);
+  return Object.freeze({
+    enabled: Object.freeze({
+      value: wander.enabled,
+      source: resetSource(sources.enabled),
+    }),
+    areas: Object.freeze({
+      value: wander.areas,
+      source: resetSource(sources.areas),
+    }),
+    activity: Object.freeze({
+      value: wander.activity,
+      source: resetSource(sources.activity),
+    }),
+    speed: Object.freeze({
+      value: wander.speed,
+      source: resetSource(sources.speed),
+    }),
   });
 }

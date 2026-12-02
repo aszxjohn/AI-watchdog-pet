@@ -17,10 +17,10 @@
  * Changes arrive only as patches. `set` replaces a field; `setPackEnabled`
  * and `setFixed` change one key of a keyed setting (`packEnabled`,
  * `fixedOverrides`), removing it when the value is the stage default or is
- * reset with `null` (a fixed parameter's `scale` only when reset; see
- * withFixed), so the file holds only what the user changed. A patch whose
- * result fails the schema (a keyed setting over its most entries) throws
- * and changes nothing. A patch shows up in get() and onChange immediately;
+ * reset with `null` (a fixed parameter's `scale` or `wander` field only
+ * when reset; see withFixed), so the file holds only what the user
+ * changed. A patch whose result fails the schema (a keyed setting over its
+ * most entries) throws and changes nothing. A patch shows up in get() and onChange immediately;
  * the file is written once SETTINGS_FLUSH_DEBOUNCE_MS after the first
  * change not yet on disk, always to a temp file renamed over settings.json
  * (main/persist). flushSync() writes whatever is pending
@@ -150,12 +150,18 @@ function sameValue(a: unknown, b: unknown): boolean {
 }
 
 /**
- * `values` frozen, the keyed settings and each of their entries too, so a
- * reader in main cannot change settings without a patch (no rev, no event,
- * no write).
+ * `values` frozen, the keyed settings and each of their entries too (an
+ * entry's `wander` and its `areas` included), so a reader in main cannot
+ * change settings without a patch (no rev, no event, no write).
  */
 function freezeValues(values: SettingsValues): SettingsValues {
   for (const entry of Object.values(values.fixedOverrides)) {
+    if (entry.wander !== undefined) {
+      if (entry.wander.areas !== undefined) {
+        Object.freeze(entry.wander.areas);
+      }
+      Object.freeze(entry.wander);
+    }
     Object.freeze(entry);
   }
   Object.freeze(values.fixedOverrides);
@@ -180,14 +186,43 @@ function withEntry<T>(
   return Object.fromEntries(entries);
 }
 
+type WanderOverride = NonNullable<FixedOverride['wander']>;
+
+/**
+ * `entry` with its `wander`'s `field` set to `value` (Story 5.1's second
+ * half), in place: the field is removed when `value` is null (reset), else
+ * kept as set, for withFixed's reason about `scale` (a manifest may suggest
+ * any `wander` field); a `wander` left empty is removed. `wander` itself is
+ * a new object.
+ */
+function setWanderField<F extends keyof WanderOverride>(
+  entry: FixedOverride,
+  field: F,
+  value: WanderOverride[F] | null,
+): void {
+  const wander: WanderOverride = { ...entry.wander };
+  if (value === null) {
+    delete wander[field];
+  } else {
+    wander[field] = value;
+  }
+  if (Object.keys(wander).length === 0) {
+    delete entry.wander;
+  } else {
+    entry.wander = wander;
+  }
+}
+
 /**
  * A character's `fixedOverrides` entry after `op`, a new object: the
  * parameter is removed when `op.value` is null (reset, Story 5.1), and an
  * `inPool` or `badges` equal to FIXED_PARAM_DEFAULTS is removed too (a
  * manifest cannot default them, so the stage default is their only one).
- * A `scale` is kept as set, even when it equals the pack's suggestion or
- * the stage default: this store has no manifest to tell its effective
- * default by, so a saved value counts as the user's until it is reset.
+ * A `scale` or a `wander` field (setWanderField) is kept as set, even
+ * when it equals the pack's suggestion or the stage default: this store
+ * has no manifest to tell its effective default by, so a saved value
+ * counts as the user's until it is reset. A `wander` left empty is
+ * removed.
  */
 function withFixed(entry: FixedOverride, op: SetFixedOp): FixedOverride {
   const next: FixedOverride = { ...entry };
@@ -206,6 +241,19 @@ function withFixed(entry: FixedOverride, op: SetFixedOp): FixedOverride {
       } else {
         next[op.param] = op.value;
       }
+      break;
+    // Each field of `wander` by its param (WANDER_PARAM_FIELDS).
+    case 'wanderEnabled':
+      setWanderField(next, 'enabled', op.value);
+      break;
+    case 'wanderAreas':
+      setWanderField(next, 'areas', op.value === null ? null : [...op.value]);
+      break;
+    case 'wanderActivity':
+      setWanderField(next, 'activity', op.value);
+      break;
+    case 'wanderSpeed':
+      setWanderField(next, 'speed', op.value);
       break;
     default: {
       // A parameter added to setFixedOpSchema must be handled above.

@@ -1,7 +1,8 @@
 /**
- * The 角色編輯 page (Story 5.1's first half): which characters it offers,
- * what each field shows and where it comes from, the patch 儲存 sends, the
- * save outcomes, and the question before leaving unsaved changes.
+ * The 角色編輯 page (Story 5.1, and the wander fields of its second half):
+ * which characters it offers, what each field shows and where it comes
+ * from, the patch 儲存 sends, the save outcomes, and the question before
+ * leaving unsaved changes.
  */
 import { describe, expect, it, vi } from 'vitest';
 import {
@@ -27,6 +28,13 @@ import {
   scalePercent,
   saveErrorText,
   sourceText,
+  toggledAreas,
+  WANDER_ACTIVITY_LABEL,
+  WANDER_AREA_NAMES,
+  WANDER_AREAS_LABEL,
+  WANDER_AREAS_MIN_HINT,
+  WANDER_ENABLED_LABEL,
+  WANDER_SPEED_LABEL,
   type FixedFieldView,
 } from '../../src/panels/character-edit';
 import { NOT_SAVED_TEXT } from '../../src/panels/display-options';
@@ -60,6 +68,8 @@ import {
   stageCharactersSchema,
   type StageFixedSources,
   type StageScaleDefault,
+  type StageWanderDefault,
+  type StageWanderSources,
 } from '../../src/shared/stage-view';
 import { manualPatch, type PatchReply } from '../helpers/manual-patch';
 
@@ -116,26 +126,52 @@ const FIXED = {
   },
 } as const;
 
-/** One character as main/settings publishes it, changed by `change`. */
+/** 還原預設 of each wander field when the manifest suggests none. */
+const STAGE_WANDER_DEFAULT: StageWanderDefault = {
+  enabled: { value: true, source: 'stage' },
+  areas: { value: [6, 7, 8], source: 'stage' },
+  activity: { value: 'medium', source: 'stage' },
+  speed: { value: 'medium', source: 'stage' },
+};
+
+/**
+ * One character as main/settings publishes it, changed by `change`
+ * (`wander` and its sources field by field).
+ */
 function stageCharacter(
   change: {
     fixed?: Partial<
       Pick<StageCharacter['fixed'], 'scale' | 'inPool' | 'badges'>
-    >;
-    fixedSources?: Partial<StageFixedSources>;
+    > & { wander?: Partial<StageCharacter['fixed']['wander']> };
+    fixedSources?: Partial<Omit<StageFixedSources, 'wander'>> & {
+      wander?: Partial<StageWanderSources>;
+    };
     scaleDefault?: StageScaleDefault;
+    wanderDefault?: Partial<StageWanderDefault>;
   } = {},
 ): StageCharacter {
   return {
     params: {},
-    fixed: { ...FIXED, ...change.fixed },
+    fixed: {
+      ...FIXED,
+      ...change.fixed,
+      wander: { ...FIXED.wander, ...change.fixed?.wander },
+    },
     fixedSources: {
       scale: 'stage',
       inPool: 'stage',
       badges: 'stage',
       ...change.fixedSources,
+      wander: {
+        enabled: 'stage',
+        areas: 'stage',
+        activity: 'stage',
+        speed: 'stage',
+        ...change.fixedSources?.wander,
+      },
     },
     scaleDefault: change.scaleDefault ?? { value: 1, source: 'stage' },
+    wanderDefault: { ...STAGE_WANDER_DEFAULT, ...change.wanderDefault },
   };
 }
 
@@ -179,12 +215,43 @@ function scaleField(view: CharacterEditView) {
   return found;
 }
 
-function toggleField(view: CharacterEditView, param: 'inPool' | 'badges') {
+function toggleField(
+  view: CharacterEditView,
+  param: 'inPool' | 'badges' | 'wanderEnabled',
+) {
   const found = fieldOf(view, param);
-  if (found.param === 'scale') {
+  if (!('checked' in found)) {
     throw new Error('not a toggle');
   }
   return found;
+}
+
+function areasField(view: CharacterEditView) {
+  const found = fieldOf(view, 'wanderAreas');
+  if (found.param !== 'wanderAreas') {
+    throw new Error('not the areas field');
+  }
+  return found;
+}
+
+function choiceField(
+  view: CharacterEditView,
+  param: 'wanderActivity' | 'wanderSpeed',
+) {
+  const found = fieldOf(view, param);
+  if (!('options' in found)) {
+    throw new Error('not a choice');
+  }
+  return found;
+}
+
+/** The code of the checked choice. */
+function checkedCode(
+  view: CharacterEditView,
+  param: 'wanderActivity' | 'wanderSpeed',
+) {
+  return choiceField(view, param).options.find((option) => option.checked)
+    ?.code;
 }
 
 function setup() {
@@ -290,12 +357,40 @@ describe('the characters', () => {
       `${SCALE_LABEL}：${LABEL_Z}`,
       `${IN_POOL_LABEL}：${LABEL_Z}`,
       `${BADGES_LABEL}：${LABEL_Z}`,
+      `${WANDER_ENABLED_LABEL}：${LABEL_Z}`,
+      `${WANDER_AREAS_LABEL}：${LABEL_Z}`,
+      `${WANDER_ACTIVITY_LABEL}：${LABEL_Z}`,
+      `${WANDER_SPEED_LABEL}：${LABEL_Z}`,
     ]);
     expect(page.fields[0]?.resetAriaLabel).toBe(
       `${RESET_LABEL}：${SCALE_LABEL}，${LABEL_Z}`,
     );
+    // Each grid cell and each choice names its field and the character.
+    expect(areasField(page).cells.map((cell) => cell.ariaLabel)).toStrictEqual(
+      WANDER_AREA_NAMES.map(
+        (name) => `${WANDER_AREAS_LABEL}：${name}，${LABEL_Z}`,
+      ),
+    );
+    expect(
+      choiceField(page, 'wanderActivity').options.map(
+        (option) => option.ariaLabel,
+      ),
+    ).toStrictEqual([
+      `${WANDER_ACTIVITY_LABEL}：低，${LABEL_Z}`,
+      `${WANDER_ACTIVITY_LABEL}：中，${LABEL_Z}`,
+      `${WANDER_ACTIVITY_LABEL}：高，${LABEL_Z}`,
+    ]);
+    expect(
+      choiceField(page, 'wanderSpeed').options.map(
+        (option) => option.ariaLabel,
+      ),
+    ).toStrictEqual([
+      `${WANDER_SPEED_LABEL}：慢，${LABEL_Z}`,
+      `${WANDER_SPEED_LABEL}：中，${LABEL_Z}`,
+      `${WANDER_SPEED_LABEL}：快，${LABEL_Z}`,
+    ]);
     const ids = page.fields.map((entry) => entry.id);
-    expect(new Set(ids).size).toBe(3);
+    expect(new Set(ids).size).toBe(7);
   });
 
   it('uses a draft only for its own character', () => {
@@ -678,6 +773,379 @@ describe('I/O matrix', () => {
     });
     expect(characterEditView(none, KEY_M, null).kind).toBe('empty');
     expect(NO_CHARACTERS_TEXT).toBe('還沒有可編輯的角色');
+  });
+
+  // Story 5.1's second half: the wander fields.
+  it('改遊走後儲存: 是否遊走 off, 左上 added, 活動量 高, 速度 快 send one patch with four setFixed and show 我的設定; once StageView brings them back the draft is gone', async () => {
+    let draft = editDraft(null, KEY_M, 'wanderEnabled', false);
+    draft = editDraft(
+      draft,
+      KEY_M,
+      'wanderAreas',
+      toggledAreas(
+        areasField(characterEditView(viewOf(), KEY_M, draft)).areas,
+        0,
+      ),
+    );
+    draft = editDraft(draft, KEY_M, 'wanderActivity', 'high');
+    draft = editDraft(draft, KEY_M, 'wanderSpeed', 'fast');
+    const page = ready(characterEditView(viewOf(), KEY_M, draft));
+
+    expect(toggleField(page, 'wanderEnabled')).toMatchObject({
+      checked: false,
+      sourceText: '來源：我的設定（未儲存）',
+      unsaved: true,
+    });
+    expect(areasField(page)).toMatchObject({
+      areas: [0, 6, 7, 8],
+      sourceText: '來源：我的設定（未儲存）',
+      hint: null,
+    });
+    expect(
+      areasField(page)
+        .cells.filter((cell) => cell.pressed)
+        .map((cell) => cell.name),
+    ).toStrictEqual(['左上', '左下', '中下', '右下']);
+    expect(checkedCode(page, 'wanderActivity')).toBe('high');
+    expect(checkedCode(page, 'wanderSpeed')).toBe('fast');
+    const expected: SettingsPatch = {
+      baseRev: 7,
+      ops: [
+        {
+          op: 'setFixed',
+          characterKey: KEY_M,
+          param: 'wanderEnabled',
+          value: false,
+        },
+        {
+          op: 'setFixed',
+          characterKey: KEY_M,
+          param: 'wanderAreas',
+          value: [0, 6, 7, 8],
+        },
+        {
+          op: 'setFixed',
+          characterKey: KEY_M,
+          param: 'wanderActivity',
+          value: 'high',
+        },
+        {
+          op: 'setFixed',
+          characterKey: KEY_M,
+          param: 'wanderSpeed',
+          value: 'fast',
+        },
+      ],
+    };
+    expect(page.patch).toStrictEqual(expected);
+    expect(settingsPatchSchema.safeParse(page.patch).success).toBe(true);
+
+    // A failure keeps the draft, so 儲存 can try again.
+    const failed = setup();
+    const refused = failed.actions.save(expected);
+    failed.remote.answer(REFUSED);
+    await expect(refused).resolves.toBe(false);
+    expect(failed.states.at(-1)?.outcome?.kind).toBe('error');
+    expect(characterEditView(viewOf(), KEY_M, draft)).toStrictEqual(page);
+
+    const { remote, actions } = setup();
+    const saving = actions.save(expected);
+    remote.answer(SAVED);
+    await expect(saving).resolves.toBe(true);
+
+    // The page drops the draft; StageView now has the user's wander.
+    const saved = characterEditView(
+      viewOf({
+        [KEY_M]: stageCharacter({
+          fixed: {
+            wander: {
+              enabled: false,
+              areas: [0, 6, 7, 8],
+              activity: 'high',
+              speed: 'fast',
+            },
+          },
+          fixedSources: {
+            wander: {
+              enabled: 'user',
+              areas: 'user',
+              activity: 'user',
+              speed: 'user',
+            },
+          },
+        }),
+      }),
+      KEY_M,
+      null,
+    );
+    expect(ready(saved).patch).toBeNull();
+    for (const param of [
+      'wanderEnabled',
+      'wanderAreas',
+      'wanderActivity',
+      'wanderSpeed',
+    ] as const) {
+      expect(fieldOf(saved, param), param).toMatchObject({
+        source: 'user',
+        sourceText: '來源：我的設定',
+        unsaved: false,
+        canReset: true,
+      });
+    }
+    expect(checkedCode(saved, 'wanderSpeed')).toBe('fast');
+  });
+
+  it('逐欄來源: a pack wander giving only speed: 速度 shows 角色包建議, the other three 舞台預設', () => {
+    const page = characterEditView(
+      viewOf({
+        [KEY_M]: stageCharacter({
+          fixed: { wander: { speed: 'slow' } },
+          fixedSources: { wander: { speed: 'pack' } },
+          wanderDefault: { speed: { value: 'slow', source: 'pack' } },
+        }),
+      }),
+      KEY_M,
+      null,
+    );
+
+    expect(fieldOf(page, 'wanderSpeed')).toMatchObject({
+      source: 'pack',
+      sourceText: '來源：角色包建議',
+      canReset: false,
+    });
+    expect(checkedCode(page, 'wanderSpeed')).toBe('slow');
+    for (const param of [
+      'wanderEnabled',
+      'wanderAreas',
+      'wanderActivity',
+    ] as const) {
+      expect(fieldOf(page, param).sourceText, param).toBe('來源：舞台預設');
+    }
+  });
+
+  it.each([
+    ['the pack’s', { value: [3, 4, 5], source: 'pack' }, '角色包建議'],
+    ['the stage’s', { value: [6, 7, 8], source: 'stage' }, '舞台預設'],
+  ] as const)(
+    '還原一欄: 偏好區域 from 我的設定 reset shows %s cells and source first; 儲存 sends wanderAreas null alone',
+    (_label, reset, sourceName) => {
+      const view = viewOf({
+        [KEY_M]: stageCharacter({
+          fixed: { wander: { areas: [0], speed: 'fast' } },
+          fixedSources: { wander: { areas: 'user', speed: 'user' } },
+          wanderDefault: {
+            areas: { value: [...reset.value], source: reset.source },
+          },
+        }),
+      });
+      expect(areasField(characterEditView(view, KEY_M, null))).toMatchObject({
+        areas: [0],
+        source: 'user',
+        canReset: true,
+      });
+
+      const page = ready(
+        characterEditView(
+          view,
+          KEY_M,
+          editDraft(null, KEY_M, 'wanderAreas', null),
+        ),
+      );
+
+      expect(areasField(page)).toMatchObject({
+        areas: reset.value,
+        source: reset.source,
+        sourceText: `來源：${sourceName}（未儲存）`,
+        unsaved: true,
+        canReset: false,
+      });
+      expect(fieldOf(page, 'wanderSpeed')).toMatchObject({
+        source: 'user',
+        unsaved: false,
+      });
+      expect(page.patch).toStrictEqual({
+        baseRev: 7,
+        ops: [
+          {
+            op: 'setFixed',
+            characterKey: KEY_M,
+            param: 'wanderAreas',
+            value: null,
+          },
+        ],
+      });
+    },
+  );
+
+  it('九宮格最後一格: with one cell left on, that cell cannot be turned off and the hint says to keep one', () => {
+    const view = viewOf({
+      [KEY_M]: stageCharacter({
+        fixed: { wander: { areas: [4] } },
+        fixedSources: { wander: { areas: 'user' } },
+      }),
+    });
+
+    const field = areasField(characterEditView(view, KEY_M, null));
+
+    expect(field.cells.map((cell) => cell.disabled)).toStrictEqual(
+      WANDER_AREA_NAMES.map((_name, cell) => cell === 4),
+    );
+    expect(field.hint).toBe(WANDER_AREAS_MIN_HINT);
+    expect(WANDER_AREAS_MIN_HINT).toBe('至少選一格');
+    expect(toggledAreas([4], 4)).toStrictEqual([4]);
+    // Two cells on: either can be turned off, and there is no hint.
+    const two = areasField(
+      characterEditView(
+        view,
+        KEY_M,
+        editDraft(null, KEY_M, 'wanderAreas', toggledAreas([4], 2)),
+      ),
+    );
+    expect(two.cells.some((cell) => cell.disabled)).toBe(false);
+    expect(two.hint).toBeNull();
+    expect(toggledAreas([2, 4], 4)).toStrictEqual([2]);
+  });
+
+  it('區域順序: 8 then 0 is kept and sent in cell order; the saved cells in another order change nothing, whatever their source', () => {
+    const view = viewOf({
+      [KEY_M]: stageCharacter({
+        fixed: { wander: { areas: [4] } },
+        fixedSources: { wander: { areas: 'user' } },
+      }),
+    });
+    const eight = editDraft(null, KEY_M, 'wanderAreas', toggledAreas([4], 8));
+    const zero = editDraft(
+      eight,
+      KEY_M,
+      'wanderAreas',
+      toggledAreas(areasField(characterEditView(view, KEY_M, eight)).areas, 0),
+    );
+
+    expect(zero.values.wanderAreas).toStrictEqual([0, 4, 8]);
+    expect(
+      editDraft(null, KEY_M, 'wanderAreas', [8, 0, 4]).values,
+    ).toStrictEqual({ wanderAreas: [0, 4, 8] });
+    expect(
+      ready(characterEditView(view, KEY_M, zero)).patch?.ops,
+    ).toStrictEqual([
+      {
+        op: 'setFixed',
+        characterKey: KEY_M,
+        param: 'wanderAreas',
+        value: [0, 4, 8],
+      },
+    ]);
+
+    const savedUser = viewOf({
+      [KEY_M]: stageCharacter({
+        fixed: { wander: { areas: [0, 8] } },
+        fixedSources: { wander: { areas: 'user' } },
+      }),
+    });
+    const sameUser = ready(
+      characterEditView(
+        savedUser,
+        KEY_M,
+        editDraft(null, KEY_M, 'wanderAreas', [8, 0]),
+      ),
+    );
+    expect(areasField(sameUser)).toMatchObject({
+      source: 'user',
+      unsaved: false,
+    });
+    expect(sameUser.patch).toBeNull();
+    // From the stage, cells turned off and on again: still the stage's.
+    const sameStage = ready(
+      characterEditView(
+        viewOf(),
+        KEY_M,
+        editDraft(null, KEY_M, 'wanderAreas', toggledAreas([6, 7], 8)),
+      ),
+    );
+    expect(areasField(sameStage)).toMatchObject({
+      source: 'stage',
+      unsaved: false,
+    });
+    expect(sameStage.patch).toBeNull();
+  });
+
+  it('遊走欄位全部還原: the four wander fields reset send four setFixed with value null and nothing else', () => {
+    const view = viewOf({
+      [KEY_M]: stageCharacter({
+        fixed: {
+          scale: 1.5,
+          wander: {
+            enabled: false,
+            areas: [0],
+            activity: 'low',
+            speed: 'fast',
+          },
+        },
+        fixedSources: {
+          scale: 'user',
+          wander: {
+            enabled: 'user',
+            areas: 'user',
+            activity: 'user',
+            speed: 'user',
+          },
+        },
+      }),
+    });
+    let draft: CharacterDraft | null = null;
+    for (const param of [
+      'wanderEnabled',
+      'wanderAreas',
+      'wanderActivity',
+      'wanderSpeed',
+    ] as const) {
+      draft = editDraft(draft, KEY_M, param, null);
+    }
+
+    const page = ready(characterEditView(view, KEY_M, draft));
+
+    expect(page.patch?.ops).toStrictEqual(
+      (
+        [
+          'wanderEnabled',
+          'wanderAreas',
+          'wanderActivity',
+          'wanderSpeed',
+        ] as const
+      ).map((param) => ({
+        op: 'setFixed',
+        characterKey: KEY_M,
+        param,
+        value: null,
+      })),
+    );
+    expect(toggleField(page, 'wanderEnabled').checked).toBe(true);
+    expect(checkedCode(page, 'wanderActivity')).toBe('medium');
+    expect(scaleField(page)).toMatchObject({ source: 'user', unsaved: false });
+  });
+
+  it('有草稿時離開: a draft of a wander field asks before another page or character, like the other fields', () => {
+    const wanderDraft = editDraft(null, KEY_Z, 'wanderSpeed', 'slow');
+
+    for (const urlTarget of [
+      { page: 'packs' },
+      { page: 'character', character: KEY_A },
+    ] as const) {
+      expect(panelNavigation(LEAVE_VIEW, wanderDraft, urlTarget)).toStrictEqual(
+        {
+          shown: ON_Z,
+          leaving: urlTarget,
+          stayHash: characterPageHash(KEY_Z),
+          dropDraft: false,
+        },
+      );
+    }
+    // 是否遊走 turned off and on again changes nothing: no question.
+    const back = editDraft(null, KEY_Z, 'wanderEnabled', true);
+    expect(panelNavigation(LEAVE_VIEW, back, { page: 'packs' })).toMatchObject({
+      leaving: null,
+      dropDraft: true,
+    });
   });
 
   it('沒存到檔: applied but settings.json not kept shows NOT_SAVED_TEXT, and counts as applied', async () => {

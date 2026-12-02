@@ -2,7 +2,15 @@ import {
   FIXED_OVERRIDES_MAX_ENTRIES,
   PACK_ENABLED_MAX_ENTRIES,
 } from './constants';
-import { FIXED_PARAM_DEFAULTS, packIdSchema, scaleSchema } from './pack-api';
+import {
+  FIXED_PARAM_DEFAULTS,
+  packIdSchema,
+  scaleSchema,
+  type Wander,
+  wanderActivitySchema,
+  wanderAreasSchema,
+  wanderSpeedSchema,
+} from './pack-api';
 import { characterKey, characterKeySchema } from './packs';
 import { z } from './zod-setup';
 
@@ -65,20 +73,30 @@ function keyedRecord<K extends z.ZodType<string>, V extends z.ZodType>(
 
 /**
  * The fixed parameters one character's entry in `fixedOverrides` may hold:
- * `inPool` (Story 3.3), `scale` and `badges` (Story 5.1). `wander` comes
- * with Story 5.1's second half.
+ * `inPool` (Story 3.3), `scale` and `badges` (Story 5.1), and `wander`
+ * field by field (Story 5.1's second half): any of `enabled`, `areas`,
+ * `activity` and `speed`.
  *
  * `inPool` and `badges` are kept only when they differ from
  * FIXED_PARAM_DEFAULTS: a manifest cannot give them a default, so the stage
- * default is their only one. `scale` is kept as the user set it, even when
- * it equals the pack's suggestion or the stage default: main/settings has
- * no manifest to tell its effective default by, so a value the user saved
- * counts as theirs until it is reset (`setFixed` with `value: null`).
+ * default is their only one. `scale` and each `wander` field are kept as
+ * the user set them, even when they equal the pack's suggestion or the
+ * stage default: main/settings has no manifest to tell their effective
+ * default by, so a value the user saved counts as theirs until it is reset
+ * (`setFixed` with `value: null`).
  */
 export const fixedOverrideSchema = z.strictObject({
   scale: scaleSchema.exactOptional(),
   inPool: z.boolean().exactOptional(),
   badges: z.boolean().exactOptional(),
+  wander: z
+    .strictObject({
+      enabled: z.boolean().exactOptional(),
+      areas: wanderAreasSchema.exactOptional(),
+      activity: wanderActivitySchema.exactOptional(),
+      speed: wanderSpeedSchema.exactOptional(),
+    })
+    .exactOptional(),
 });
 
 export type FixedOverride = z.infer<typeof fixedOverrideSchema>;
@@ -322,20 +340,41 @@ function setFixedVariant<P extends string, V extends z.ZodType>(
 /**
  * `{ op: 'setFixed', characterKey, param, value }`: one fixed parameter of
  * that one character, told apart by `param`: `scale` (on SCALE_GRID),
- * `inPool` or `badges` (booleans). `value: null` resets it: the parameter
- * is removed from the character's entry in `fixedOverrides`, so its value
- * goes back to the pack's suggestion or the stage default. An `inPool` or
- * `badges` equal to FIXED_PARAM_DEFAULTS is removed too; a `scale` is kept
- * whatever it is (fixedOverrideSchema says why). An entry left empty is
- * removed.
+ * `inPool` or `badges` (booleans), or one field of `wander` (Story 5.1's
+ * second half; WANDER_PARAM_FIELDS): `wanderEnabled` (a boolean),
+ * `wanderAreas`, `wanderActivity` or `wanderSpeed`. `value: null` resets
+ * it: the parameter is removed from the character's entry in
+ * `fixedOverrides`, so its value goes back to the pack's suggestion or the
+ * stage default. An `inPool` or `badges` equal to FIXED_PARAM_DEFAULTS is
+ * removed too; a `scale` or a `wander` field is kept whatever it is
+ * (fixedOverrideSchema says why). A `wander` left empty is removed, and so
+ * is an entry left empty.
  */
 export const setFixedOpSchema = z.discriminatedUnion('param', [
   setFixedVariant('scale', scaleSchema),
   setFixedVariant('inPool', z.boolean()),
   setFixedVariant('badges', z.boolean()),
+  setFixedVariant('wanderEnabled', z.boolean()),
+  setFixedVariant('wanderAreas', wanderAreasSchema),
+  setFixedVariant('wanderActivity', wanderActivitySchema),
+  setFixedVariant('wanderSpeed', wanderSpeedSchema),
 ]);
 
 export type SetFixedOp = z.infer<typeof setFixedOpSchema>;
+
+/**
+ * The `wander` field each `setFixed` wander param changes (Story 5.1's
+ * second half), for main/settings' store and the character editing page.
+ */
+export const WANDER_PARAM_FIELDS = Object.freeze({
+  wanderEnabled: 'enabled',
+  wanderAreas: 'areas',
+  wanderActivity: 'activity',
+  wanderSpeed: 'speed',
+} as const satisfies Record<string, keyof Wander>);
+
+/** A `setFixed` param that changes one field of `wander`. */
+export type WanderParam = keyof typeof WANDER_PARAM_FIELDS;
 
 /** One operation of a patch, told apart by `op`. */
 export const settingsOpSchema = z.discriminatedUnion('op', [

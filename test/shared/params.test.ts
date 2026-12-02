@@ -15,12 +15,14 @@ import {
   type FixedParamsOverride,
   fixedSources,
   scaleDefault,
+  wanderDefault,
 } from '../../src/shared/params';
 import { fixedOverrideSchema } from '../../src/shared/settings';
 import {
   stageFixedParamsSchema,
   stageFixedSourcesSchema,
   stageScaleDefaultSchema,
+  stageWanderDefaultSchema,
 } from '../../src/shared/stage-view';
 
 /** One declaration of each type, as a manifest declares them. */
@@ -62,6 +64,14 @@ const DECLS: ParamDecl[] = [
     default: 'skin-plain',
   },
 ];
+
+/** Every wander field from the stage default (Story 5.1's second half). */
+const STAGE_WANDER_SOURCES = {
+  enabled: 'stage',
+  areas: 'stage',
+  activity: 'stage',
+  speed: 'stage',
+};
 
 const DEFAULTS = {
   glow: true,
@@ -233,11 +243,17 @@ describe('fixedSources (Story 5.1)', () => {
   it('inPool and badges: the override (user), else the stage default; never pack', () => {
     expect(
       fixedSources({ scale: 0.8 }, { inPool: false, badges: false }),
-    ).toStrictEqual({ scale: 'pack', inPool: 'user', badges: 'user' });
+    ).toStrictEqual({
+      scale: 'pack',
+      inPool: 'user',
+      badges: 'user',
+      wander: STAGE_WANDER_SOURCES,
+    });
     expect(fixedSources({ scale: 0.8 }, { scale: 1.2 })).toStrictEqual({
       scale: 'user',
       inPool: 'stage',
       badges: 'stage',
+      wander: STAGE_WANDER_SOURCES,
     });
   });
 
@@ -246,11 +262,13 @@ describe('fixedSources (Story 5.1)', () => {
       scale: 1.25,
       inPool: 'no',
       badges: 0,
+      wander: { enabled: 'no', areas: [], activity: 'fast', speed: 'high' },
     } as unknown as FixedParamsOverride;
     expect(fixedSources({ scale: 0.8 }, override)).toStrictEqual({
       scale: 'pack',
       inPool: 'stage',
       badges: 'stage',
+      wander: STAGE_WANDER_SOURCES,
     });
     expect(fixedSources(undefined, override).scale).toBe('stage');
   });
@@ -258,7 +276,22 @@ describe('fixedSources (Story 5.1)', () => {
   it('answers a frozen value the StageView schema takes', () => {
     const sources = fixedSources({ scale: 0.8 }, { badges: false });
     expect(Object.isFrozen(sources)).toBe(true);
+    expect(Object.isFrozen(sources.wander)).toBe(true);
     expect(stageFixedSourcesSchema.safeParse(sources).success).toBe(true);
+  });
+
+  it('wander: each field on its own: the override (user), else the manifest default (pack), else the stage default (stage)', () => {
+    expect(
+      fixedSources(
+        { wander: { areas: [0], speed: 'slow' } },
+        { wander: { enabled: false, speed: 'fast' } },
+      ).wander,
+    ).toStrictEqual({
+      enabled: 'user',
+      areas: 'pack',
+      activity: 'stage',
+      speed: 'user',
+    });
   });
 
   // scale's source names the value effectiveFixed took: the override's
@@ -332,6 +365,29 @@ describe('scaleDefault (Story 5.1)', () => {
   });
 });
 
+describe('wanderDefault (Story 5.1’s second half)', () => {
+  it('還原預設: each field’s manifest default (pack), else its stage default (stage), and a frozen value the StageView schema takes', () => {
+    const reset = wanderDefault({ wander: { areas: [4, 0], speed: 'slow' } });
+
+    expect(reset).toStrictEqual({
+      enabled: { value: true, source: 'stage' },
+      areas: { value: [4, 0], source: 'pack' },
+      activity: { value: 'medium', source: 'stage' },
+      speed: { value: 'slow', source: 'pack' },
+    });
+    expect(Object.isFrozen(reset)).toBe(true);
+    expect(Object.isFrozen(reset.areas)).toBe(true);
+    expect(Object.isFrozen(reset.areas.value)).toBe(true);
+    expect(stageWanderDefaultSchema.safeParse(reset).success).toBe(true);
+    expect(wanderDefault(undefined)).toStrictEqual({
+      enabled: { value: true, source: 'stage' },
+      areas: { value: [6, 7, 8], source: 'stage' },
+      activity: { value: 'medium', source: 'stage' },
+      speed: { value: 'medium', source: 'stage' },
+    });
+  });
+});
+
 describe('I/O matrix', () => {
   it('包預設: no override gives exactly the declared keys, each with its default', () => {
     const values = effectiveParams(DECLS, {});
@@ -351,6 +407,44 @@ describe('I/O matrix', () => {
       ...STAGE_FIXED,
       scale: 1.5,
       wander: { ...STAGE_FIXED.wander, areas: [0, 4] },
+    });
+  });
+
+  it('逐欄來源: a manifest wander giving only speed: speed from the pack, the other three wander fields from the stage', () => {
+    const defaults = { wander: { speed: 'slow' } } as const;
+
+    expect(fixedSources(defaults, undefined).wander).toStrictEqual({
+      ...STAGE_WANDER_SOURCES,
+      speed: 'pack',
+    });
+    expect(effectiveFixed(defaults, undefined).wander).toStrictEqual({
+      ...STAGE_FIXED.wander,
+      speed: 'slow',
+    });
+  });
+
+  it('改遊走後儲存: a wander override of every field is taken, each from the user', () => {
+    const defaults = { wander: { speed: 'slow' } } as const;
+    const override: FixedParamsOverride = {
+      wander: {
+        enabled: false,
+        areas: [0, 6, 7, 8],
+        activity: 'high',
+        speed: 'fast',
+      },
+    };
+
+    expect(effectiveFixed(defaults, override).wander).toStrictEqual({
+      enabled: false,
+      areas: [0, 6, 7, 8],
+      activity: 'high',
+      speed: 'fast',
+    });
+    expect(fixedSources(defaults, override).wander).toStrictEqual({
+      enabled: 'user',
+      areas: 'user',
+      activity: 'user',
+      speed: 'user',
     });
   });
 

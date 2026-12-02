@@ -62,11 +62,35 @@ const STAGE_FIXED = {
   },
 };
 
+/** Every wander field from the stage default (Story 5.1's second half). */
+const STAGE_WANDER_SOURCES = {
+  enabled: 'stage',
+  areas: 'stage',
+  activity: 'stage',
+  speed: 'stage',
+};
+
 /** Every fixed parameter from the stage default (Story 5.1). */
-const STAGE_SOURCES = { scale: 'stage', inPool: 'stage', badges: 'stage' };
+const STAGE_SOURCES = {
+  scale: 'stage',
+  inPool: 'stage',
+  badges: 'stage',
+  wander: STAGE_WANDER_SOURCES,
+};
 
 /** 還原預設 of a character whose manifest suggests no scale (Story 5.1). */
 const STAGE_SCALE_DEFAULT = { value: 1, source: 'stage' };
+
+/**
+ * 還原預設 of each wander field of a character whose manifest suggests no
+ * wander (Story 5.1's second half).
+ */
+const STAGE_WANDER_DEFAULT = {
+  enabled: { value: true, source: 'stage' },
+  areas: { value: [6, 7, 8], source: 'stage' },
+  activity: { value: 'medium', source: 'stage' },
+  speed: { value: 'medium', source: 'stage' },
+};
 
 /**
  * The contract pack's two characters, with nothing overridden: probe-two's
@@ -78,6 +102,7 @@ const CONTRACT_CHARACTERS = {
     fixed: STAGE_FIXED,
     fixedSources: STAGE_SOURCES,
     scaleDefault: STAGE_SCALE_DEFAULT,
+    wanderDefault: STAGE_WANDER_DEFAULT,
   },
   [TWO]: {
     params: { 'blink-every': 3, mood: 'calm' },
@@ -86,8 +111,16 @@ const CONTRACT_CHARACTERS = {
       scale: 0.9,
       wander: { ...STAGE_FIXED.wander, speed: 'slow' },
     },
-    fixedSources: { ...STAGE_SOURCES, scale: 'pack' },
+    fixedSources: {
+      ...STAGE_SOURCES,
+      scale: 'pack',
+      wander: { ...STAGE_WANDER_SOURCES, speed: 'pack' },
+    },
     scaleDefault: { value: 0.9, source: 'pack' },
+    wanderDefault: {
+      ...STAGE_WANDER_DEFAULT,
+      speed: { value: 'slow', source: 'pack' },
+    },
   },
 };
 
@@ -539,6 +572,7 @@ describe('I/O matrix', () => {
       fixed: STAGE_FIXED,
       fixedSources: STAGE_SOURCES,
       scaleDefault: STAGE_SCALE_DEFAULT,
+      wanderDefault: STAGE_WANDER_DEFAULT,
     });
   });
 
@@ -591,7 +625,7 @@ describe('I/O matrix', () => {
       CONTRACT_CHARACTERS[TWO].fixed,
     );
     expect(characters.get().characters[TWO]?.fixedSources).toStrictEqual({
-      ...STAGE_SOURCES,
+      ...CONTRACT_CHARACTERS[TWO].fixedSources,
       scale: 'user',
     });
     expect(heard).toHaveLength(1);
@@ -609,6 +643,56 @@ describe('I/O matrix', () => {
 
     settings.set({ fixedOverrides: {} });
 
+    expect(characters.get().characters[ONE]).toStrictEqual(
+      CONTRACT_CHARACTERS[ONE],
+    );
+  });
+
+  // Story 5.1's second half: the wander fields, each with its own source
+  // and 還原預設.
+  it('逐欄來源: a manifest wander giving only speed: speed is 角色包建議 (pack), the other three wander fields 舞台預設 (stage), each with what 還原預設 brings back', () => {
+    const { characters } = wire();
+    const two = characters.get().characters[TWO];
+
+    expect(two?.fixed.wander).toStrictEqual({
+      ...STAGE_FIXED.wander,
+      speed: 'slow',
+    });
+    expect(two?.fixedSources?.wander).toStrictEqual({
+      ...STAGE_WANDER_SOURCES,
+      speed: 'pack',
+    });
+    expect(two?.wanderDefault).toStrictEqual({
+      ...STAGE_WANDER_DEFAULT,
+      speed: { value: 'slow', source: 'pack' },
+    });
+  });
+
+  it('改遊走後儲存: a wander override in fixedOverrides makes that character’s wander the new values, each from the user; 還原預設 values and the parameters stay', () => {
+    const { settings, characters, heard } = wire();
+    const wander = {
+      enabled: false,
+      areas: [0, 6, 7, 8],
+      activity: 'high' as const,
+      speed: 'fast' as const,
+    };
+
+    settings.set({ fixedOverrides: { [TWO]: { wander } } });
+
+    expect(heard).toHaveLength(1);
+    expect(characters.get().characters[TWO]).toStrictEqual({
+      ...CONTRACT_CHARACTERS[TWO],
+      fixed: { ...CONTRACT_CHARACTERS[TWO].fixed, wander },
+      fixedSources: {
+        ...CONTRACT_CHARACTERS[TWO].fixedSources,
+        wander: {
+          enabled: 'user',
+          areas: 'user',
+          activity: 'user',
+          speed: 'user',
+        },
+      },
+    });
     expect(characters.get().characters[ONE]).toStrictEqual(
       CONTRACT_CHARACTERS[ONE],
     );
@@ -633,6 +717,7 @@ describe('I/O matrix', () => {
       fixed: STAGE_FIXED,
       fixedSources: STAGE_SOURCES,
       scaleDefault: STAGE_SCALE_DEFAULT,
+      wanderDefault: STAGE_WANDER_DEFAULT,
     });
     expect(heard).toHaveLength(1);
   });
@@ -902,7 +987,11 @@ describe('with main/packs and StageView, as main.ts wires them', () => {
       expect(hub.snapshot().view.characters[TWO]).toStrictEqual({
         ...CONTRACT_CHARACTERS[TWO],
         fixed: { ...CONTRACT_CHARACTERS[TWO].fixed, scale: 1.2, badges: false },
-        fixedSources: { scale: 'user', inPool: 'stage', badges: 'user' },
+        fixedSources: {
+          ...CONTRACT_CHARACTERS[TWO].fixedSources,
+          scale: 'user',
+          badges: 'user',
+        },
       });
       expect(hub.snapshot().view.characters[ONE]).toStrictEqual(
         CONTRACT_CHARACTERS[ONE],
@@ -914,6 +1003,80 @@ describe('with main/packs and StageView, as main.ts wires them', () => {
           { op: 'setFixed', characterKey: TWO, param: 'scale', value: null },
           { op: 'setFixed', characterKey: TWO, param: 'badges', value: null },
         ],
+      });
+
+      expect(hub.snapshot().view.characters).toStrictEqual(CONTRACT_CHARACTERS);
+      for (const delta of deltas()) {
+        expect(stageViewDeltaSchema.safeParse(delta).success).toBe(true);
+      }
+      settings.flushSync();
+    });
+
+    it('改遊走後儲存: a settings patch with the four wander setFixed reaches StageView as that character’s fixed.wander, from the user; resetting them puts the pack’s and the stage’s back', async () => {
+      const { settings, packs, hub, deltas } = wireStage();
+      await install(packs);
+
+      settings.patch({
+        baseRev: 0,
+        ops: [
+          {
+            op: 'setFixed',
+            characterKey: TWO,
+            param: 'wanderEnabled',
+            value: false,
+          },
+          {
+            op: 'setFixed',
+            characterKey: TWO,
+            param: 'wanderAreas',
+            value: [0, 6, 7, 8],
+          },
+          {
+            op: 'setFixed',
+            characterKey: TWO,
+            param: 'wanderActivity',
+            value: 'high',
+          },
+          {
+            op: 'setFixed',
+            characterKey: TWO,
+            param: 'wanderSpeed',
+            value: 'fast',
+          },
+        ],
+      });
+
+      const two = hub.snapshot().view.characters[TWO];
+      expect(two?.fixed.wander).toStrictEqual({
+        enabled: false,
+        areas: [0, 6, 7, 8],
+        activity: 'high',
+        speed: 'fast',
+      });
+      expect(two?.fixedSources?.wander).toStrictEqual({
+        enabled: 'user',
+        areas: 'user',
+        activity: 'user',
+        speed: 'user',
+      });
+      // The pack's parameters are untouched: fixed parameters never reach it.
+      expect(two?.params).toStrictEqual(CONTRACT_CHARACTERS[TWO].params);
+
+      settings.patch({
+        baseRev: 1,
+        ops: (
+          [
+            'wanderEnabled',
+            'wanderAreas',
+            'wanderActivity',
+            'wanderSpeed',
+          ] as const
+        ).map((param) => ({
+          op: 'setFixed' as const,
+          characterKey: TWO,
+          param,
+          value: null,
+        })),
       });
 
       expect(hub.snapshot().view.characters).toStrictEqual(CONTRACT_CHARACTERS);

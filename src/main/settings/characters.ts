@@ -22,10 +22,12 @@
  *   overrides yet (Story 5.2 adds them); effectiveParams already takes
  *   them by AD-11's rule.
  * - Fixed parameters: settings' `fixedOverrides` (`scale`, `inPool`,
- *   `badges`) ?? the manifest character's `defaults` ?? the stage defaults
- *   (effectiveFixed), with where each of `scale`, `inPool` and `badges`
- *   comes from (fixedSources) and what 還原預設 brings `scale` back to
- *   (scaleDefault), both for the character editing page.
+ *   `badges`, and `wander` field by field) ?? the manifest character's
+ *   `defaults` ?? the stage defaults (effectiveFixed), with where each of
+ *   `scale`, `inPool`, `badges` and the `wander` fields comes from
+ *   (fixedSources) and what 還原預設 brings `scale` and each `wander`
+ *   field back to (scaleDefault, wanderDefault), all for the character
+ *   editing page.
  * - Worked out again only when the settings values or the installed packs
  *   change; listeners hear only a result that differs.
  * - It follows settings and packs through watch(), which main.ts calls
@@ -48,6 +50,7 @@ import {
   effectiveParams,
   fixedSources,
   scaleDefault,
+  wanderDefault,
 } from '../../shared/params';
 import type { SettingsState, SettingsValues } from '../../shared/settings';
 import type {
@@ -169,6 +172,7 @@ function charactersOf(
           fixed: effectiveFixed(character.defaults, override),
           fixedSources: fixedSources(character.defaults, override),
           scaleDefault: scaleDefault(character.defaults),
+          wanderDefault: wanderDefault(character.defaults),
         }),
       ]);
     }

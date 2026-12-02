@@ -1,5 +1,5 @@
 /**
- * The 角色編輯 page (Story 5.1's first half), in real Electron: the
+ * The 角色編輯 page (Story 5.1), in real Electron: the
  * production build (`.vite/`, from scripts/e2e-build.mjs) launched by
  * Playwright's `_electron` with a temporary HOME and userData, the probe
  * pack (the contract test pack under the probe's id) handed over as a
@@ -28,6 +28,13 @@ import {
   LEAVE_QUESTION,
   LEAVE_STAY_LABEL,
   SCALE_LABEL,
+  WANDER_ACTIVITY_LABEL,
+  WANDER_ACTIVITY_TEXTS,
+  WANDER_AREA_NAMES,
+  WANDER_AREAS_LABEL,
+  WANDER_ENABLED_LABEL,
+  WANDER_SPEED_LABEL,
+  WANDER_SPEED_TEXTS,
 } from '../../src/panels/character-edit';
 import { SAVE_LABEL } from '../../src/panels/timing-fields';
 import { characterKey } from '../../src/shared/packs';
@@ -128,7 +135,7 @@ test.afterAll(async () => {
   }
 });
 
-test('改大小後儲存（名牌與標記）: turning 名牌與標記 off and pressing 儲存 makes StageView’s badges false, from the user', async () => {
+test('改遊走後儲存（含名牌與標記）: turning 名牌與標記 and 是否遊走 off, 偏好區域 左上 on, 活動量 高 and 速度 快, then 儲存, makes StageView’s badges and wander those values, each from the user', async () => {
   await goTo(characterPageHash(KEY));
   await expect(shownPage()).toHaveAttribute('data-page', 'character');
 
@@ -136,6 +143,26 @@ test('改大小後儲存（名牌與標記）: turning 名牌與標記 off and p
   await expect(badges).toBeChecked();
   await press(badges);
   await expect(badges).not.toBeChecked();
+  const wander = panels.getByRole('checkbox', { name: WANDER_ENABLED_LABEL });
+  await expect(wander).toBeChecked();
+  await press(wander);
+  await expect(wander).not.toBeChecked();
+  const topLeft = panels.getByRole('button', {
+    name: `${WANDER_AREAS_LABEL}：${WANDER_AREA_NAMES[0]}`,
+  });
+  await expect(topLeft).toHaveAttribute('aria-pressed', 'false');
+  await press(topLeft);
+  await expect(topLeft).toHaveAttribute('aria-pressed', 'true');
+  const high = panels.getByRole('radio', {
+    name: `${WANDER_ACTIVITY_LABEL}：${WANDER_ACTIVITY_TEXTS.high}`,
+  });
+  await press(high);
+  await expect(high).toBeChecked();
+  const fast = panels.getByRole('radio', {
+    name: `${WANDER_SPEED_LABEL}：${WANDER_SPEED_TEXTS.fast}`,
+  });
+  await press(fast);
+  await expect(fast).toBeChecked();
   await press(panels.getByRole('button', { name: SAVE_LABEL, exact: true }));
 
   await expect
@@ -144,9 +171,26 @@ test('改大小後儲存（名牌與標記）: turning 名牌與標記 off and p
       return {
         badges: character?.fixed.badges,
         source: character?.fixedSources?.badges,
+        wander: character?.fixed.wander,
+        wanderSources: character?.fixedSources?.wander,
       };
     })
-    .toStrictEqual({ badges: false, source: 'user' });
+    .toStrictEqual({
+      badges: false,
+      source: 'user',
+      wander: {
+        enabled: false,
+        areas: [0, 6, 7, 8],
+        activity: 'high',
+        speed: 'fast',
+      },
+      wanderSources: {
+        enabled: 'user',
+        areas: 'user',
+        activity: 'user',
+        speed: 'user',
+      },
+    });
 });
 
 test('有草稿時離開: with 大小 changed, a fragment for 角色包 is held back and asked about; 留下 puts the URL back on the character', async () => {

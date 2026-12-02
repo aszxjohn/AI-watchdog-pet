@@ -1165,6 +1165,30 @@ function fixedOp<P extends SetFixedOp['param']>(
       param: 'badges',
       value: badges,
     }),
+    wanderEnabled: (enabled) => ({
+      op: 'setFixed',
+      characterKey: key,
+      param: 'wanderEnabled',
+      value: enabled,
+    }),
+    wanderAreas: (areas) => ({
+      op: 'setFixed',
+      characterKey: key,
+      param: 'wanderAreas',
+      value: areas,
+    }),
+    wanderActivity: (activity) => ({
+      op: 'setFixed',
+      characterKey: key,
+      param: 'wanderActivity',
+      value: activity,
+    }),
+    wanderSpeed: (speed) => ({
+      op: 'setFixed',
+      characterKey: key,
+      param: 'wanderSpeed',
+      value: speed,
+    }),
   };
   return build[param](value);
 }
@@ -1647,7 +1671,7 @@ describe('I/O matrix', () => {
       },
     ],
     [
-      'a setFixed of a parameter not kept yet',
+      'a setFixed of the whole wander (it goes field by field)',
       {
         baseRev: 0,
         ops: [
@@ -2012,5 +2036,104 @@ describe('I/O matrix', () => {
 
     expect(store.get().rev).toBe(1);
     expect(store.get().values).toBe(before.values);
+  });
+
+  // Story 5.1's second half: the four wander fields, each its own setFixed.
+  const WANDER_OPS = [
+    fixedOp(CHAR_A, 'wanderEnabled', false),
+    fixedOp(CHAR_A, 'wanderAreas', [0, 6, 7, 8]),
+    fixedOp(CHAR_A, 'wanderActivity', 'high'),
+    fixedOp(CHAR_A, 'wanderSpeed', 'fast'),
+  ];
+  const WANDER_SET = {
+    enabled: false,
+    areas: [0, 6, 7, 8],
+    activity: 'high',
+    speed: 'fast',
+  };
+
+  it('改遊走後儲存: one patch with the four wander setFixed keeps them under that character’s wander, at one rev, and writes them', () => {
+    writeFile({
+      schemaVersion: 1,
+      fixedOverrides: { 'pack-a/char-a': { scale: 1.5 } },
+    });
+    const store = load();
+    const onChange = vi.fn();
+    store.onChange(onChange);
+
+    const result = store.patch({ baseRev: 0, ops: WANDER_OPS });
+
+    expect(result).toStrictEqual({ rev: 1, merged: false, saved: true });
+    expect(onChange).toHaveBeenCalledOnce();
+    const expected = {
+      'pack-a/char-a': { scale: 1.5, wander: WANDER_SET },
+    };
+    expect(store.get().values.fixedOverrides).toStrictEqual(expected);
+    const entry = store.get().values.fixedOverrides['pack-a/char-a'];
+    expect(Object.isFrozen(entry?.wander)).toBe(true);
+    expect(Object.isFrozen(entry?.wander?.areas)).toBe(true);
+    const written = flushedFile();
+    expect(written.fixedOverrides).toStrictEqual(expected);
+    expect(settingsFileSchema.safeParse(written).success).toBe(true);
+  });
+
+  it('改遊走後儲存: a wander field equal to the stage default is kept as set, like scale (a pack may suggest another)', () => {
+    const store = load();
+
+    store.patch({
+      baseRev: 0,
+      ops: [
+        fixedOp(CHAR_A, 'wanderEnabled', true),
+        fixedOp(CHAR_A, 'wanderSpeed', 'medium'),
+      ],
+    });
+
+    expect(store.get().values.fixedOverrides).toStrictEqual({
+      'pack-a/char-a': { wander: { enabled: true, speed: 'medium' } },
+    });
+  });
+
+  it('還原一欄: wanderAreas null removes only areas; the other three wander fields stay', () => {
+    const store = load();
+    store.patch({ baseRev: 0, ops: WANDER_OPS });
+
+    store.patch({
+      baseRev: 1,
+      ops: [fixedOp(CHAR_A, 'wanderAreas', null)],
+    });
+
+    const { areas: _areas, ...rest } = WANDER_SET;
+    expect(store.get().values.fixedOverrides).toStrictEqual({
+      'pack-a/char-a': { wander: rest },
+    });
+    expect(flushedFile().fixedOverrides).toStrictEqual({
+      'pack-a/char-a': { wander: rest },
+    });
+  });
+
+  it('遊走欄位全部還原: the four wander fields reset take wander out of the entry; the other fixed parameters stay', () => {
+    writeFile({
+      schemaVersion: 1,
+      fixedOverrides: {
+        'pack-a/char-a': { scale: 1.5, badges: false, wander: WANDER_SET },
+        'pack-b/char-b': { wander: { speed: 'slow' } },
+      },
+    });
+    const store = load();
+
+    store.patch({
+      baseRev: 0,
+      ops: [
+        fixedOp(CHAR_A, 'wanderEnabled', null),
+        fixedOp(CHAR_A, 'wanderAreas', null),
+        fixedOp(CHAR_A, 'wanderActivity', null),
+        fixedOp(CHAR_A, 'wanderSpeed', null),
+        fixedOp(CHAR_B, 'wanderSpeed', null),
+      ],
+    });
+
+    const expected = { 'pack-a/char-a': { scale: 1.5, badges: false } };
+    expect(store.get().values.fixedOverrides).toStrictEqual(expected);
+    expect(flushedFile().fixedOverrides).toStrictEqual(expected);
   });
 });
