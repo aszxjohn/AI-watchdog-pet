@@ -353,7 +353,10 @@ describe('routeStageMessage', () => {
   });
 
   it.each<[string, unknown]>([
-    ['a frame with motion (API 1.1)', { ...frame(5, ['a1']), motion: {} }],
+    [
+      'a frame with motion on itself, not on an actor',
+      { ...frame(5, ['a1']), motion: {} },
+    ],
     [
       'a frame without t',
       { type: 'frame', seq: 5, dt: 0, actors: [], events: [] },

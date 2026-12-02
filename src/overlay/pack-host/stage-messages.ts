@@ -29,16 +29,25 @@
  *   until it has an own actor again, and keeps no event meanwhile (its
  *   next `frame` comes with a `spawn`). At most FRAME_EVENTS_MAX events
  *   wait for a `frame` (the latest), however long it stays unanswered.
- * - Never sent: `motion` (API 1.1), fixed parameters, session keys,
- *   sources, confidence, another pack's `characterId`.
+ * - A pack declaring API 1.1 or later (MOTION_API_VERSION) gets each own
+ *   actor's `motion` in a `frame` (Story 4.1): how the stage moves it as of
+ *   this tick (world/wander.ts), or standing and facing left while the
+ *   stage has no place for it. A 1.0 pack gets no `motion`, and nothing
+ *   but `frame` carries it.
+ * - Never sent: fixed parameters, session keys, sources, confidence,
+ *   another pack's `characterId`, where an actor is.
  */
 import { FRAME_EVENTS_MAX } from '../../shared/constants';
-import type {
-  FrameEvent,
-  PackCharacter,
-  ParamValues,
-  StageMessage,
-  StageMessageOf,
+import {
+  type ApiVersion,
+  declaresAtLeast,
+  type FrameActorMotion,
+  type FrameEvent,
+  MOTION_API_VERSION,
+  type PackCharacter,
+  type ParamValues,
+  type StageMessage,
+  type StageMessageOf,
 } from '../../shared/pack-api';
 import type { StageActor } from '../../shared/pool';
 import type { StageCharacter, StageCharacters } from '../../shared/stage-view';
@@ -103,6 +112,13 @@ export interface PackTickInput {
   readonly characters: StageCharacters;
   /** The pack's manifest characters, by id. */
   readonly character: (characterId: string) => PackCharacter | undefined;
+  /** The API version the pack's manifest declares (`apiVersion`). */
+  readonly apiVersion: ApiVersion;
+  /**
+   * How the stage moves an actor as of this tick (world/wander.ts);
+   * undefined for one it has no place for.
+   */
+  readonly motion: (actorId: string) => FrameActorMotion | undefined;
   /** Stage time, ms. */
   readonly t: number;
   /** This tick's events. */
@@ -141,6 +157,17 @@ function ownActors(input: PackTickInput): OwnActor[] {
     });
   }
   return own;
+}
+
+/**
+ * An own actor's `motion` for a 1.1 pack: only its two fields (the schema
+ * is strict), standing and facing left when the stage has no place for it.
+ */
+function motionOf(input: PackTickInput, actorId: string): FrameActorMotion {
+  const motion = input.motion(actorId);
+  return motion === undefined
+    ? { moving: false, facing: 'left' }
+    : { moving: motion.moving, facing: motion.facing };
 }
 
 /**
@@ -256,6 +283,7 @@ export function composeTick(
   if (state.inFlight === null && (actors.length > 0 || state.owesFrame)) {
     state.owesFrame = false;
     const seq = state.nextSeq;
+    const withMotion = declaresAtLeast(input.apiVersion, MOTION_API_VERSION);
     messages.push({
       type: 'frame',
       seq,
@@ -264,6 +292,7 @@ export function composeTick(
       actors: actors.map(({ actorId, state: shown }) => ({
         actorId,
         state: shown,
+        ...(withMotion ? { motion: motionOf(input, actorId) } : {}),
       })),
       events: state.events,
     });

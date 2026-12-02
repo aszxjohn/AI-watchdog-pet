@@ -1,6 +1,7 @@
 /**
  * pack-host's stage messages (Story 3.6): what one pack is sent at each
- * tick, from what it was sent before (composeTick). Every message is also
+ * tick, from what it was sent before (composeTick), with each actor's
+ * `motion` for a pack declaring API 1.1 (Story 4.1). Every message is also
  * checked against the pack API's stageMessageSchema and for what a pack
  * must never see.
  */
@@ -13,6 +14,7 @@ import {
   type PackTickInput,
 } from '../../src/overlay/pack-host/stage-messages';
 import {
+  type FrameActorMotion,
   type FrameEvent,
   manifestSchema,
   type PackCharacter,
@@ -66,12 +68,18 @@ function actor(
   return { actorId, characterKey, state, displayName };
 }
 
+/** What the stage says of every actor unless a case says otherwise. */
+const WALKING_RIGHT: FrameActorMotion = { moving: true, facing: 'right' };
+
 function input(
   actors: PackTickInput['actors'],
   options: {
     t?: number;
     events?: readonly FrameEvent[];
     characters?: StageCharacters;
+    /** The contract pack's, 1.0, by default. */
+    apiVersion?: string;
+    motion?: PackTickInput['motion'];
   } = {},
 ): PackTickInput {
   return {
@@ -79,6 +87,8 @@ function input(
     actors,
     characters: options.characters ?? CHARACTERS,
     character,
+    apiVersion: options.apiVersion ?? MANIFEST.apiVersion,
+    motion: options.motion ?? (() => WALKING_RIGHT),
     t: options.t ?? 0,
     events: options.events ?? [],
   };
@@ -666,7 +676,7 @@ describe('I/O matrix', () => {
     });
   });
 
-  it('隱私: nothing sent has a session key, source, confidence, fixed parameter, motion or another pack’s characterId', () => {
+  it('隱私: nothing sent has a session key, source, confidence, fixed parameter or another pack’s characterId; nothing sent to a 1.0 pack has a motion, though the stage has one for each actor', () => {
     const state = newPackStageState();
     const all: StageMessage[] = [];
     const actors = [
@@ -715,5 +725,74 @@ describe('I/O matrix', () => {
     }
     expect(JSON.stringify(all)).not.toContain('secret-character');
     expect(JSON.stringify(all)).not.toContain(OTHER);
+  });
+});
+
+// Story 4.1: a frame actor's motion, API 1.1.
+describe('I/O matrix', () => {
+  it('1.1 包往右走: a pack declaring 1.1 gets each own actor’s motion in every frame, as the stage has it this tick (walking right: moving, right), standing and facing left for one it has no place for yet; init and spawn carry none; a 1.0 pack gets none', () => {
+    const motions = new Map<string, FrameActorMotion>([['a1', WALKING_RIGHT]]);
+    const motion = (actorId: string) => motions.get(actorId);
+    const state = newPackStageState();
+    const one = [actor('a1', `${PACK}/probe-one`)];
+
+    const first = tick(state, input(one, { apiVersion: '1.1', motion }));
+
+    expect(first.map((message) => message.type)).toStrictEqual([
+      'init',
+      'frame',
+    ]);
+    expect(keysIn(first[0])).not.toContain('motion');
+    expect(first[1]).toMatchObject({
+      actors: [
+        {
+          actorId: 'a1',
+          state: 'working',
+          motion: { moving: true, facing: 'right' },
+        },
+      ],
+    });
+
+    answer(state);
+    motions.set('a1', { moving: false, facing: 'right' });
+    const second = tick(
+      state,
+      input([...one, actor('a2', `${PACK}/probe-one`)], {
+        apiVersion: '1.1',
+        motion,
+        events: [{ type: 'enter', actorId: 'a2' }],
+      }),
+    );
+
+    expect(second.map((message) => message.type)).toStrictEqual([
+      'spawn',
+      'frame',
+    ]);
+    expect(keysIn(second[0])).not.toContain('motion');
+    expect(second[1]).toMatchObject({
+      actors: [
+        {
+          actorId: 'a1',
+          state: 'working',
+          motion: { moving: false, facing: 'right' },
+        },
+        {
+          actorId: 'a2',
+          state: 'working',
+          motion: { moving: false, facing: 'left' },
+        },
+      ],
+    });
+
+    // The same motions, to a 1.0 pack: none.
+    const old = tick(
+      newPackStageState(),
+      input(one, { apiVersion: '1.0', motion }),
+    );
+    expect(old[1]).toMatchObject({
+      type: 'frame',
+      actors: [{ actorId: 'a1', state: 'working' }],
+    });
+    expect(keysIn(old)).not.toContain('motion');
   });
 });

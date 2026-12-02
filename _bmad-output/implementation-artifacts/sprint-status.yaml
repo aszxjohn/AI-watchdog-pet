@@ -68,8 +68,8 @@ development_status:
   3-9-角色包當掉與換角色: done # （上）換角色、（中）當掉偵測與重啟、（下）第 4 次失敗的標記與管理頁原因、探針 e2e（當掉、卡死、角色包頁提示）全部完成，CI 2026-11-27 全綠；Story 3.9 完成，Epic 3 只剩回顧
   epic-3-retrospective: optional
 
-  epic-4: backlog
-  4-1-角色遊走: backlog
+  epic-4: in-progress
+  4-1-角色遊走: done
   4-2-游標在角色上才接收滑鼠: backlog
   4-3-右鍵角色選單: backlog
   4-4-左鍵捏起來拖走: backlog

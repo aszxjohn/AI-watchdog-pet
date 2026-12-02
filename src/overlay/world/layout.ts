@@ -1,8 +1,9 @@
 /**
- * overlay/world (Story 3.6): where each actor stands. Until characters
- * wander (Epic 4), they stand in one row near the bottom right of the
- * world (shared/constants: STAGE_ROW_*), in the order given (StageView's
- * `actors`): the first rightmost, each next one to its left, so a new
+ * overlay/world (Story 3.6): where each actor stands in one row. It is
+ * renderer/scene.ts's default placing; the overlay places the actors by
+ * wandering since Story 4.1 (wander.ts). The row is near the bottom right
+ * of the world (shared/constants: STAGE_ROW_*), in the order given
+ * (StageView's `actors`): the first rightmost, each next one to its left, so a new
  * session's actor never moves the ones already there. An actor that
  * leaves moves those after it right; one that takes another's place (a
  * swap of character, Story 3.9) keeps its slot, and moves those after it

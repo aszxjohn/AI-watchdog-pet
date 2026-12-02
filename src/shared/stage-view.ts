@@ -88,6 +88,12 @@ export const stageDisplaySchema = z.strictObject({
   /** The platform's name for it; may be empty (some Linux setups). */
   label: z.string().max(DISPLAY_LABEL_MAX_LENGTH),
   bounds: displayBoundsSchema,
+  /**
+   * The part of `bounds` the menu bar, Dock and taskbar leave free
+   * (Electron `Display.workArea`, Story 4.1), in the same screen DIP as
+   * `bounds`, rounded. Left out when the platform reports none.
+   */
+  workArea: displayBoundsSchema.exactOptional(),
   scaleFactor: z.number().positive(),
   /** Whether it is the system's primary display right now. */
   primary: z.boolean(),
@@ -111,12 +117,16 @@ export const stageDisplaysSchema = z
  * `bounds.height` with its origin (0, 0) at the top left; `bounds.x` and
  * `bounds.y` only place the window. `fallback` is true when the chosen
  * display is not connected and the canvas is on the primary display for now.
- * Null until main has placed the canvas.
+ * `workArea` is that display's (see stageDisplaySchema), in screen DIP like
+ * `bounds`, not in world coordinates (subtract `bounds.x` and `bounds.y`):
+ * characters wander within it, or within the whole canvas when it is left
+ * out (Story 4.1). Null until main has placed the canvas.
  */
 export const stageCanvasSchema = z
   .strictObject({
     displayId: displayIdSchema,
     bounds: displayBoundsSchema,
+    workArea: displayBoundsSchema.exactOptional(),
     scaleFactor: z.number().positive(),
     fallback: z.boolean(),
   })

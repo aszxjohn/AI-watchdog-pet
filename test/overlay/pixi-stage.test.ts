@@ -207,6 +207,48 @@ describe('I/O matrix', () => {
     expect(sprite?.alpha).toBe(0.7);
   });
 
+  it('1.0 包往右走: a mirrored actor’s container has its x scale negative, so its sprites and mask flip with it about its origin; the sprites keep their own scale; an actor not mirrored is as before; a container stands on the nearest whole device pixel', () => {
+    const { layer, stage } = setup();
+    const sprite = {
+      asset: 'probe-one-plain',
+      frame: undefined,
+      x: -30,
+      y: -110,
+      rotation: 0,
+      scaleX: 30,
+      scaleY: 55,
+      alpha: 1,
+    };
+
+    stage.draw(
+      scene([
+        sceneActor('a1', { scale: 1.5, sprites: [sprite], mirrored: true }),
+        sceneActor('a2', { x: 400, scale: 1.5, sprites: [sprite] }),
+      ]),
+    );
+
+    const [mirrored, plain] = layer.children as Container[];
+    expect([mirrored?.scale.x, mirrored?.scale.y]).toStrictEqual([-1.5, 1.5]);
+    expect([plain?.scale.x, plain?.scale.y]).toStrictEqual([1.5, 1.5]);
+    const parts = partsOf(mirrored as Container);
+    expect(parts.mask.parent).toBe(mirrored);
+    expect([
+      parts.sprites[0]?.scale.x,
+      parts.sprites[0]?.scale.y,
+    ]).toStrictEqual([30, 55]);
+
+    // Facing left again: not mirrored, the same container.
+    stage.draw(scene([sceneActor('a1', { scale: 1.5, sprites: [sprite] })]));
+    expect(layer.children[0]).toBe(mirrored);
+    expect(mirrored?.scale.x).toBe(1.5);
+
+    // Standing at a fraction: on the nearest device pixel (halves at 2).
+    stage.draw(
+      scene([sceneActor('a1', { x: 100.3, y: 800.6, sprites: [sprite] })], 2),
+    );
+    expect([mirrored?.x, mirrored?.y]).toStrictEqual([100.5, 800.5]);
+  });
+
   it('裁切: each container is masked by a rectangle of its bounds, in its own coordinates (a child of it)', () => {
     const { layer, stage } = setup();
     stage.draw(
