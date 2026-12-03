@@ -358,3 +358,6 @@
 - source_spec: `_bmad-output/implementation-artifacts/spec-4-1-wander.md`
   summary: 角色遊走後，畫面更新仍限每秒 30 格(`src/overlay/renderer/display.ts` 的 `capFrameRate`)，走路是 30 fps;要不要在有角色移動時提高上限(例如 60),需先量 CPU／GPU 預算
   evidence: Story 4.1 審查 B5(low)。上限原本的理由是「包的 draw 每 tick 最多變一次」，遊走後位置在兩個 tick 之間也會變;使用者 2026-12-01 預覽時接受目前的走路效果。
+- source_spec: `_bmad-output/implementation-artifacts/spec-4-2-cursor-hit-passthrough.md`
+  summary: README「現況」表的 `main` 列仍寫「目前只有 BMAD 與這份 README，還沒有程式碼」，與 4.2 新增的「已知限制」段落（描述會跑的桌寵）矛盾
+  evidence: Story 4.2 審查 B7（low）。既有問題，與 B17a 同一處；4.2 只新增段落、未改現況表。
