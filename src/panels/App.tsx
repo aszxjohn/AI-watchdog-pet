@@ -14,7 +14,9 @@
  * removal asked on the pack's row) above the import (匯入角色包…, how it
  * went, the replace confirmation); 角色編輯 (Story 5.1) edits one
  * character's fixed parameters (大小, 加入池子, 名牌與標記, and the wander
- * preference: 是否遊走, 偏好區域, 活動量, 速度), saved together by 儲存.
+ * preference: 是否遊走, 偏好區域, 活動量, 速度) and, under them, the
+ * parameters its pack declares (角色包參數, Story 5.2), saved together by
+ * 儲存.
  *
  * The 角色編輯 page's fragment may also name the character
  * (`#/character/<packId>/<characterId>`). While that page has unsaved
@@ -28,8 +30,8 @@
  * `pool.setLocked` / `pool.setLockOn`, an import through `packs.choose` /
  * `packs.confirm`, an export through `packs.export` and a removal through
  * `packs.remove`, and the page shows the outcome once StageView brings it
- * back, never earlier. A character's fixed parameters change through
- * `settings.patch` too.
+ * back, never earlier. A character's fixed and pack parameters change
+ * through `settings.patch` too.
  */
 import {
   useEffect,
@@ -39,6 +41,7 @@ import {
   type ReactElement,
 } from 'react';
 import { PRELOAD_API_KEY, PRODUCT_NAME } from '../shared/constants';
+import type { ParamDecl, ParamValue } from '../shared/pack-api';
 import { PANEL_PAGES, panelPageHash, type PanelTarget } from '../shared/panels';
 import type { PanelsApi } from '../shared/preload-api';
 import type { SettingsState } from '../shared/settings';
@@ -50,20 +53,24 @@ import {
   createCharacterEditActions,
   DISCARD_LABEL,
   editDraft,
+  editParamDraft,
   FIXED_PARAMS_HEADING,
   IDLE_CHARACTER_EDIT_ACTIONS,
   leaveConfirm,
+  PACK_PARAMS_HEADING,
   panelNavigation,
   RESET_LABEL,
   SCALE_PERCENT,
   scaleFromPercent,
   toggledAreas,
+  type AssetThumbnailView,
   type CharacterDraft,
   type CharacterEditActionState,
   type CharacterEditView,
   type DraftValue,
   type EditableParam,
   type FixedFieldView,
+  type PackParamFieldView,
 } from './character-edit';
 import {
   createDisplayChooser,
@@ -1063,17 +1070,52 @@ type DraftUpdate = (
 ) => void;
 
 /**
- * 角色編輯 › 固定參數: 大小, 加入池子, 名牌與標記, 是否遊走, 偏好區域 (a
- * 3 × 3 grid of toggle buttons), 活動量 and 速度 (radio buttons) of the
- * character on the page, each with where its value comes from and
- * 還原預設, then 儲存 and 放棄修改. What each shows, which draft is a
- * change and the one patch 儲存 sends is characterEditView; the 儲存 logic
- * (everything disabled until main answers, a failure or the not-saved
- * notice shown, the draft kept unless main applied it) is
+ * An asset option's thumbnail: the whole image fit in its box, or only
+ * the frame `crop` names (the image at its own size, moved and scaled
+ * inside a box that clips it). Decorative: the radio button names the
+ * option.
+ */
+function AssetThumbnail({ thumbnail }: { thumbnail: AssetThumbnailView }) {
+  const { crop } = thumbnail;
+  if (crop === null) {
+    return (
+      <img className="character-asset-thumbnail" src={thumbnail.url} alt="" />
+    );
+  }
+  return (
+    <span className="character-asset-thumbnail">
+      <span
+        className="character-asset-crop"
+        style={{ width: crop.width, height: crop.height }}
+      >
+        <img
+          src={thumbnail.url}
+          alt=""
+          style={{
+            transform: `scale(${crop.scale}) translate(${-crop.x}px, ${-crop.y}px)`,
+          }}
+        />
+      </span>
+    </span>
+  );
+}
+
+/**
+ * 角色編輯's form, both halves and their shared 儲存: 固定參數 (大小, 加入池子,
+ * 名牌與標記, 是否遊走, 偏好區域 (a 3 × 3 grid of toggle buttons), 活動量 and
+ * 速度 (radio buttons)) of the character on the page, and under them
+ * 角色包參數 (Story 5.2): one field per
+ * parameter the manifest declares, by type (a checkbox, a slider with its
+ * value, a drop-down, or radio buttons of asset keys with thumbnails), or
+ * 這個角色沒有可調整的參數. Each field has where its value comes from and
+ * 還原預設; then 儲存 and 放棄修改 for both halves. What each shows, which
+ * draft is a change and the one patch 儲存 sends is characterEditView; the
+ * 儲存 logic (everything disabled until main answers, a failure or the
+ * not-saved notice shown, the draft kept unless main applied it) is
  * createCharacterEditActions. Keyed by the character, so a save's outcome
  * does not carry over to another one.
  */
-function CharacterFixedForm({
+function CharacterEditForm({
   awp,
   view,
   draft,
@@ -1102,13 +1144,23 @@ function CharacterFixedForm({
   const disabled = state.saving || actions === undefined || asking;
   const { key, patch } = view;
 
-  function edit<P extends EditableParam>(param: P, value: DraftValue<P>) {
-    onDraft((previous) => editDraft(previous, key, param, value));
-    // A new edit: the last save's outcome no longer describes the fields.
+  /** A new edit: the last save's outcome no longer describes the fields. */
+  function forgetOutcome() {
     // A save on its way keeps its state.
     setState((previous) =>
       previous.saving ? previous : IDLE_CHARACTER_EDIT_ACTIONS,
     );
+  }
+
+  function edit<P extends EditableParam>(param: P, value: DraftValue<P>) {
+    onDraft((previous) => editDraft(previous, key, param, value));
+    forgetOutcome();
+  }
+
+  /** A pack parameter changed (null: 還原預設). */
+  function editParam(decl: ParamDecl, value: ParamValue | null) {
+    onDraft((previous) => editParamDraft(previous, key, decl, value));
+    forgetOutcome();
   }
 
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -1252,11 +1304,132 @@ function CharacterFixedForm({
     }
   }
 
-  function field(entry: FixedFieldView) {
-    const sourceId = `${entry.id}-source`;
+  /** A pack parameter's label and input; `sourceId` is its source line's id. */
+  function paramControl(
+    entry: PackParamFieldView,
+    sourceId: string,
+  ): ReactElement {
+    switch (entry.control) {
+      case 'toggle':
+        return (
+          <label className="pack-checkbox character-toggle">
+            <input
+              id={entry.id}
+              type="checkbox"
+              checked={entry.checked}
+              aria-label={entry.ariaLabel}
+              aria-describedby={sourceId}
+              onChange={() => {
+                editParam(entry.decl, !entry.checked);
+              }}
+            />
+            <span>{entry.label}</span>
+          </label>
+        );
+      case 'range':
+        return (
+          <>
+            <label htmlFor={entry.id}>{entry.label}</label>
+            <span className="character-scale">
+              <input
+                id={entry.id}
+                type="range"
+                min={entry.min}
+                max={entry.max}
+                step={entry.step}
+                value={entry.value}
+                aria-label={entry.ariaLabel}
+                aria-valuetext={entry.valueText}
+                aria-describedby={sourceId}
+                onChange={(event) => {
+                  editParam(entry.decl, Number(event.target.value));
+                }}
+              />
+              {/* The slider's aria-valuetext says it already. */}
+              <output htmlFor={entry.id} aria-hidden="true">
+                {entry.valueText}
+              </output>
+            </span>
+          </>
+        );
+      case 'select':
+        return (
+          <>
+            <label htmlFor={entry.id}>{entry.label}</label>
+            <select
+              id={entry.id}
+              className="character-select"
+              value={entry.value}
+              aria-label={entry.ariaLabel}
+              aria-describedby={sourceId}
+              onChange={(event) => {
+                editParam(entry.decl, event.target.value);
+              }}
+            >
+              {entry.options.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          </>
+        );
+      case 'asset':
+        return (
+          <>
+            {/* The group's aria-label names the field and character. */}
+            <span aria-hidden="true">{entry.label}</span>
+            <span
+              id={entry.id}
+              role="radiogroup"
+              className="character-assets"
+              aria-label={entry.ariaLabel}
+              aria-describedby={sourceId}
+            >
+              {entry.options.map((option) => (
+                <label key={option.key} className="character-asset">
+                  <input
+                    type="radio"
+                    name={entry.id}
+                    value={option.key}
+                    checked={option.checked}
+                    aria-label={option.ariaLabel}
+                    onChange={() => {
+                      editParam(entry.decl, option.key);
+                    }}
+                  />
+                  {option.thumbnail === null ? null : (
+                    <AssetThumbnail thumbnail={option.thumbnail} />
+                  )}
+                  <span>{option.key}</span>
+                </label>
+              ))}
+            </span>
+          </>
+        );
+      default: {
+        // A field added to PackParamFieldView must be handled above.
+        const unreachable: never = entry;
+        return unreachable;
+      }
+    }
+  }
+
+  /**
+   * One field's line: its control, where its value comes from and
+   * 還原預設 (`reset`).
+   */
+  function fieldLine(
+    entry: FixedFieldView | PackParamFieldView,
+    controlOf: (sourceId: string) => ReactElement,
+    reset: () => void,
+  ) {
+    // `_` is not in ID_PATTERN: no pack parameter key can make a field id
+    // (`character-param-<key>`) equal to another field's source line id.
+    const sourceId = `${entry.id}_source`;
     return (
-      <div key={entry.param} className="character-field">
-        {control(entry, sourceId)}
+      <div key={entry.id} className="character-field">
+        {controlOf(sourceId)}
         <span
           id={sourceId}
           className={
@@ -1269,9 +1442,7 @@ function CharacterFixedForm({
           type="button"
           disabled={!entry.canReset}
           aria-label={entry.resetAriaLabel}
-          onClick={() => {
-            edit(entry.param, null);
-          }}
+          onClick={reset}
         >
           {RESET_LABEL}
         </button>
@@ -1284,27 +1455,46 @@ function CharacterFixedForm({
       <form onSubmit={submit} noValidate>
         <fieldset disabled={disabled}>
           <legend>{FIXED_PARAMS_HEADING}</legend>
-          {view.fields.map(field)}
-          <div className="character-edit-actions">
-            <button type="submit" disabled={patch === null}>
-              {SAVE_LABEL}
-            </button>
-            <button
-              type="button"
-              disabled={!view.unsaved}
-              onClick={() => {
-                onDraft((previous) =>
-                  previous?.key === key ? null : previous,
-                );
-                setState((previous) =>
-                  previous.saving ? previous : IDLE_CHARACTER_EDIT_ACTIONS,
-                );
-              }}
-            >
-              {DISCARD_LABEL}
-            </button>
-          </div>
+          {view.fields.map((entry) =>
+            fieldLine(
+              entry,
+              (sourceId) => control(entry, sourceId),
+              () => {
+                edit(entry.param, null);
+              },
+            ),
+          )}
         </fieldset>
+        <fieldset disabled={disabled} className="character-pack-params">
+          <legend>{PACK_PARAMS_HEADING}</legend>
+          {view.paramsEmptyText === null ? null : (
+            <p className="coming-soon">{view.paramsEmptyText}</p>
+          )}
+          {view.paramFields.map((entry) =>
+            fieldLine(
+              entry,
+              (sourceId) => paramControl(entry, sourceId),
+              () => {
+                editParam(entry.decl, null);
+              },
+            ),
+          )}
+        </fieldset>
+        <div className="character-edit-actions">
+          <button type="submit" disabled={disabled || patch === null}>
+            {SAVE_LABEL}
+          </button>
+          <button
+            type="button"
+            disabled={disabled || !view.unsaved}
+            onClick={() => {
+              onDraft((previous) => (previous?.key === key ? null : previous));
+              forgetOutcome();
+            }}
+          >
+            {DISCARD_LABEL}
+          </button>
+        </div>
       </form>
       {state.outcome === null ? null : state.outcome.kind === 'error' ? (
         <p className="setting-error" role="alert">
@@ -1327,8 +1517,8 @@ function CharacterFixedForm({
 }
 
 /**
- * 角色編輯: the character picker, then that character's fixed parameters
- * (CharacterFixedForm); 找不到這個角色 for one the URL names that is not
+ * 角色編輯: the character picker, then that character's fixed and pack
+ * parameters (CharacterEditForm); 找不到這個角色 for one the URL names that is not
  * there, 還沒有可編輯的角色 with none. What each shows is characterEditView,
  * from StageView's `packs`, `characters` and `settings` sections. Choosing
  * a character sets the URL. While the page asks about unsaved changes
@@ -1432,7 +1622,7 @@ function CharacterEdit({
           {view.text}
         </p>
       ) : (
-        <CharacterFixedForm
+        <CharacterEditForm
           key={view.key}
           awp={awp}
           view={view}

@@ -96,6 +96,15 @@ const state = vi.hoisted(() => {
     readManifest: undefined as
       | ((packId: string, version: string) => unknown)
       | undefined,
+    /**
+     * The spritesheet reader main.ts passed to createCharacters (Story
+     * 5.2).
+     */
+    readSpritesheets: undefined as
+      | ((packId: string, version: string) => unknown)
+      | undefined,
+    /** What the readPackManifest mock answers. */
+    packManifestResult: { ok: false, code: 'not-installed' } as unknown,
     /** What dialog.showSaveDialog was called with, and what it answers. */
     saveDialogCalls: [] as unknown[][],
     saveDialogResult: { canceled: true, filePath: '' } as {
@@ -166,6 +175,8 @@ const state = vi.hoisted(() => {
       s.sandboxHandlers = undefined;
       s.packProtocolBuildDir = undefined;
       s.readManifest = undefined;
+      s.readSpritesheets = undefined;
+      s.packManifestResult = { ok: false, code: 'not-installed' };
       s.saveDialogCalls = [];
       s.saveDialogResult = { canceled: true, filePath: '' };
       s.dialogCalls = [];
@@ -395,11 +406,13 @@ vi.mock('../../src/main/settings/characters', () => ({
     settings: { fake: string };
     packs: { fake: string };
     readManifest(packId: string, version: string): unknown;
+    readSpritesheets?(packId: string, version: string): unknown;
   }) => {
     state.order.push(
       `createCharacters settings=${options.settings.fake} packs=${options.packs.fake}`,
     );
     state.readManifest = options.readManifest;
+    state.readSpritesheets = options.readSpritesheets;
     return {
       fake: 'characters',
       watch: () => {
@@ -484,7 +497,7 @@ vi.mock('../../src/main/packs/overlay-manifest', () => ({
     version: string,
   ) => {
     state.order.push(`readPackManifest ${store.fake} ${packId} ${version}`);
-    return { ok: false, code: 'not-installed' };
+    return state.packManifestResult;
   },
 }));
 
@@ -512,9 +525,10 @@ vi.mock('../../src/main/settings/ipc', () => ({
   registerSettingsHandlers: (
     store: { fake: string },
     stageView: { fake: string },
+    characters: { fake: string },
   ) => {
     state.order.push(
-      `registerSettingsHandlers ${store.fake} ${stageView.fake}`,
+      `registerSettingsHandlers ${store.fake} ${stageView.fake} ${characters.fake}`,
     );
   },
 }));
@@ -921,7 +935,7 @@ describe('the primary instance', () => {
       'createDemoMode detection=detection assigner=assigner settings=settings packs=packs',
       'demoMode.watch',
       'registerIpcHandler app:get-version ["panels"]',
-      'registerSettingsHandlers settings stage-view',
+      'registerSettingsHandlers settings stage-view characters',
       'registerPoolHandlers pool',
       'registerPackHandlers importer exporter',
       'createRuntimeFailures packs',
@@ -1495,6 +1509,25 @@ describe('the packs sandboxes (Story 3.5)', () => {
     });
     expect(state.order).toStrictEqual([
       'readInstalledManifest /fake/userData/packs sample-pack 1.2.0',
+    ]);
+  });
+
+  it("main/settings' characters read the spritesheets for the asset thumbnails with main/packs' readPackManifest, and take none when it fails (Story 5.2)", async () => {
+    await startMain();
+    state.order = [];
+
+    expect(state.readSpritesheets?.('sample-pack', '1.2.0')).toStrictEqual({});
+    const spritesheets = {
+      sheet: {
+        image: 'img/sheet.png',
+        data: { frames: {}, meta: { image: 'sheet.png' } },
+      },
+    };
+    state.packManifestResult = { ok: true, spritesheets };
+    expect(state.readSpritesheets?.('sample-pack', '1.2.0')).toBe(spritesheets);
+    expect(state.order).toStrictEqual([
+      'readPackManifest packs sample-pack 1.2.0',
+      'readPackManifest packs sample-pack 1.2.0',
     ]);
   });
 

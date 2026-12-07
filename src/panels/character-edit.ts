@@ -34,6 +34,19 @@
  *   createCharacterEditActions. Nothing changes on screen until StageView
  *   brings the saved values back. 加入池子 is the value the 角色包 page
  *   shows: with no draft, each page shows what the other saved.
+ * - The pack's parameters (the page's lower half, 角色包參數, Story 5.2):
+ *   one field per parameter the character's manifest declares
+ *   (StageView's `paramDecls`), in the manifest's order, by type: a
+ *   checkbox (`bool`), a slider over the declared min, max and step with
+ *   the value beside it (`int`, `number`; a `number` with no step slides
+ *   freely), a drop-down of the options' labels (`choice`), radio buttons
+ *   of the declared asset keys, each with its thumbnail when main could
+ *   make one (`asset`). Each shows its effective value and where it comes
+ *   from (我的設定 or 角色包建議, `paramSources`); 還原預設 brings it back to
+ *   the declaration's `default`. A character that declares none says
+ *   這個角色沒有可調整的參數. They share the draft, 儲存 (one `setParam` per
+ *   changed parameter in the same patch as the `setFixed`s), 放棄修改 and
+ *   the question before leaving with the upper half.
  * - Unsaved changes: going to another page or character (the navigation,
  *   the tray menu, the picker: each one a URL change) first asks 放棄 or
  *   留下 on the page (panelNavigation); 留下 puts the URL back. Closing the
@@ -42,6 +55,11 @@
 import type { IpcError, IpcResult } from '../shared/ipc';
 import {
   FIXED_PARAM_DEFAULTS,
+  FLOAT_TOLERANCE,
+  INT_PARAM_DEFAULT_STEP,
+  isValidParamValue,
+  type ParamDecl,
+  type ParamValue,
   SCALE_GRID,
   type Wander,
   WANDER_ACTIVITY_CODES,
@@ -58,6 +76,7 @@ import { characterPageHash, type PanelTarget } from '../shared/panels';
 import {
   WANDER_PARAM_FIELDS,
   type SetFixedOp,
+  type SetParamOp,
   type SettingsPatch,
   type SettingsPatchResult,
   type SettingsState,
@@ -65,6 +84,8 @@ import {
 } from '../shared/settings';
 import type {
   FixedSource,
+  ParamSource,
+  StageAssetThumbnail,
   StageCharacter,
   StageView,
 } from '../shared/stage-view';
@@ -77,6 +98,10 @@ export const CHARACTER_PICKER_LABEL = '角色';
 export const NO_CHARACTERS_TEXT = '還沒有可編輯的角色';
 export const CHARACTER_NOT_FOUND_TEXT = '找不到這個角色';
 export const FIXED_PARAMS_HEADING = '固定參數';
+/** The page's lower half: the parameters the pack declares (Story 5.2). */
+export const PACK_PARAMS_HEADING = '角色包參數';
+/** Under 角色包參數 when the character declares no parameter. */
+export const NO_PACK_PARAMS_TEXT = '這個角色沒有可調整的參數';
 export const SCALE_LABEL = '大小';
 export const BADGES_LABEL = '名牌與標記';
 export const WANDER_ENABLED_LABEL = '是否遊走';
@@ -295,6 +320,11 @@ export interface CharacterDraft {
   readonly key: CharacterKey;
   /** A param not here is unchanged. */
   readonly values: { readonly [P in EditableParam]?: DraftValue<P> };
+  /**
+   * The pack's parameters (Story 5.2), by declared key: the value to save,
+   * or null to reset it. A key not here is unchanged.
+   */
+  readonly params?: { readonly [key: string]: ParamValue | null };
 }
 
 /**
@@ -308,14 +338,92 @@ export function editDraft<P extends EditableParam>(
   param: P,
   value: DraftValue<P>,
 ): CharacterDraft {
-  const values = draft !== null && draft.key === key ? draft.values : {};
+  const own = draft !== null && draft.key === key ? draft : null;
   const kept =
     typeof value === 'number'
       ? scaleFromPercent(scalePercent(value))
       : Array.isArray(value)
         ? sortedAreas(value)
         : value;
-  return { key, values: { ...values, [param]: kept } };
+  const values = { ...own?.values, [param]: kept };
+  return own?.params === undefined
+    ? { key, values }
+    : { key, values, params: own.params };
+}
+
+/** How many decimals `value` is written with: 0.25 has 2, 1e-7 has 7. */
+function decimalsOf(value: number): number {
+  const [digits = '', exponent] = String(value).split(/e/i);
+  const dot = digits.indexOf('.');
+  const fraction = dot === -1 ? 0 : digits.length - dot - 1;
+  return Math.max(0, fraction - Number(exponent ?? 0));
+}
+
+/** The grid an `int` or `number` declaration's slider moves on. */
+function gridOf(decl: Extract<ParamDecl, { type: 'int' | 'number' }>): {
+  readonly min: number;
+  readonly max: number;
+  /** undefined: a `number` with no step, which takes any value in range. */
+  readonly step: number | undefined;
+} {
+  return {
+    min: decl.min,
+    max: decl.max,
+    step:
+      decl.type === 'int' ? (decl.step ?? INT_PARAM_DEFAULT_STEP) : decl.step,
+  };
+}
+
+/**
+ * `value` on `decl`'s grid: the nearest step from `min` that is not past
+ * `max` (a `number`'s `max` need not be on a step), written with no more
+ * decimals than `min` and the step have, so 0.1 × 3 is 0.3 and not
+ * 0.30000000000000004. A `number` with no step is only kept within range.
+ * Anything that is not a number is the declaration's `default`.
+ */
+function snappedNumber(
+  decl: Extract<ParamDecl, { type: 'int' | 'number' }>,
+  value: number,
+): number {
+  if (!Number.isFinite(value)) {
+    return decl.default;
+  }
+  const { min, max, step } = gridOf(decl);
+  if (step === undefined) {
+    return Math.min(max, Math.max(min, value));
+  }
+  const lastStep = Math.floor((max - min) / step + FLOAT_TOLERANCE);
+  const steps = Math.min(
+    lastStep,
+    Math.max(0, Math.round((value - min) / step)),
+  );
+  const decimals = Math.min(100, Math.max(decimalsOf(min), decimalsOf(step)));
+  return Number((min + steps * step).toFixed(decimals));
+}
+
+/**
+ * `draft` with the pack parameter `decl` of character `key` set to `value`
+ * (null: 還原預設), a number snapped onto the declared grid (snappedNumber)
+ * so what is sent is what main checks against. The fixed parameters'
+ * editDraft is not used: it takes any number for a scale. A draft of
+ * another character is not carried over.
+ */
+export function editParamDraft(
+  draft: CharacterDraft | null,
+  key: CharacterKey,
+  decl: ParamDecl,
+  value: ParamValue | null,
+): CharacterDraft {
+  const own = draft !== null && draft.key === key ? draft : null;
+  const kept =
+    typeof value === 'number' && (decl.type === 'int' || decl.type === 'number')
+      ? snappedNumber(decl, value)
+      : value;
+  return {
+    key,
+    values: own?.values ?? {},
+    params: { ...own?.params, [decl.key]: kept },
+  };
 }
 
 /** A value of an editable param, as StageView or a draft has it. */
@@ -486,14 +594,106 @@ function setFixedOp(
   }
 }
 
+// ---------------------------------------------------------------------------
+// The pack's parameters (Story 5.2).
+
+/** One pack parameter of a character as StageView has it. */
+interface SavedParam {
+  readonly value: ParamValue;
+  readonly source: ParamSource;
+}
+
+/**
+ * The pack parameter `decl` of `character`: its effective value and
+ * where it comes from. main/settings always sends `params` with every
+ * declared key and `paramSources`; without them it is the declaration's
+ * `default`, from the pack.
+ */
+function savedParamOf(character: StageCharacter, decl: ParamDecl): SavedParam {
+  const value = Object.hasOwn(character.params, decl.key)
+    ? character.params[decl.key]
+    : undefined;
+  const sources = character.paramSources;
+  const source =
+    sources !== undefined && Object.hasOwn(sources, decl.key)
+      ? sources[decl.key]
+      : undefined;
+  return {
+    value: value ?? decl.default,
+    source: source ?? 'pack',
+  };
+}
+
+/** The draft of the pack parameter `decl`, or undefined: none. */
+function paramDraftOf(
+  draft: CharacterDraft['params'],
+  decl: ParamDecl,
+): ParamValue | null | undefined {
+  if (draft === undefined || !Object.hasOwn(draft, decl.key)) {
+    return undefined;
+  }
+  return draft[decl.key];
+}
+
+/** What a pack parameter's field shows: its saved value, or its draft. */
+interface ShownParam {
+  readonly value: ParamValue;
+  readonly source: ParamSource;
+  /** Whether saving the draft changes what is kept. */
+  readonly changed: boolean;
+}
+
+/**
+ * The pack parameter `decl` as the page shows it with `draft` (undefined:
+ * none). A reset shows the declaration's `default`, from the pack, and
+ * changes something only when the saved value is the user's. A value the
+ * same as saved changes nothing, whatever its source, as for the wander
+ * fields; any other becomes the user's. A draft that is not a valid value
+ * of the declaration as it is now (the pack changed under it) is passed
+ * over: main would refuse it.
+ */
+function shownParamOf(
+  decl: ParamDecl,
+  saved: SavedParam,
+  draft: ParamValue | null | undefined,
+): ShownParam {
+  if (draft === null) {
+    return {
+      value: decl.default,
+      source: 'pack',
+      changed: saved.source === 'user',
+    };
+  }
+  if (draft === undefined || !isValidParamValue(decl, draft)) {
+    return { ...saved, changed: false };
+  }
+  const changed = draft !== saved.value;
+  return { value: draft, source: changed ? 'user' : saved.source, changed };
+}
+
+/** The declarations of `character`'s pack parameters, in manifest order. */
+function paramDeclsOf(character: StageCharacter): readonly ParamDecl[] {
+  return character.paramDecls ?? [];
+}
+
 /** Whether `draft` changes anything of `character`. */
 function draftChanges(
   character: StageCharacter,
   draft: CharacterDraft,
 ): boolean {
-  return EDITABLE_PARAMS.some(
-    (param) =>
-      shownOf(param, savedOf(character, param), draft.values[param]).changed,
+  return (
+    EDITABLE_PARAMS.some(
+      (param) =>
+        shownOf(param, savedOf(character, param), draft.values[param]).changed,
+    ) ||
+    paramDeclsOf(character).some(
+      (decl) =>
+        shownParamOf(
+          decl,
+          savedParamOf(character, decl),
+          paramDraftOf(draft.params, decl),
+        ).changed,
+    )
   );
 }
 
@@ -587,6 +787,112 @@ export type FixedFieldView =
   | AreasFieldView
   | ChoiceFieldView;
 
+/** Fields every pack parameter's field has (Story 5.2). */
+interface ParamFieldBase {
+  /** Its declaration: editParamDraft snaps a number onto its grid. */
+  readonly decl: ParamDecl;
+  /** Unique on the page: the input's id (its source line's id builds on it). */
+  readonly id: string;
+  /** The declared label, isolated (isolatedName). */
+  readonly label: string;
+  /** What a screen reader names it by, the character included. */
+  readonly ariaLabel: string;
+  /** Where the shown value comes from: 我的設定 or 角色包建議. */
+  readonly source: ParamSource;
+  /** sourceText. */
+  readonly sourceText: string;
+  /** The draft changes what is kept: 儲存 saves it. */
+  readonly unsaved: boolean;
+  /** 還原預設 can be pressed: the shown value is the user's. */
+  readonly canReset: boolean;
+  /** What a screen reader names 還原預設 by, the field and character included. */
+  readonly resetAriaLabel: string;
+}
+
+/** A `bool` parameter: a checkbox. */
+export interface ParamToggleView extends ParamFieldBase {
+  readonly control: 'toggle';
+  readonly checked: boolean;
+}
+
+/** An `int` or `number` parameter: a slider, its value beside it. */
+export interface ParamRangeView extends ParamFieldBase {
+  readonly control: 'range';
+  readonly min: number;
+  readonly max: number;
+  /** The declared step (an `int`'s defaults to 1); `any` for a `number` with none. */
+  readonly step: number | 'any';
+  readonly value: number;
+  /** The value as the page shows it, beside the slider and to a screen reader. */
+  readonly valueText: string;
+}
+
+/** One option of a `choice` parameter's drop-down. */
+export interface ParamSelectOptionView {
+  /** The option's `value`, which is saved. */
+  readonly value: string;
+  /** Its declared label, isolated (isolatedName). */
+  readonly label: string;
+}
+
+/** A `choice` parameter: a drop-down of its options, in declared order. */
+export interface ParamSelectView extends ParamFieldBase {
+  readonly control: 'select';
+  /** The `value` of the option shown. */
+  readonly value: string;
+  readonly options: readonly ParamSelectOptionView[];
+}
+
+/** The pixel size of the box an asset option's thumbnail fits in. */
+export const ASSET_THUMBNAIL_SIZE = 48;
+
+/**
+ * How to show only `frame` of an image (a spritesheet's first frame) in a
+ * box of ASSET_THUMBNAIL_SIZE: a box `width` × `height` pixels, clipping
+ * the image at its own size moved by −x, −y and then scaled by `scale`.
+ * StageView carries no image size, so it cannot be done with the image's
+ * width and height.
+ */
+export interface ThumbnailCrop {
+  readonly width: number;
+  readonly height: number;
+  readonly scale: number;
+  readonly x: number;
+  readonly y: number;
+}
+
+/** What an asset option is shown with. */
+export interface AssetThumbnailView {
+  /** The `pack://` URL of its image. */
+  readonly url: string;
+  /** null: the whole image, fit in the box. */
+  readonly crop: ThumbnailCrop | null;
+}
+
+/** One option of an `asset` parameter: a radio button. */
+export interface AssetOptionView {
+  /** The asset key, which is saved and shown as its text. */
+  readonly key: string;
+  /** What a screen reader names it by, the field and character included. */
+  readonly ariaLabel: string;
+  readonly checked: boolean;
+  /** null: main could not make one (the key is shown alone). */
+  readonly thumbnail: AssetThumbnailView | null;
+}
+
+/** An `asset` parameter: radio buttons of its declared options, in order. */
+export interface ParamAssetView extends ParamFieldBase {
+  readonly control: 'asset';
+  readonly options: readonly AssetOptionView[];
+}
+
+/** One field of 角色包參數, by the declaration's type. */
+export type PackParamFieldView =
+  | ParamToggleView
+  | ParamRangeView
+  | ParamSelectView
+  | ParamAssetView;
+
 /** The picker: every character, and the one on the page (null: not there). */
 export interface CharacterPicker {
   readonly options: readonly CharacterOption[];
@@ -610,11 +916,16 @@ export type CharacterEditView =
       readonly label: string;
       /** 大小, 加入池子, 名牌與標記, 是否遊走, 偏好區域, 活動量, 速度. */
       readonly fields: readonly FixedFieldView[];
+      /** 角色包參數: one per declared parameter, in the manifest's order. */
+      readonly paramFields: readonly PackParamFieldView[];
+      /** NO_PACK_PARAMS_TEXT when the character declares none; else null. */
+      readonly paramsEmptyText: string | null;
       /** The draft changes something: 放棄修改 can be pressed. */
       readonly unsaved: boolean;
       /**
-       * What 儲存 sends: one `setFixed` per changed field, at the settings
-       * rev; null when nothing changed, and then 儲存 is disabled.
+       * What 儲存 sends: one `setFixed` per changed fixed field, then one
+       * `setParam` per changed pack parameter, at the settings rev; null
+       * when nothing changed, and then 儲存 is disabled.
        */
       readonly patch: SettingsPatch | null;
     };
@@ -671,6 +982,106 @@ function choiceOptions<V extends string>(
   }));
 }
 
+/** A slider's value as the page shows it: `4`, `0.3`. */
+export function paramValueText(value: number): string {
+  return String(value);
+}
+
+/**
+ * How to show `thumbnail`: whole (no frame), or only its frame, scaled to
+ * fit ASSET_THUMBNAIL_SIZE.
+ */
+function thumbnailView(thumbnail: StageAssetThumbnail): AssetThumbnailView {
+  const { frame } = thumbnail;
+  if (frame === null) {
+    return { url: thumbnail.url, crop: null };
+  }
+  const scale = ASSET_THUMBNAIL_SIZE / Math.max(frame.w, frame.h);
+  return {
+    url: thumbnail.url,
+    crop: {
+      width: frame.w * scale,
+      height: frame.h * scale,
+      scale,
+      x: frame.x,
+      y: frame.y,
+    },
+  };
+}
+
+/** The thumbnail main made for asset `key` of `character`, if any. */
+function thumbnailOf(
+  character: StageCharacter,
+  key: string,
+): AssetThumbnailView | null {
+  const thumbnails = character.assetThumbnails;
+  if (thumbnails === undefined || !Object.hasOwn(thumbnails, key)) {
+    return null;
+  }
+  return thumbnailView(thumbnails[key] as StageAssetThumbnail);
+}
+
+/** The field of the pack parameter `decl`, showing `shown`. */
+function paramFieldOf(
+  decl: ParamDecl,
+  shown: ShownParam,
+  character: StageCharacter,
+  characterName: string,
+): PackParamFieldView {
+  const label = isolatedName(decl.label);
+  const base = {
+    decl,
+    id: `character-param-${decl.key}`,
+    label,
+    ariaLabel: `${label}：${characterName}`,
+    source: shown.source,
+    sourceText: sourceText(shown.source, shown.changed),
+    unsaved: shown.changed,
+    canReset: shown.source === 'user',
+    resetAriaLabel: `${RESET_LABEL}：${label}，${characterName}`,
+  };
+  switch (decl.type) {
+    case 'bool':
+      return { ...base, control: 'toggle', checked: shown.value === true };
+    case 'int':
+    case 'number': {
+      const { min, max, step } = gridOf(decl);
+      const value =
+        typeof shown.value === 'number' ? shown.value : decl.default;
+      return {
+        ...base,
+        control: 'range',
+        min,
+        max,
+        step: step ?? 'any',
+        value,
+        valueText: paramValueText(value),
+      };
+    }
+    case 'choice':
+      return {
+        ...base,
+        control: 'select',
+        value: String(shown.value),
+        options: decl.options.map((option) => ({
+          value: option.value,
+          label: isolatedName(option.label),
+        })),
+      };
+    case 'asset':
+      return {
+        ...base,
+        control: 'asset',
+        options: decl.options.map((key) => ({
+          key,
+          ariaLabel: choiceAriaLabel(label, key, characterName),
+          checked: key === shown.value,
+          thumbnail: thumbnailOf(character, key),
+        })),
+      };
+  }
+}
+
 /**
  * The page for StageView, the character the URL names (`requested`,
  * undefined for the first) and the draft (used only when it is that
@@ -698,8 +1109,9 @@ export function characterEditView(
     };
   }
   const character = view.characters[option.key] as StageCharacter;
-  const values = draft?.key === option.key ? draft.values : {};
-  const ops: SetFixedOp[] = [];
+  const own = draft?.key === option.key ? draft : null;
+  const values = own?.values ?? {};
+  const ops: (SetFixedOp | SetParamOp)[] = [];
   const fields = EDITABLE_PARAMS.map((param): FixedFieldView => {
     const shown = shownOf(param, savedOf(character, param), values[param]);
     if (shown.changed) {
@@ -766,12 +1178,32 @@ export function characterEditView(
         };
     }
   });
+  const decls = paramDeclsOf(character);
+  const paramFields = decls.map((decl) => {
+    const shown = shownParamOf(
+      decl,
+      savedParamOf(character, decl),
+      paramDraftOf(own?.params, decl),
+    );
+    if (shown.changed) {
+      ops.push({
+        op: 'setParam',
+        characterKey: option.key,
+        key: decl.key,
+        // A reset shows the default, but saves null.
+        value: paramDraftOf(own?.params, decl) ?? null,
+      });
+    }
+    return paramFieldOf(decl, shown, character, option.label);
+  });
   return {
     kind: 'ready',
     picker: { options, selected: option.key },
     key: option.key,
     label: option.label,
     fields,
+    paramFields,
+    paramsEmptyText: decls.length === 0 ? NO_PACK_PARAMS_TEXT : null,
     unsaved: ops.length > 0,
     patch: ops.length === 0 ? null : { baseRev: view.settings.rev, ops },
   };

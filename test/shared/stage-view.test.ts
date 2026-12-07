@@ -533,6 +533,105 @@ describe('stageCharactersSchema (Story 3.6)', () => {
     expect(FIXED_SOURCE_CODES).toStrictEqual(['user', 'pack', 'stage']);
   });
 
+  /**
+   * probe-a with its pack parameters' declarations, sources and option
+   * thumbnails, as main/settings sends them (Story 5.2).
+   */
+  const WITH_PARAMS = {
+    params: { glow: true, skin: 'skin-sheet' },
+    fixed: FIXED,
+    paramDecls: [
+      { key: 'glow', label: '發光', type: 'bool', default: true },
+      {
+        key: 'skin',
+        label: '外觀',
+        type: 'asset',
+        options: ['skin-plain', 'skin-sheet'],
+        default: 'skin-plain',
+      },
+    ],
+    paramSources: { glow: 'pack', skin: 'user' },
+    assetThumbnails: {
+      'skin-plain': {
+        url: 'pack://sample-pack/1.0.0/img/plain.png',
+        frame: null,
+      },
+      'skin-sheet': {
+        url: 'pack://sample-pack/1.0.0/img/sheet.png',
+        frame: { x: 0, y: 32, w: 32, h: 32 },
+      },
+    },
+  };
+
+  it('round-trips a character with its parameters’ declarations, sources and option thumbnails (Story 5.2)', () => {
+    expectRoundTrip(stageCharactersSchema, {
+      'sample-pack/probe-a': WITH_PARAMS,
+    });
+    expectRoundTrip(stageCharactersSchema, {
+      'sample-pack/probe-a': {
+        ...WITH_PARAMS,
+        params: {},
+        paramDecls: [],
+        paramSources: {},
+        assetThumbnails: {},
+      },
+    });
+  });
+
+  it.each([
+    ['a source from the stage', { paramSources: { glow: 'stage' } }],
+    ['an unknown source', { paramSources: { glow: 'manifest' } }],
+    [
+      'an own __proto__ source key',
+      { paramSources: JSON.parse('{"__proto__": "pack"}') as unknown },
+    ],
+    [
+      'a declaration whose default is not an option',
+      {
+        paramDecls: [
+          {
+            key: 'skin',
+            label: '外觀',
+            type: 'asset',
+            options: ['skin-plain'],
+            default: 'skin-dots',
+          },
+        ],
+      },
+    ],
+    [
+      'a thumbnail with no url',
+      { assetThumbnails: { 'skin-plain': { frame: null } } },
+    ],
+    [
+      'a thumbnail frame off whole pixels',
+      {
+        assetThumbnails: {
+          'skin-sheet': {
+            url: 'pack://sample-pack/1.0.0/img/sheet.png',
+            frame: { x: 0, y: 0, w: 31.5, h: 32 },
+          },
+        },
+      },
+    ],
+    [
+      'a thumbnail with an extra field',
+      {
+        assetThumbnails: {
+          'skin-plain': {
+            url: 'pack://sample-pack/1.0.0/img/plain.png',
+            frame: null,
+            rotated: true,
+          },
+        },
+      },
+    ],
+  ])('rejects %s', (_label, change) => {
+    expectRejected(stageCharactersSchema, {
+      'sample-pack/probe-a': { ...WITH_PARAMS, ...change },
+    });
+  });
+
   it.each([
     [
       'keys out of order',

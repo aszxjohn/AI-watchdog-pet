@@ -5,13 +5,17 @@ import {
 } from './detection-events';
 import {
   fixedParamsSchema,
+  idSchema,
+  paramDeclSchema,
   paramValuesSchema,
   scaleSchema,
+  spritesheetFrameSchema,
   wanderActivitySchema,
   wanderAreasSchema,
   wanderSchema,
   wanderSpeedSchema,
 } from './pack-api';
+import { withoutProtoKey } from './pack-api/common';
 import {
   characterKeySchema,
   stagePackExportSchema,
@@ -295,15 +299,67 @@ export const stageWanderDefaultSchema = z.strictObject({
 export type StageWanderDefault = z.infer<typeof stageWanderDefaultSchema>;
 
 /**
+ * Where a pack parameter's effective value comes from (Story 5.2): the
+ * user's override (`user`) or the declaration's `default` (`pack`); never
+ * `stage`, since the stage gives a pack parameter no default. 還原預設
+ * brings it back to the declaration's `default`, from `pack`.
+ */
+export const paramSourceSchema = fixedSourceSchema.exclude(['stage']);
+
+export type ParamSource = z.infer<typeof paramSourceSchema>;
+
+/**
+ * Where each of `params`' values comes from (Story 5.2), by parameter key,
+ * in the order the manifest declares them (src/shared/params'
+ * paramSources).
+ */
+export const stageParamSourcesSchema = withoutProtoKey(
+  z.record(idSchema, paramSourceSchema),
+);
+
+export type StageParamSources = z.infer<typeof stageParamSourcesSchema>;
+
+/**
+ * What the character editing page shows an `asset` parameter's option with
+ * (Story 5.2): `url`, the `pack://` URL of its image (packFileUrl), and
+ * `frame`, the rectangle of that image to show, in whole pixels (a
+ * spritesheet's first frame), or null for the whole image (an `image`
+ * asset, or a sheet whose first frame is stored rotated).
+ */
+export const stageAssetThumbnailSchema = z.strictObject({
+  url: z.string(),
+  frame: spritesheetFrameSchema.shape.frame.nullable(),
+});
+
+export type StageAssetThumbnail = z.infer<typeof stageAssetThumbnailSchema>;
+
+/**
+ * The thumbnails of a character's `asset` parameters' options (Story 5.2),
+ * by asset key: only keys some `asset` parameter of that character offers,
+ * and only those main could make one for (a spritesheet that cannot be
+ * read has none; the page shows its key alone).
+ */
+export const stageAssetThumbnailsSchema = withoutProtoKey(
+  z.record(idSchema, stageAssetThumbnailSchema),
+);
+
+export type StageAssetThumbnails = z.infer<typeof stageAssetThumbnailsSchema>;
+
+/**
  * One character's effective values (AD-23): `params`, what the pack gets
  * (each declared key once), and `fixed`, what the stage applies (never
  * handed to the pack). A declared parameter named like a fixed one stays in
  * `params`. `fixedSources` (Story 5.1) says where `fixed`'s values come
  * from, and `scaleDefault` (Story 5.1) and `wanderDefault` (Story 5.1's
  * second half) what 還原預設 brings `scale` and each `wander` field back
- * to; main/settings always sends all three, and they are optional only so
- * a character written without them (a test fixture) still parses. Like
- * `fixed`, none is ever handed to the pack.
+ * to. For the character editing page's pack parameters (Story 5.2):
+ * `paramDecls`, the manifest's declarations of `params`, in its order (a
+ * parameter's 還原預設 is its declaration's `default`); `paramSources`,
+ * where each of `params`' values comes from; `assetThumbnails`, what each
+ * option of its `asset` parameters is shown with. main/settings always
+ * sends all six, and they are optional only so a character written without
+ * them (a test fixture) still parses. Like `fixed`, none is ever handed to
+ * the pack.
  */
 export const stageCharacterSchema = z.strictObject({
   params: paramValuesSchema,
@@ -311,6 +367,9 @@ export const stageCharacterSchema = z.strictObject({
   fixedSources: stageFixedSourcesSchema.exactOptional(),
   scaleDefault: stageScaleDefaultSchema.exactOptional(),
   wanderDefault: stageWanderDefaultSchema.exactOptional(),
+  paramDecls: z.array(paramDeclSchema).readonly().exactOptional(),
+  paramSources: stageParamSourcesSchema.exactOptional(),
+  assetThumbnails: stageAssetThumbnailsSchema.exactOptional(),
 });
 
 export type StageCharacter = z.infer<typeof stageCharacterSchema>;

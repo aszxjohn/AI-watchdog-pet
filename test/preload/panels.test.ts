@@ -110,7 +110,7 @@ function startMain(
     packExport,
     characters,
   });
-  registerSettingsHandlers(settings, hub);
+  registerSettingsHandlers(settings, hub, characters);
   registerPoolHandlers(pool);
   registerPackHandlers(packImport, packExport, (packId) =>
     removePack(packs, packId),

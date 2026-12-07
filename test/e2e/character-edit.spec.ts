@@ -1,11 +1,14 @@
 /**
- * The 角色編輯 page (Story 5.1), in real Electron: the
- * production build (`.vite/`, from scripts/e2e-build.mjs) launched by
- * Playwright's `_electron` with a temporary HOME and userData, the probe
- * pack (the contract test pack under the probe's id) handed over as a
- * launch argument and imported once ready. It covers what only App.tsx's
- * wiring does: 儲存 reaching main/settings, and a URL change held back
- * while the page has unsaved changes (留下 puts the URL back, 放棄 goes).
+ * The 角色編輯 page (Story 5.1, and its 角色包參數 of Story 5.2), in real
+ * Electron: the production build (`.vite/`, from scripts/e2e-build.mjs)
+ * launched by Playwright's `_electron` with a temporary HOME and userData,
+ * the probe pack (the contract test pack under the probe's id) handed over
+ * as a launch argument and imported once ready. It covers what only
+ * App.tsx's wiring does: 儲存 reaching main/settings (the fixed parameters,
+ * then the pack's: a checkbox, a slider, a drop-down and asset radio
+ * buttons whose thumbnails load from `pack://`, and a pack parameter's
+ * 還原預設), and a URL change held back while the page has unsaved changes
+ * (留下 puts the URL back, 放棄 goes).
  *
  * The URL fragment is set from the page, as the navigation links and the
  * tray menu do. Panel controls get a dispatched click (see crash.spec.ts:
@@ -27,6 +30,8 @@ import {
   LEAVE_DISCARD_LABEL,
   LEAVE_QUESTION,
   LEAVE_STAY_LABEL,
+  PACK_PARAMS_HEADING,
+  RESET_LABEL,
   SCALE_LABEL,
   WANDER_ACTIVITY_LABEL,
   WANDER_ACTIVITY_TEXTS,
@@ -37,7 +42,7 @@ import {
   WANDER_SPEED_TEXTS,
 } from '../../src/panels/character-edit';
 import { SAVE_LABEL } from '../../src/panels/timing-fields';
-import { characterKey } from '../../src/shared/packs';
+import { characterKey, packFileUrl } from '../../src/shared/packs';
 import { characterPageHash, panelPageHash } from '../../src/shared/panels';
 import {
   closeStage,
@@ -222,4 +227,112 @@ test('有草稿時離開: asked again, 放棄 drops the change and shows 角色�
   expect((await readStageView(panels)).view.characters[KEY]?.fixed.scale).toBe(
     1,
   );
+});
+
+test('改包參數後儲存: 角色包參數 shows 外觀’s two options with their images; turning 發光 off, 上下擺動 to 4 and 外觀 to probe-one-dots, then 儲存, makes StageView’s params those values, each from the user; 還原預設 on 上下擺動 and 儲存 bring it back to the pack’s 2', async () => {
+  await goTo(characterPageHash(KEY));
+  await expect(shownPage()).toHaveAttribute('data-page', 'character');
+  await expect(
+    panels.getByRole('group', { name: PACK_PARAMS_HEADING }),
+  ).toBeVisible();
+
+  // Each option's thumbnail is the pack's image, loaded through pack:// (the
+  // panels' CSP lets it in).
+  for (const file of ['img/probe-one-plain.png', 'img/probe-one-dots.png']) {
+    const image = panels.locator(
+      `img[src="${packFileUrl(PROBE_PACK_ID, '1.0.0', file)}"]`,
+    );
+    await expect(image).toHaveCount(1);
+    await expect
+      .poll(() =>
+        image.evaluate(
+          (element) =>
+            (element as unknown as { naturalWidth: number }).naturalWidth,
+        ),
+      )
+      .toBeGreaterThan(0);
+  }
+
+  const glow = panels.getByRole('checkbox', { name: '發光' });
+  await expect(glow).toBeChecked();
+  await press(glow);
+  await expect(glow).not.toBeChecked();
+  // 0 to 8 in steps of 0.5, from 2: four steps up.
+  const bob = panels.getByRole('slider', { name: '上下擺動' });
+  await expect(bob).toHaveAttribute('aria-valuetext', '2');
+  for (let step = 0; step < 4; step += 1) {
+    await bob.press('ArrowRight');
+  }
+  await expect(bob).toHaveAttribute('aria-valuetext', '4');
+  const dots = panels.getByRole('radio', { name: 'probe-one-dots' });
+  await expect(dots).not.toBeChecked();
+  await press(dots);
+  await expect(dots).toBeChecked();
+  await press(panels.getByRole('button', { name: SAVE_LABEL, exact: true }));
+
+  await expect
+    .poll(async () => {
+      const character = (await readStageView(panels)).view.characters[KEY];
+      return {
+        params: character?.params,
+        sources: character?.paramSources,
+      };
+    })
+    .toStrictEqual({
+      params: { glow: false, bob: 4, skin: 'probe-one-dots' },
+      sources: { glow: 'user', bob: 'user', skin: 'user' },
+    });
+  // Saved: the fields show StageView's values, which can now be reset.
+  await expect(glow).not.toBeChecked();
+  await expect(bob).toHaveAttribute('aria-valuetext', '4');
+  await expect(dots).toBeChecked();
+
+  // 還原預設 on 上下擺動 shows the declared default, then 儲存 removes the
+  // user's value: it comes from the pack again.
+  const resetBob = panels.getByRole('button', {
+    name: new RegExp(`${RESET_LABEL}：.*上下擺動`),
+  });
+  await press(resetBob);
+  await expect(bob).toHaveAttribute('aria-valuetext', '2');
+  await expect(resetBob).toBeDisabled();
+  await press(panels.getByRole('button', { name: SAVE_LABEL, exact: true }));
+
+  await expect
+    .poll(async () => {
+      const { view } = await readStageView(panels);
+      const character = view.characters[KEY];
+      const overrides = Object.hasOwn(view.settings.values.paramOverrides, KEY)
+        ? view.settings.values.paramOverrides[KEY]
+        : {};
+      return {
+        bob: character?.params.bob,
+        source: character?.paramSources?.bob,
+        bobKept: Object.hasOwn(overrides ?? {}, 'bob'),
+      };
+    })
+    .toStrictEqual({ bob: 2, source: 'pack', bobKept: false });
+  await expect(bob).toHaveAttribute('aria-valuetext', '2');
+});
+
+test('改包參數後儲存（下拉）: 心情 set to busy on probe-two, then 儲存, makes StageView’s mood busy, from the user', async () => {
+  const two = characterKey(PROBE_PACK_ID, 'probe-two');
+  await goTo(characterPageHash(two));
+  await expect(shownPage()).toHaveAttribute('data-page', 'character');
+  await expect(leaveQuestion()).toHaveCount(0);
+
+  const mood = panels.getByRole('combobox', { name: /心情/ });
+  await expect(mood).toHaveValue('calm');
+  await mood.selectOption('busy');
+  await expect(mood).toHaveValue('busy');
+  await press(panels.getByRole('button', { name: SAVE_LABEL, exact: true }));
+
+  await expect
+    .poll(async () => {
+      const character = (await readStageView(panels)).view.characters[two];
+      return {
+        mood: character?.params.mood,
+        source: character?.paramSources?.mood,
+      };
+    })
+    .toStrictEqual({ mood: 'busy', source: 'user' });
 });

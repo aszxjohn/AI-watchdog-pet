@@ -25,6 +25,7 @@ import {
   SETTINGS_DEFAULTS,
   settingsFileSchema,
   type SetFixedOp,
+  type SetParamOp,
   type SettingsOp,
   type SettingsPatch,
 } from '../../src/shared/settings';
@@ -49,11 +50,18 @@ const CUSTOM_VALUES = {
   syncTimeoutMs: 20_000,
   packEnabled: { 'pack-a': false },
   fixedOverrides: { 'pack-a/char-a': { inPool: false } },
+  paramOverrides: { 'pack-a/char-a': { glow: false } },
   demoCharacter: 'pack-a/char-a',
 } as const;
 
 /** A StageView batch that only runs the patch, for the IPC tests. */
 const NO_BATCH = { batch: <T>(run: () => T): T => run() };
+
+/**
+ * The characters' check of a `setParam` (Story 5.2), taking any value: the
+ * store's own tests; the check is tested in settings-patch-batch.test.ts.
+ */
+const ANY_PARAM = { isValidParam: () => true };
 
 let dir: string;
 let file: string;
@@ -214,6 +222,23 @@ describe('loading settings.json', () => {
     expect(store.get()).toStrictEqual({
       rev: 0,
       values: { ...before, demoCharacter: null },
+    });
+    expect(store.canWrite).toBe(true);
+    vi.runAllTimers();
+    expect(files()).toStrictEqual(['settings.json']);
+    expect(fs.readFileSync(file, 'utf8')).toBe(text);
+    expect(settingsLines()).toStrictEqual([]);
+  });
+
+  it('reads a file from before paramOverrides (Story 5.2): it takes {}, nothing is backed up or written', () => {
+    const { paramOverrides: _added, ...before } = CUSTOM_VALUES;
+    const text = writeFile({ schemaVersion: 1, ...before });
+
+    const store = load();
+
+    expect(store.get()).toStrictEqual({
+      rev: 0,
+      values: { ...before, paramOverrides: {} },
     });
     expect(store.canWrite).toBe(true);
     vi.runAllTimers();
@@ -1009,7 +1034,7 @@ describe('settings IPC', () => {
 
   it('answers settings:get and settings:patch', async () => {
     const store = load();
-    registerSettingsHandlers(store, NO_BATCH);
+    registerSettingsHandlers(store, NO_BATCH, ANY_PARAM);
 
     expect(await fake.ipcRenderer.invoke(settingsGet.channel)).toStrictEqual({
       ok: true,
@@ -1033,16 +1058,20 @@ describe('settings IPC', () => {
     store.onChange(() => {
       events.push('changed');
     });
-    registerSettingsHandlers(store, {
-      batch<T>(run: () => T): T {
-        events.push('batch opens');
-        try {
-          return run();
-        } finally {
-          events.push('batch ends');
-        }
+    registerSettingsHandlers(
+      store,
+      {
+        batch<T>(run: () => T): T {
+          events.push('batch opens');
+          try {
+            return run();
+          } finally {
+            events.push('batch ends');
+          }
+        },
       },
-    });
+      ANY_PARAM,
+    );
 
     const reply = await fake.ipcRenderer.invoke(
       settingsPatch.channel,
@@ -1088,7 +1117,7 @@ describe('settings IPC', () => {
       const store = load();
       const onChange = vi.fn();
       store.onChange(onChange);
-      registerSettingsHandlers(store, NO_BATCH);
+      registerSettingsHandlers(store, NO_BATCH, ANY_PARAM);
 
       const reply = await fake.ipcRenderer.invoke(settingsPatch.channel, patch);
 
@@ -1743,7 +1772,7 @@ describe('I/O matrix', () => {
       const store = load();
       const onChange = vi.fn();
       store.onChange(onChange);
-      registerSettingsHandlers(store, NO_BATCH);
+      registerSettingsHandlers(store, NO_BATCH, ANY_PARAM);
 
       const reply = await fake.ipcRenderer.invoke(settingsPatch.channel, patch);
 
@@ -1806,7 +1835,7 @@ describe('I/O matrix', () => {
     fake.resetFakeElectron();
     writeFile(fullFile());
     const store = load();
-    registerSettingsHandlers(store, NO_BATCH);
+    registerSettingsHandlers(store, NO_BATCH, ANY_PARAM);
 
     const reply = await fake.ipcRenderer.invoke(
       settingsPatch.channel,
@@ -2136,4 +2165,75 @@ describe('I/O matrix', () => {
     expect(store.get().values.fixedOverrides).toStrictEqual(expected);
     expect(flushedFile().fixedOverrides).toStrictEqual(expected);
   });
+
+  it('改包參數後儲存: one patch with three setParam keeps them under that character in paramOverrides, at one rev, frozen, and writes them; the store keeps a value equal to the default as set (it has no manifest)', () => {
+    writeFile({
+      schemaVersion: 1,
+      paramOverrides: { 'pack-b/char-b': { mood: 'busy' } },
+    });
+    const store = load();
+    const onChange = vi.fn();
+    store.onChange(onChange);
+
+    const result = store.patch({
+      baseRev: 0,
+      ops: [
+        paramOp(CHAR_A, 'glow', false),
+        paramOp(CHAR_A, 'bob', 4),
+        paramOp(CHAR_A, 'skin', 'skin-dots'),
+        paramOp(CHAR_B, 'blink-every', 3),
+      ],
+    });
+
+    expect(result).toStrictEqual({ rev: 1, merged: false, saved: true });
+    expect(onChange).toHaveBeenCalledOnce();
+    const expected = {
+      'pack-a/char-a': { glow: false, bob: 4, skin: 'skin-dots' },
+      'pack-b/char-b': { mood: 'busy', 'blink-every': 3 },
+    };
+    expect(store.get().values.paramOverrides).toStrictEqual(expected);
+    expect(store.get().values.fixedOverrides).toStrictEqual({});
+    const { paramOverrides } = store.get().values;
+    expect(Object.isFrozen(paramOverrides)).toBe(true);
+    expect(Object.isFrozen(paramOverrides['pack-a/char-a'])).toBe(true);
+    const written = flushedFile();
+    expect(written.paramOverrides).toStrictEqual(expected);
+    expect(settingsFileSchema.safeParse(written).success).toBe(true);
+  });
+
+  it('還原: setParam null removes only that key; resetting the last key removes the entry; a reset of a key not kept changes nothing', () => {
+    writeFile({
+      schemaVersion: 1,
+      paramOverrides: {
+        'pack-a/char-a': { glow: false, bob: 4 },
+        'pack-b/char-b': { mood: 'busy' },
+      },
+    });
+    const store = load();
+
+    store.patch({
+      baseRev: 0,
+      ops: [paramOp(CHAR_A, 'bob', null), paramOp(CHAR_B, 'mood', null)],
+    });
+
+    const expected = { 'pack-a/char-a': { glow: false } };
+    expect(store.get().values.paramOverrides).toStrictEqual(expected);
+    expect(flushedFile().paramOverrides).toStrictEqual(expected);
+
+    const onChange = vi.fn();
+    store.onChange(onChange);
+    expect(
+      store.patch({ baseRev: 1, ops: [paramOp(CHAR_B, 'mood', null)] }).rev,
+    ).toBe(1);
+    expect(onChange).not.toHaveBeenCalled();
+  });
 });
+
+/** A `setParam` op (Story 5.2). */
+function paramOp(
+  key: CharacterKey,
+  param: string,
+  value: SetParamOp['value'],
+): SetParamOp {
+  return { op: 'setParam', characterKey: key, key: param, value };
+}

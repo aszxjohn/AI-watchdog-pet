@@ -124,7 +124,7 @@ function startMain() {
     packExport,
     characters,
   });
-  registerSettingsHandlers(settings, hub);
+  registerSettingsHandlers(settings, hub, characters);
   registerStageViewHandlers(hub);
   characters.watch();
   assigner.watchPool();

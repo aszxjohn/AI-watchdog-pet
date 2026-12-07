@@ -18,9 +18,21 @@
  *   pack's (src/shared/packs' INSTALLED_MANIFEST_FAILURES), or that does
  *   not fit this stage's API, is left out with one line naming its id;
  *   the other packs are not affected.
- * - Parameters: the declared defaults. settings.json has no parameter
- *   overrides yet (Story 5.2 adds them); effectiveParams already takes
- *   them by AD-11's rule.
+ * - Parameters: settings' `paramOverrides` (Story 5.2) where the value
+ *   still fits the declaration as it is now, else the declared `default`
+ *   (effectiveParams, AD-11's rule), with the declarations themselves in
+ *   the manifest's order (`paramDecls`), where each value comes from
+ *   (paramSources), and a thumbnail of each option of the character's
+ *   `asset` parameters (`assetThumbnails`), all for the character editing
+ *   page. An `image` asset is shown whole, by its `pack://` URL; a
+ *   `spritesheet` by its first frame (the whole image when that frame is
+ *   stored rotated), its JSON read through `readSpritesheets` (main/packs,
+ *   handed in) once per manifest read and only for a pack that offers a
+ *   sheet; a sheet it cannot read gets no thumbnail and one line naming
+ *   the pack.
+ * - isValidParam: whether a value fits a character's declaration in the
+ *   manifests as they are now, for main/settings' `settings:patch` handler
+ *   (the store has no manifest).
  * - Fixed parameters: settings' `fixedOverrides` (`scale`, `inPool`,
  *   `badges`, and `wander` field by field) ?? the manifest character's
  *   `defaults` ?? the stage defaults (effectiveFixed), with where each of
@@ -39,21 +51,31 @@
  *
  * Log lines carry pack ids, codes and counts, never a character's values.
  */
-import type { PackManifest } from '../../shared/pack-api';
+import {
+  isValidParamValue,
+  type PackCharacter,
+  type PackManifest,
+  type ParamDecl,
+} from '../../shared/pack-api';
 import {
   characterKey,
+  packFileUrl,
   type InstalledManifestResult,
+  type PackSpritesheetEntry,
   type StagePack,
 } from '../../shared/packs';
 import {
   effectiveFixed,
   effectiveParams,
   fixedSources,
+  paramSources,
   scaleDefault,
   wanderDefault,
 } from '../../shared/params';
 import type { SettingsState, SettingsValues } from '../../shared/settings';
 import type {
+  StageAssetThumbnail,
+  StageAssetThumbnails,
   StageCharacter,
   StageCharacters,
   StageViewCharactersSections,
@@ -66,7 +88,7 @@ export type CharactersListener = (
 ) => void;
 
 export interface CharactersOptions {
-  /** main/settings: the fixed parameter overrides. */
+  /** main/settings: the fixed and pack parameter overrides. */
   readonly settings: {
     get(): SettingsState;
     onChange(listener: (state: SettingsState) => void): () => void;
@@ -84,6 +106,16 @@ export interface CharactersOptions {
     packId: string,
     version: string,
   ) => InstalledManifestResult;
+  /**
+   * Reads the spritesheet assets of an installed pack's version (Story
+   * 5.2; main.ts hands in main/packs' readPackManifest's `spritesheets`):
+   * each sheet's image path and JSON, checked, by asset key, or `{}` when
+   * they cannot be read. Left out, no spritesheet gets a thumbnail.
+   */
+  readonly readSpritesheets?: (
+    packId: string,
+    version: string,
+  ) => Readonly<Record<string, PackSpritesheetEntry>>;
 }
 
 export interface CharactersSource {
@@ -99,6 +131,14 @@ export interface CharactersSource {
    * first call does anything.
    */
   watch(): void;
+  /**
+   * Whether `value` is a valid value of parameter `key` of character
+   * `characterKey` (Story 5.2), by the manifests as they are now: the
+   * character is installed, fits this stage and declares `key`, and
+   * isValidParamValue takes `value`. main/settings' `settings:patch`
+   * handler asks it before a `setParam` reaches the store.
+   */
+  isValidParam(characterKey: string, key: string, value: unknown): boolean;
 }
 
 function log(message: string, level: ConsoleLevel = 'info'): void {
@@ -113,15 +153,142 @@ function plural(count: number, one: string, many: string): string {
   return `${count} ${count === 1 ? one : many}`;
 }
 
+/** What the characters keep of an installed pack read for them. */
+interface ReadPack {
+  readonly manifest: PackManifest;
+  /**
+   * The thumbnail of each asset some `asset` parameter of the pack offers,
+   * by asset key; one that could not be made is left out.
+   */
+  readonly thumbnails: ReadonlyMap<string, StageAssetThumbnail>;
+}
+
 /**
- * The manifest of each pack of `installed` that fits this stage and could
+ * `decls` frozen in place, each declaration and its options too, so a
+ * reader of the section in main cannot change a manifest's declarations.
+ */
+function freezeDecls(decls: readonly ParamDecl[]): readonly ParamDecl[] {
+  for (const decl of decls) {
+    if (decl.type === 'choice') {
+      for (const option of decl.options) {
+        Object.freeze(option);
+      }
+    }
+    if (decl.type === 'choice' || decl.type === 'asset') {
+      Object.freeze(decl.options);
+    }
+    Object.freeze(decl);
+  }
+  return Object.freeze(decls);
+}
+
+/**
+ * The thumbnails of the assets `manifest`'s `asset` parameters offer (pack
+ * `pack`): an `image` whole, a `spritesheet` by its first frame (whole when
+ * that frame is stored rotated or the sheet has none). The sheets are read
+ * only when some parameter offers one, and a sheet that cannot be read
+ * (`readSpritesheets` answers without it or throws) gets none, with one
+ * line for the pack.
+ */
+function thumbnailsOf(
+  pack: StagePack,
+  manifest: PackManifest,
+  readSpritesheets: CharactersOptions['readSpritesheets'],
+): ReadonlyMap<string, StageAssetThumbnail> {
+  const offered = new Set<string>();
+  for (const character of manifest.characters) {
+    for (const decl of character.params) {
+      if (decl.type === 'asset') {
+        for (const key of decl.options) {
+          offered.add(key);
+        }
+      }
+    }
+  }
+  const thumbnails = new Map<string, StageAssetThumbnail>();
+  let sheets: Readonly<Record<string, PackSpritesheetEntry>> | undefined;
+  let missing = 0;
+  for (const key of offered) {
+    const asset = Object.hasOwn(manifest.assets, key)
+      ? manifest.assets[key]
+      : undefined;
+    if (asset === undefined) {
+      continue; // manifestSchema checks that every option is an asset
+    }
+    if (asset.kind === 'image') {
+      thumbnails.set(
+        key,
+        Object.freeze({
+          url: packFileUrl(pack.id, pack.version, asset.path),
+          frame: null,
+        }),
+      );
+      continue;
+    }
+    sheets ??= spritesheetsOf(pack, readSpritesheets);
+    const entry = Object.hasOwn(sheets, key) ? sheets[key] : undefined;
+    if (entry === undefined) {
+      missing += 1;
+      continue;
+    }
+    const first = Object.values(entry.data.frames)[0];
+    thumbnails.set(
+      key,
+      Object.freeze({
+        url: packFileUrl(pack.id, pack.version, entry.image),
+        frame:
+          first === undefined || first.rotated === true
+            ? null
+            : Object.freeze({
+                x: first.frame.x,
+                y: first.frame.y,
+                w: first.frame.w,
+                h: first.frame.h,
+              }),
+      }),
+    );
+  }
+  if (missing > 0) {
+    log(
+      `pack ${pack.id}: ${plural(missing, 'asset option has', 'asset options have')} no thumbnail (spritesheet not readable)`,
+      'warn',
+    );
+  }
+  return thumbnails;
+}
+
+/**
+ * `readSpritesheets`' answer for `pack`, or `{}` when it throws (one line)
+ * or is left out.
+ */
+function spritesheetsOf(
+  pack: StagePack,
+  readSpritesheets: CharactersOptions['readSpritesheets'],
+): Readonly<Record<string, PackSpritesheetEntry>> {
+  if (readSpritesheets === undefined) {
+    return {};
+  }
+  try {
+    return readSpritesheets(pack.id, pack.version);
+  } catch (error) {
+    log(
+      `pack ${pack.id}: spritesheets read failed (${errorCode(error)})`,
+      'error',
+    );
+    return {};
+  }
+}
+
+/**
+ * Each pack of `installed` that fits this stage and whose manifest could
  * be read, by pack id; one line for each one left out.
  */
 function manifestsOf(
   installed: readonly StagePack[],
   readManifest: CharactersOptions['readManifest'],
-): ReadonlyMap<string, PackManifest> {
-  const manifests = new Map<string, PackManifest>();
+  readSpritesheets: CharactersOptions['readSpritesheets'],
+): ReadonlyMap<string, ReadPack> {
+  const manifests = new Map<string, ReadPack>();
   for (const pack of installed) {
     if (!pack.compatibility.compatible) {
       log(
@@ -148,31 +315,70 @@ function manifestsOf(
       );
       continue;
     }
-    manifests.set(pack.id, read.manifest);
+    for (const character of read.manifest.characters) {
+      freezeDecls(character.params);
+    }
+    manifests.set(pack.id, {
+      manifest: read.manifest,
+      thumbnails: thumbnailsOf(pack, read.manifest, readSpritesheets),
+    });
   }
   return manifests;
 }
 
+/**
+ * The thumbnails of `character`'s `asset` parameters' options, from its
+ * pack's `thumbnails`, in declaration and option order; frozen.
+ */
+function assetThumbnailsOf(
+  character: PackCharacter,
+  thumbnails: ReadonlyMap<string, StageAssetThumbnail>,
+): StageAssetThumbnails {
+  const own: Record<string, StageAssetThumbnail> = {};
+  for (const decl of character.params) {
+    if (decl.type !== 'asset') {
+      continue;
+    }
+    for (const key of decl.options) {
+      const thumbnail = thumbnails.get(key);
+      if (thumbnail !== undefined) {
+        own[key] = thumbnail;
+      }
+    }
+  }
+  return Object.freeze(own);
+}
+
+/** `record[key]` when it is an own key, else undefined. */
+function ownEntry<T>(
+  record: Readonly<Record<string, T>>,
+  key: string,
+): T | undefined {
+  return Object.hasOwn(record, key) ? record[key] : undefined;
+}
+
 /** Every character of `manifests` with its effective values, keys sorted. */
 function charactersOf(
-  manifests: ReadonlyMap<string, PackManifest>,
-  values: Pick<SettingsValues, 'fixedOverrides'>,
+  manifests: ReadonlyMap<string, ReadPack>,
+  values: Pick<SettingsValues, 'fixedOverrides' | 'paramOverrides'>,
 ): StageCharacters {
   const entries: [string, StageCharacter][] = [];
-  for (const [packId, manifest] of manifests) {
+  for (const [packId, { manifest, thumbnails }] of manifests) {
     for (const character of manifest.characters) {
       const key = characterKey(packId, character.id);
-      const override = Object.hasOwn(values.fixedOverrides, key)
-        ? values.fixedOverrides[key]
-        : undefined;
+      const override = ownEntry(values.fixedOverrides, key);
+      const params = ownEntry(values.paramOverrides, key);
       entries.push([
         key,
         Object.freeze({
-          params: effectiveParams(character.params),
+          params: effectiveParams(character.params, params),
           fixed: effectiveFixed(character.defaults, override),
           fixedSources: fixedSources(character.defaults, override),
           scaleDefault: scaleDefault(character.defaults),
           wanderDefault: wanderDefault(character.defaults),
+          paramDecls: character.params,
+          paramSources: paramSources(character.params, params),
+          assetThumbnails: assetThumbnailsOf(character, thumbnails),
         }),
       ]);
     }
@@ -181,15 +387,30 @@ function charactersOf(
   return Object.freeze(Object.fromEntries(entries)) as StageCharacters;
 }
 
+/** Each character of `manifests`' declarations, by character key. */
+function declsOf(
+  manifests: ReadonlyMap<string, ReadPack>,
+): ReadonlyMap<string, readonly ParamDecl[]> {
+  const decls = new Map<string, readonly ParamDecl[]>();
+  for (const [packId, { manifest }] of manifests) {
+    for (const character of manifest.characters) {
+      decls.set(characterKey(packId, character.id), character.params);
+    }
+  }
+  return decls;
+}
+
 export function createCharacters({
   settings,
   packs,
   readManifest,
+  readSpritesheets,
 }: CharactersOptions): CharactersSource {
   let values = settings.get().values;
   /** The installed packs the manifests were read for. */
   let readFor = packs.get().packs.installed;
-  let manifests = manifestsOf(readFor, readManifest);
+  let manifests = manifestsOf(readFor, readManifest, readSpritesheets);
+  let decls = declsOf(manifests);
   let section: StageViewCharactersSections = {
     characters: charactersOf(manifests, values),
   };
@@ -244,7 +465,8 @@ export function createCharacters({
       });
       packs.onChange((next) => {
         readFor = next.packs.installed;
-        manifests = manifestsOf(readFor, readManifest);
+        manifests = manifestsOf(readFor, readManifest, readSpritesheets);
+        decls = declsOf(manifests);
         refresh();
       });
       // What changed between creation and now.
@@ -252,9 +474,15 @@ export function createCharacters({
       const installed = packs.get().packs.installed;
       if (installed !== readFor) {
         readFor = installed;
-        manifests = manifestsOf(readFor, readManifest);
+        manifests = manifestsOf(readFor, readManifest, readSpritesheets);
+        decls = declsOf(manifests);
       }
       refresh();
+    },
+
+    isValidParam(character, key, value) {
+      const decl = decls.get(character)?.find((each) => each.key === key);
+      return decl !== undefined && isValidParamValue(decl, value);
     },
   };
 }

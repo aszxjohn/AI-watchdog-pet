@@ -15,11 +15,15 @@ import {
   characterEditView,
   characterOptions,
   createCharacterEditActions,
+  ASSET_THUMBNAIL_SIZE,
   editDraft,
+  editParamDraft,
   FIXED_SOURCE_TEXTS,
   IDLE_CHARACTER_EDIT_ACTIONS,
   leaveConfirm,
   NO_CHARACTERS_TEXT,
+  NO_PACK_PARAMS_TEXT,
+  type PackParamFieldView,
   panelNavigation,
   RESET_LABEL,
   SCALE_LABEL,
@@ -45,7 +49,12 @@ import {
   packListView,
 } from '../../src/panels/pack-list';
 import { SAVED_TEXT } from '../../src/panels/timing-fields';
-import { scaleSchema } from '../../src/shared/pack-api';
+import {
+  type ParamDecl,
+  paramDeclSchema,
+  type ParamValue,
+  scaleSchema,
+} from '../../src/shared/pack-api';
 import {
   characterKey,
   characterLabel,
@@ -64,6 +73,8 @@ import {
 } from '../../src/shared/settings';
 import {
   FIXED_SOURCE_CODES,
+  type ParamSource,
+  type StageAssetThumbnails,
   type StageCharacter,
   stageCharactersSchema,
   type StageFixedSources,
@@ -412,6 +423,145 @@ describe('the characters', () => {
 const LEAVE_VIEW = viewOf();
 const DIRTY_Z = editDraft(null, KEY_Z, 'badges', false);
 const ON_Z: PanelTarget = { page: 'character', character: KEY_Z };
+
+/**
+ * The pack parameters of 單位Ｍ (Story 5.2), one of each type, in manifest
+ * order; `drift` is a `number` with no step.
+ */
+const PARAM_DECLS: readonly ParamDecl[] = paramDeclSchema.array().parse([
+  { key: 'glow', label: '發光', type: 'bool', default: true },
+  {
+    key: 'bob',
+    label: '上下擺動',
+    type: 'number',
+    min: 0,
+    max: 8,
+    step: 0.5,
+    default: 2,
+  },
+  {
+    key: 'blink',
+    label: '眨眼間隔',
+    type: 'int',
+    min: 1,
+    max: 9,
+    step: 2,
+    default: 3,
+  },
+  {
+    key: 'mood',
+    label: '心情',
+    type: 'choice',
+    options: [
+      { value: 'calm', label: '平靜' },
+      { value: 'busy', label: '忙碌' },
+    ],
+    default: 'calm',
+  },
+  {
+    key: 'skin',
+    label: '外觀',
+    type: 'asset',
+    options: ['skin-plain', 'skin-dots', 'skin-sheet'],
+    default: 'skin-plain',
+  },
+  { key: 'drift', label: '飄移', type: 'number', min: 0, max: 1, default: 0.5 },
+]);
+
+/** Each declaration of PARAM_DECLS by key. */
+function declOf(key: string): ParamDecl {
+  const found = PARAM_DECLS.find((decl) => decl.key === key);
+  if (found === undefined) {
+    throw new Error(`no ${key} declaration`);
+  }
+  return found;
+}
+
+const GLOW = declOf('glow');
+const BOB = declOf('bob');
+const SKIN = declOf('skin');
+
+const PARAM_DEFAULTS = {
+  glow: true,
+  bob: 2,
+  blink: 3,
+  mood: 'calm',
+  skin: 'skin-plain',
+  drift: 0.5,
+};
+
+/** `skin-dots` has none: its spritesheet could not be read. */
+const THUMBNAILS: StageAssetThumbnails = {
+  'skin-plain': { url: 'pack://alpha-pack/1.0.0/img/plain.png', frame: null },
+  'skin-sheet': {
+    url: 'pack://alpha-pack/1.0.0/img/sheet.png',
+    frame: { x: 16, y: 0, w: 32, h: 16 },
+  },
+};
+
+/**
+ * 單位Ｍ with PARAM_DECLS as main/settings publishes it: every value the
+ * declaration's default, from the pack, unless `params` and `sources` say
+ * otherwise.
+ */
+function paramCharacter(
+  params: Record<string, ParamValue> = {},
+  sources: Record<string, ParamSource> = {},
+  decls: readonly ParamDecl[] = PARAM_DECLS,
+): StageCharacter {
+  return {
+    ...stageCharacter(),
+    params: { ...PARAM_DEFAULTS, ...params },
+    paramDecls: decls,
+    paramSources: {
+      glow: 'pack',
+      bob: 'pack',
+      blink: 'pack',
+      mood: 'pack',
+      skin: 'pack',
+      drift: 'pack',
+      ...sources,
+    },
+    assetThumbnails: THUMBNAILS,
+  };
+}
+
+/** The page of 單位Ｍ with `character`'s pack parameters. */
+function paramPage(
+  character: StageCharacter = paramCharacter(),
+  draft: CharacterDraft | null = null,
+) {
+  return ready(characterEditView(viewOf({ [KEY_M]: character }), KEY_M, draft));
+}
+
+/** The field of pack parameter `key`. */
+function paramField(page: CharacterEditView, key: string) {
+  const found = ready(page).paramFields.find((entry) => entry.decl.key === key);
+  if (found === undefined) {
+    throw new Error(`no ${key} field`);
+  }
+  return found;
+}
+
+/** The field of pack parameter `key`, of the `control` expected. */
+function paramFieldAs<C extends PackParamFieldView['control']>(
+  page: CharacterEditView,
+  key: string,
+  control: C,
+): Extract<PackParamFieldView, { control: C }> {
+  const found = paramField(page, key);
+  if (found.control !== control) {
+    throw new Error(`${key} is a ${found.control}, not a ${control}`);
+  }
+  return found as Extract<PackParamFieldView, { control: C }>;
+}
+
+/** The key of the checked option of asset parameter `key`. */
+function checkedAsset(page: CharacterEditView, key: string) {
+  return paramFieldAs(page, key, 'asset').options.find(
+    (option) => option.checked,
+  )?.key;
+}
 
 describe('I/O matrix', () => {
   it('改大小後儲存: 120% sends one patch with setFixed scale 1.2 and shows 我的設定; once StageView brings it back the draft is gone', async () => {
@@ -1158,6 +1308,391 @@ describe('I/O matrix', () => {
     expect(states.at(-1)).toStrictEqual({
       saving: false,
       outcome: { kind: 'not-saved', text: NOT_SAVED_TEXT },
+    });
+  });
+
+  it('改包參數後儲存: 發光 off, 上下擺動 4 and 外觀 skin-dots send one patch with three setParam in manifest order and show 我的設定; once StageView brings them back the draft is gone', async () => {
+    // Edited out of manifest order.
+    const draft = editParamDraft(
+      editParamDraft(
+        editParamDraft(null, KEY_M, SKIN, 'skin-dots'),
+        KEY_M,
+        BOB,
+        4,
+      ),
+      KEY_M,
+      GLOW,
+      false,
+    );
+    const page = paramPage(paramCharacter(), draft);
+
+    expect(paramFieldAs(page, 'glow', 'toggle')).toMatchObject({
+      checked: false,
+      source: 'user',
+      sourceText: '來源：我的設定（未儲存）',
+      unsaved: true,
+    });
+    expect(paramFieldAs(page, 'bob', 'range')).toMatchObject({
+      value: 4,
+      valueText: '4',
+      source: 'user',
+      unsaved: true,
+    });
+    expect(checkedAsset(page, 'skin')).toBe('skin-dots');
+    expect(paramField(page, 'mood')).toMatchObject({
+      source: 'pack',
+      unsaved: false,
+    });
+    expect(page.unsaved).toBe(true);
+    const expected: SettingsPatch = {
+      baseRev: 7,
+      ops: [
+        { op: 'setParam', characterKey: KEY_M, key: 'glow', value: false },
+        { op: 'setParam', characterKey: KEY_M, key: 'bob', value: 4 },
+        {
+          op: 'setParam',
+          characterKey: KEY_M,
+          key: 'skin',
+          value: 'skin-dots',
+        },
+      ],
+    };
+    expect(page.patch).toStrictEqual(expected);
+    expect(settingsPatchSchema.safeParse(page.patch).success).toBe(true);
+
+    const { remote, actions } = setup();
+    const saving = actions.save(expected);
+    expect(remote.calls).toStrictEqual([expected]);
+    remote.answer(SAVED);
+    await expect(saving).resolves.toBe(true);
+
+    // The page drops the draft; StageView now has the user's values.
+    const saved = paramPage(
+      paramCharacter(
+        { glow: false, bob: 4, skin: 'skin-dots' },
+        { glow: 'user', bob: 'user', skin: 'user' },
+      ),
+    );
+    for (const key of ['glow', 'bob', 'skin']) {
+      expect(paramField(saved, key), key).toMatchObject({
+        source: 'user',
+        sourceText: '來源：我的設定',
+        unsaved: false,
+        canReset: true,
+      });
+    }
+    expect(checkedAsset(saved, 'skin')).toBe('skin-dots');
+    expect(saved.patch).toBeNull();
+  });
+
+  it('改包參數後儲存: a refused patch shows the save failure text, and the draft is kept', async () => {
+    const draft = editParamDraft(null, KEY_M, BOB, 4);
+    const page = paramPage(paramCharacter(), draft);
+    const { remote, states, actions } = setup();
+
+    const saving = actions.save(page.patch as SettingsPatch);
+    remote.answer({
+      ok: false,
+      error: { code: 'handler-failed', message: 'not a valid value' },
+    });
+
+    await expect(saving).resolves.toBe(false);
+    expect(states.at(-1)?.outcome).toStrictEqual({
+      kind: 'error',
+      text: `${CHARACTER_EDIT_PATCH_FAILED}（handler-failed：not a valid value）`,
+    });
+    // Nothing applied: the page still shows the draft against StageView.
+    expect(
+      paramFieldAs(paramPage(paramCharacter(), draft), 'bob', 'range'),
+    ).toMatchObject({ value: 4, unsaved: true });
+  });
+
+  it('與固定參數一起存: 大小 and 上下擺動 changed send one patch, the setFixed then the setParam, whichever was edited first', () => {
+    const expected: SettingsPatch = {
+      baseRev: 7,
+      ops: [
+        { op: 'setFixed', characterKey: KEY_M, param: 'scale', value: 1.2 },
+        { op: 'setParam', characterKey: KEY_M, key: 'bob', value: 4 },
+      ],
+    };
+    const fixedFirst = editParamDraft(
+      editDraft(null, KEY_M, 'scale', 1.2),
+      KEY_M,
+      BOB,
+      4,
+    );
+    const paramFirst = editDraft(
+      editParamDraft(null, KEY_M, BOB, 4),
+      KEY_M,
+      'scale',
+      1.2,
+    );
+
+    for (const draft of [fixedFirst, paramFirst]) {
+      expect(paramPage(paramCharacter(), draft).patch).toStrictEqual(expected);
+    }
+  });
+
+  it('還原: a parameter from 我的設定 first shows the declared default and 角色包建議; 儲存 sends value null', () => {
+    const character = paramCharacter({ bob: 4 }, { bob: 'user' });
+    expect(paramField(paramPage(character), 'bob').canReset).toBe(true);
+
+    const page = paramPage(character, editParamDraft(null, KEY_M, BOB, null));
+
+    expect(paramFieldAs(page, 'bob', 'range')).toMatchObject({
+      value: 2,
+      valueText: '2',
+      source: 'pack',
+      sourceText: '來源：角色包建議（未儲存）',
+      unsaved: true,
+      canReset: false,
+    });
+    expect(page.patch).toStrictEqual({
+      baseRev: 7,
+      ops: [{ op: 'setParam', characterKey: KEY_M, key: 'bob', value: null }],
+    });
+    // Resetting a value that is the pack's changes nothing.
+    const packReset = paramPage(
+      paramCharacter(),
+      editParamDraft(null, KEY_M, GLOW, null),
+    );
+    expect(paramField(packReset, 'glow')).toMatchObject({
+      source: 'pack',
+      unsaved: false,
+    });
+    expect(packReset.patch).toBeNull();
+  });
+
+  it('跟已存值相同: a draft back at the shown value changes nothing, whatever its source, and asks nothing before leaving', () => {
+    const fromPack = paramPage(
+      paramCharacter(),
+      editParamDraft(null, KEY_M, BOB, 2),
+    );
+    expect(paramField(fromPack, 'bob')).toMatchObject({
+      source: 'pack',
+      unsaved: false,
+    });
+    expect(fromPack.patch).toBeNull();
+
+    const userCharacter = paramCharacter(
+      { skin: 'skin-dots' },
+      { skin: 'user' },
+    );
+    const back = editParamDraft(null, KEY_M, SKIN, 'skin-dots');
+    const fromUser = paramPage(userCharacter, back);
+    expect(paramField(fromUser, 'skin')).toMatchObject({
+      source: 'user',
+      unsaved: false,
+    });
+    expect(fromUser.patch).toBeNull();
+
+    const view = viewOf({ [KEY_M]: userCharacter });
+    expect(panelNavigation(view, back, { page: 'packs' })).toMatchObject({
+      leaving: null,
+      dropDraft: true,
+    });
+    // A pack parameter that does change something asks, like the fixed ones.
+    const changed = editParamDraft(null, KEY_M, SKIN, 'skin-plain');
+    expect(panelNavigation(view, changed, { page: 'packs' })).toStrictEqual({
+      shown: { page: 'character', character: KEY_M },
+      leaving: { page: 'packs' },
+      stayHash: characterPageHash(KEY_M),
+      dropDraft: false,
+    });
+  });
+
+  it('包更新後宣告改變: a value main passed over shows the declared default from 角色包建議, which cannot be reset; a draft the new declaration refuses is not sent', () => {
+    // bob's range is now 0 to 3; main passed over the user's 4.
+    const narrowed = PARAM_DECLS.map((decl) =>
+      decl.key === 'bob' ? { ...decl, max: 3 } : decl,
+    );
+    const character = paramCharacter({}, {}, narrowed);
+
+    expect(paramFieldAs(paramPage(character), 'bob', 'range')).toMatchObject({
+      value: 2,
+      max: 3,
+      source: 'pack',
+      sourceText: '來源：角色包建議',
+      canReset: false,
+    });
+    // A 4 drafted before the pack changed.
+    const stale: CharacterDraft = {
+      key: KEY_M,
+      values: {},
+      params: { bob: 4 },
+    };
+    const page = paramPage(character, stale);
+    expect(paramField(page, 'bob')).toMatchObject({
+      source: 'pack',
+      unsaved: false,
+    });
+    expect(page.patch).toBeNull();
+  });
+
+  it('沒有參數: a character whose params are an empty list says it has none to adjust', () => {
+    const none = paramPage(paramCharacter({}, {}, []));
+
+    expect(none.paramFields).toStrictEqual([]);
+    expect(none.paramsEmptyText).toBe(NO_PACK_PARAMS_TEXT);
+    expect(paramPage().paramsEmptyText).toBeNull();
+  });
+
+  it('縮圖讀不到: an option with no thumbnail is its key alone; the others keep theirs, a frame cut out to fit the box', () => {
+    const skin = paramFieldAs(paramPage(), 'skin', 'asset');
+
+    expect(
+      skin.options.map(({ key, thumbnail }) => ({ key, thumbnail })),
+    ).toStrictEqual([
+      {
+        key: 'skin-plain',
+        thumbnail: { url: 'pack://alpha-pack/1.0.0/img/plain.png', crop: null },
+      },
+      { key: 'skin-dots', thumbnail: null },
+      {
+        key: 'skin-sheet',
+        // 32 × 16 at x 16, scaled to the box's 48 on its longer side.
+        thumbnail: {
+          url: 'pack://alpha-pack/1.0.0/img/sheet.png',
+          crop: { width: 48, height: 24, scale: 1.5, x: 16, y: 0 },
+        },
+      },
+    ]);
+    expect(ASSET_THUMBNAIL_SIZE).toBe(48);
+  });
+});
+
+describe('the pack parameters', () => {
+  it('one field per declaration in manifest order, by type, each named with the character, every id on the page unique', () => {
+    const page = paramPage();
+
+    expect(
+      page.paramFields.map((entry) => [entry.decl.key, entry.control]),
+    ).toStrictEqual([
+      ['glow', 'toggle'],
+      ['bob', 'range'],
+      ['blink', 'range'],
+      ['mood', 'select'],
+      ['skin', 'asset'],
+      ['drift', 'range'],
+    ]);
+    expect(paramFieldAs(page, 'glow', 'toggle').checked).toBe(true);
+    expect(paramFieldAs(page, 'bob', 'range')).toMatchObject({
+      min: 0,
+      max: 8,
+      step: 0.5,
+      value: 2,
+    });
+    expect(paramFieldAs(page, 'blink', 'range')).toMatchObject({
+      min: 1,
+      max: 9,
+      step: 2,
+      value: 3,
+    });
+    // A `number` with no step slides freely.
+    expect(paramFieldAs(page, 'drift', 'range').step).toBe('any');
+    expect(paramFieldAs(page, 'mood', 'select')).toMatchObject({
+      value: 'calm',
+      options: [
+        { value: 'calm', label: isolatedName('平靜') },
+        { value: 'busy', label: isolatedName('忙碌') },
+      ],
+    });
+    expect(checkedAsset(page, 'skin')).toBe('skin-plain');
+
+    const glow = paramField(page, 'glow');
+    expect(glow.label).toBe(isolatedName('發光'));
+    expect(glow.ariaLabel).toBe(`${isolatedName('發光')}：${LABEL_M}`);
+    expect(glow.resetAriaLabel).toBe(
+      `${RESET_LABEL}：${isolatedName('發光')}，${LABEL_M}`,
+    );
+    expect(
+      paramFieldAs(page, 'skin', 'asset').options.map(
+        (option) => option.ariaLabel,
+      ),
+    ).toStrictEqual(
+      ['skin-plain', 'skin-dots', 'skin-sheet'].map(
+        (key) => `${isolatedName('外觀')}：${key}，${LABEL_M}`,
+      ),
+    );
+    const ids = [...page.fields, ...page.paramFields].map((entry) => entry.id);
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+});
+
+describe('editParamDraft', () => {
+  /** Steps of 0.1 (7 × 0.1 is 0.7000000000000001 in floating point). */
+  const TENTH = paramDeclSchema.parse({
+    key: 'tenth',
+    label: '十分之一',
+    type: 'number',
+    min: 0,
+    max: 1,
+    step: 0.1,
+    default: 0.5,
+  });
+  /** Steps of 0.3 up to 1: the last step is 0.9. */
+  const THIRD = paramDeclSchema.parse({
+    key: 'third',
+    label: '三分之一',
+    type: 'number',
+    min: 0,
+    max: 1,
+    step: 0.3,
+    default: 0.3,
+  });
+  const DECLS: Readonly<Record<string, ParamDecl>> = {
+    bob: BOB,
+    blink: declOf('blink'),
+    drift: declOf('drift'),
+    tenth: TENTH,
+    third: THIRD,
+  };
+
+  it.each([
+    ['bob', 4.2, 4],
+    ['tenth', 0.7, 0.7],
+    ['tenth', 0.66, 0.7],
+    // A `number`'s max need not be on a step: the last step below it.
+    ['third', 5, 0.9],
+    ['third', -1, 0],
+    ['blink', 4.2, 5],
+    ['blink', 100, 9],
+    // No step: any value in range.
+    ['drift', 0.123, 0.123],
+    ['drift', 2, 1],
+    ['bob', Number.NaN, 2],
+  ] as const)('%s: %d snaps to %d', (key, value, expected) => {
+    const draft = editParamDraft(null, KEY_M, DECLS[key] as ParamDecl, value);
+
+    expect(draft.params?.[key]).toBe(expected);
+  });
+
+  it('keeps the fixed values and the other parameters of the same character, and none of another', () => {
+    const draft = editParamDraft(
+      editParamDraft(
+        editDraft(null, KEY_M, 'badges', false),
+        KEY_M,
+        GLOW,
+        false,
+      ),
+      KEY_M,
+      SKIN,
+      'skin-dots',
+    );
+
+    expect(draft).toStrictEqual({
+      key: KEY_M,
+      values: { badges: false },
+      params: { glow: false, skin: 'skin-dots' },
+    });
+    expect(editDraft(draft, KEY_M, 'inPool', false).params).toStrictEqual({
+      glow: false,
+      skin: 'skin-dots',
+    });
+    expect(editParamDraft(draft, KEY_Z, BOB, null)).toStrictEqual({
+      key: KEY_Z,
+      values: {},
+      params: { bob: null },
     });
   });
 });

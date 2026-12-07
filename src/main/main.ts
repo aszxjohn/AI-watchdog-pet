@@ -333,12 +333,19 @@ function startPrimaryInstance(): void {
   });
   // main/settings works out each installed character's effective
   // parameters and fixed parameters (the characters section), from the
-  // pack's installed manifest, which main/packs reads for it.
+  // pack's installed manifest, which main/packs reads for it, and the
+  // thumbnails of its asset parameters' options (Story 5.2), a
+  // spritesheet's from the sheets main/packs reads as it does for the
+  // overlay (none when they cannot be read).
   const characters = createCharacters({
     settings,
     packs,
     readManifest: (packId, version) =>
       readInstalledManifest(packs.dir, packId, version),
+    readSpritesheets: (packId, version) => {
+      const read = readPackManifest(packs, packId, version);
+      return read.ok ? read.spritesheets : {};
+    },
   });
   const stageView = createStageView({
     settings,
@@ -376,7 +383,9 @@ function startPrimaryInstance(): void {
   demoMode.watch();
 
   registerIpcHandler(appGetVersion, ['panels'], () => app.getVersion());
-  registerSettingsHandlers(settings, stageView);
+  // A pack parameter's value is checked against the manifests the
+  // characters hold (Story 5.2) before a patch reaches settings.
+  registerSettingsHandlers(settings, stageView, characters);
   registerPoolHandlers(pool);
   // A removal runs in one StageView batch too: its characters never leave
   // in a delta of their own.

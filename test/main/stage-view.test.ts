@@ -1403,6 +1403,7 @@ describe('batch (Story 3.6, Epic 1 retro R10)', () => {
         },
       },
       hub,
+      { isValidParam: () => true },
     );
 
     const reply = await fake.ipcRenderer.invoke(settingsPatch.channel, {

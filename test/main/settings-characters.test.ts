@@ -12,15 +12,24 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { inspectPack } from '../../src/main/packs/inspect';
 import { installPack } from '../../src/main/packs/install';
 import { readInstalledManifest } from '../../src/main/packs/manifest';
+import { readPackManifest } from '../../src/main/packs/overlay-manifest';
 import { removePack } from '../../src/main/packs/remove';
 import { loadPacks, type PacksStore } from '../../src/main/packs/store';
-import { createCharacters } from '../../src/main/settings/characters';
+import {
+  type CharactersOptions,
+  createCharacters,
+} from '../../src/main/settings/characters';
 import { loadSettings } from '../../src/main/settings/store';
 import { createStageView } from '../../src/main/stage-view/stage-view';
 import { createWindowsStageSource } from '../../src/main/windows/stage-sources';
-import { manifestSchema, type PackManifest } from '../../src/shared/pack-api';
+import {
+  manifestSchema,
+  type PackManifest,
+  spritesheetSchema,
+} from '../../src/shared/pack-api';
 import type {
   InstalledManifestResult,
+  PackSpritesheetEntry,
   StagePack,
 } from '../../src/shared/packs';
 import {
@@ -92,6 +101,67 @@ const STAGE_WANDER_DEFAULT = {
   speed: { value: 'medium', source: 'stage' },
 };
 
+/** probe-one's parameter declarations, in its manifest's order (Story 5.2). */
+const ONE_DECLS = [
+  { key: 'glow', label: '發光', type: 'bool', default: true },
+  {
+    key: 'bob',
+    label: '上下擺動',
+    type: 'number',
+    min: 0,
+    max: 8,
+    step: 0.5,
+    default: 2,
+  },
+  {
+    key: 'skin',
+    label: '外觀',
+    type: 'asset',
+    options: ['probe-one-plain', 'probe-one-dots'],
+    default: 'probe-one-plain',
+  },
+];
+
+/** probe-two's parameter declarations, in its manifest's order (Story 5.2). */
+const TWO_DECLS = [
+  {
+    key: 'blink-every',
+    label: '眨眼間隔（秒）',
+    type: 'int',
+    min: 1,
+    max: 9,
+    step: 2,
+    default: 3,
+  },
+  {
+    key: 'mood',
+    label: '心情',
+    type: 'choice',
+    options: [
+      { value: 'calm', label: '平靜' },
+      { value: 'busy', label: '忙碌' },
+    ],
+    default: 'calm',
+  },
+];
+
+/** The `pack://` URL of `file` in the contract pack's version 1.0.0. */
+function contractUrl(file: string): string {
+  return `pack://${CONTRACT_PACK_ID}/1.0.0/${file}`;
+}
+
+/**
+ * probe-one's `skin` options' thumbnails (Story 5.2): two `image` assets,
+ * each shown whole.
+ */
+const ONE_THUMBNAILS = {
+  'probe-one-plain': {
+    url: contractUrl('img/probe-one-plain.png'),
+    frame: null,
+  },
+  'probe-one-dots': { url: contractUrl('img/probe-one-dots.png'), frame: null },
+};
+
 /**
  * The contract pack's two characters, with nothing overridden: probe-two's
  * manifest suggests scale 0.9.
@@ -103,6 +173,9 @@ const CONTRACT_CHARACTERS = {
     fixedSources: STAGE_SOURCES,
     scaleDefault: STAGE_SCALE_DEFAULT,
     wanderDefault: STAGE_WANDER_DEFAULT,
+    paramDecls: ONE_DECLS,
+    paramSources: { glow: 'pack', bob: 'pack', skin: 'pack' },
+    assetThumbnails: ONE_THUMBNAILS,
   },
   [TWO]: {
     params: { 'blink-every': 3, mood: 'calm' },
@@ -121,6 +194,9 @@ const CONTRACT_CHARACTERS = {
       ...STAGE_WANDER_DEFAULT,
       speed: { value: 'slow', source: 'pack' },
     },
+    paramDecls: TWO_DECLS,
+    paramSources: { 'blink-every': 'pack', mood: 'pack' },
+    assetThumbnails: {},
   },
 };
 
@@ -260,11 +336,13 @@ function wire({
   readable = installed,
   settings: initial = {},
   watch = true,
+  readSpritesheets,
 }: {
   installed?: readonly PackManifest[];
   readable?: readonly PackManifest[];
   settings?: Partial<SettingsValues>;
   watch?: boolean;
+  readSpritesheets?: CharactersOptions['readSpritesheets'];
 } = {}) {
   const settings = fakeSettings(initial);
   const packs = fakePacks(installed.map((manifest) => stagePackOf(manifest)));
@@ -273,6 +351,7 @@ function wire({
     settings,
     packs,
     readManifest: (packId, version) => reader.read(packId, version),
+    ...(readSpritesheets === undefined ? {} : { readSpritesheets }),
   });
   const heard: unknown[] = [];
   characters.onChange((sections) => {
@@ -322,6 +401,23 @@ describe('the characters source', () => {
     expect(Object.isFrozen(one)).toBe(true);
     expect(Object.isFrozen(one?.params)).toBe(true);
     expect(Object.isFrozen(one?.fixed.wander.areas)).toBe(true);
+    // Story 5.2: the declarations (each one and its options), the sources
+    // and the thumbnails.
+    expect(Object.isFrozen(one?.paramDecls)).toBe(true);
+    const skin = one?.paramDecls?.find((decl) => decl.key === 'skin');
+    expect(Object.isFrozen(skin)).toBe(true);
+    expect(skin?.type === 'asset' && Object.isFrozen(skin.options)).toBe(true);
+    const mood = section[TWO]?.paramDecls?.find((decl) => decl.key === 'mood');
+    expect(
+      mood?.type === 'choice' &&
+        Object.isFrozen(mood.options) &&
+        mood.options.every((option) => Object.isFrozen(option)),
+    ).toBe(true);
+    expect(Object.isFrozen(one?.paramSources)).toBe(true);
+    expect(Object.isFrozen(one?.assetThumbnails)).toBe(true);
+    expect(Object.isFrozen(one?.assetThumbnails?.['probe-one-dots'])).toBe(
+      true,
+    );
   });
 
   it('reads the manifests once at start, and again on every packs change, not on a settings change', () => {
@@ -573,6 +669,18 @@ describe('I/O matrix', () => {
       fixedSources: STAGE_SOURCES,
       scaleDefault: STAGE_SCALE_DEFAULT,
       wanderDefault: STAGE_WANDER_DEFAULT,
+      paramDecls: [
+        {
+          key: 'scale',
+          label: '縮放',
+          type: 'int',
+          min: 1,
+          max: 9,
+          default: 4,
+        },
+      ],
+      paramSources: { scale: 'pack' },
+      assetThumbnails: {},
     });
   });
 
@@ -718,6 +826,9 @@ describe('I/O matrix', () => {
       fixedSources: STAGE_SOURCES,
       scaleDefault: STAGE_SCALE_DEFAULT,
       wanderDefault: STAGE_WANDER_DEFAULT,
+      paramDecls: [{ key: 'shy', label: '害羞', type: 'bool', default: false }],
+      paramSources: { shy: 'pack' },
+      assetThumbnails: {},
     });
     expect(heard).toHaveLength(1);
   });
@@ -826,6 +937,303 @@ describe('I/O matrix', () => {
       '[settings] pack another-pack: left out of characters (api-incompatible: pack-newer, needs API 1.4)',
     ]);
   });
+  // Story 5.2: the pack parameters the user changed, where each value comes
+  // from, and the asset options' thumbnails.
+  it('改包參數後儲存: paramOverrides of probe-one (發光 off, 上下擺動 4, 外觀 probe-one-dots) become its params, each from the user; the other character stays', () => {
+    const { settings, characters, heard } = wire();
+
+    settings.set({
+      paramOverrides: {
+        [ONE]: { glow: false, bob: 4, skin: 'probe-one-dots' },
+      },
+    });
+
+    expect(heard).toHaveLength(1);
+    expect(characters.get().characters[ONE]).toStrictEqual({
+      ...CONTRACT_CHARACTERS[ONE],
+      params: { glow: false, bob: 4, skin: 'probe-one-dots' },
+      paramSources: { glow: 'user', bob: 'user', skin: 'user' },
+    });
+    expect(characters.get().characters[TWO]).toStrictEqual(
+      CONTRACT_CHARACTERS[TWO],
+    );
+  });
+
+  it('還原: once the override is gone, the parameter is its declared default again, from the pack', () => {
+    const { settings, characters } = wire({
+      settings: {
+        paramOverrides: { [ONE]: { bob: 4 }, [TWO]: { mood: 'busy' } },
+      },
+    });
+    expect(characters.get().characters[ONE]?.params.bob).toBe(4);
+    expect(characters.get().characters[ONE]?.paramSources?.bob).toBe('user');
+    expect(characters.get().characters[TWO]?.params.mood).toBe('busy');
+
+    settings.set({ paramOverrides: {} });
+
+    expect(characters.get()).toStrictEqual({ characters: CONTRACT_CHARACTERS });
+  });
+
+  it('包更新後宣告改變: an override out of the new range, for an option gone or a key no longer declared gives the declared default, from the pack, while one that still fits applies; settings keep them all', () => {
+    const overrides = Object.freeze({
+      [ONE]: Object.freeze({
+        glow: false,
+        bob: 6,
+        skin: 'probe-one-dots',
+        tail: 'long',
+      }),
+    });
+    const { settings, packs, reader, characters } = wire({
+      settings: { paramOverrides: overrides },
+    });
+    expect(characters.get().characters[ONE]?.params).toStrictEqual({
+      glow: false,
+      bob: 6,
+      skin: 'probe-one-dots',
+    });
+    expect(characters.isValidParam(ONE, 'bob', 6)).toBe(true);
+    const next = manifestWith((raw) => {
+      raw.version = '1.1.0';
+      raw.characters[0]!.params = [
+        { key: 'glow', label: '發光', type: 'bool', default: true },
+        {
+          key: 'bob',
+          label: '上下擺動',
+          type: 'number',
+          min: 0,
+          max: 4,
+          step: 0.5,
+          default: 2,
+        },
+        {
+          key: 'skin',
+          label: '外觀',
+          type: 'asset',
+          options: ['probe-one-plain'],
+          default: 'probe-one-plain',
+        },
+      ];
+    });
+    reader.set(CONTRACT_PACK_ID, '1.1.0', { ok: true, manifest: next });
+
+    packs.update([stagePackOf(next)]);
+
+    const one = characters.get().characters[ONE];
+    expect(one?.params).toStrictEqual({
+      glow: false,
+      bob: 2,
+      skin: 'probe-one-plain',
+    });
+    expect(one?.paramSources).toStrictEqual({
+      glow: 'user',
+      bob: 'pack',
+      skin: 'pack',
+    });
+    expect(one?.assetThumbnails).toStrictEqual({
+      'probe-one-plain': {
+        url: `pack://${CONTRACT_PACK_ID}/1.1.0/img/probe-one-plain.png`,
+        frame: null,
+      },
+    });
+    expect(settings.get().values.paramOverrides).toBe(overrides);
+    expect(characters.isValidParam(ONE, 'bob', 6)).toBe(false);
+    expect(characters.isValidParam(ONE, 'bob', 4)).toBe(true);
+  });
+
+  it('沒有參數: a character that declares no parameter has no params, declarations, sources or thumbnails', () => {
+    const { characters } = wire({
+      installed: [
+        manifestWith((raw) => {
+          raw.characters[1]!.params = [];
+        }),
+      ],
+    });
+    const two = characters.get().characters[TWO];
+
+    expect(two?.params).toStrictEqual({});
+    expect(two?.paramDecls).toStrictEqual([]);
+    expect(two?.paramSources).toStrictEqual({});
+    expect(two?.assetThumbnails).toStrictEqual({});
+  });
+
+  it('main 驗證: isValidParam takes a valid value of a key an installed character declares, by its manifest; it refuses an undeclared key, the wrong type, a value out of range, off the step or not an option, and a character not installed or of a pack that does not fit', () => {
+    const another = manifestWith((raw) => {
+      raw.id = 'another-pack';
+    });
+    const settings = fakeSettings();
+    const packs = fakePacks([
+      stagePackOf(manifestWith()),
+      stagePackOf(another, {
+        compatible: false,
+        reason: 'pack-newer',
+        required: '1.4',
+      }),
+    ]);
+    const reader = fakeReader([manifestWith(), another]);
+    const characters = createCharacters({
+      settings,
+      packs,
+      readManifest: (packId, version) => reader.read(packId, version),
+    });
+
+    expect(characters.isValidParam(ONE, 'glow', false)).toBe(true);
+    expect(characters.isValidParam(ONE, 'bob', 4)).toBe(true);
+    expect(characters.isValidParam(ONE, 'bob', 0.5)).toBe(true);
+    expect(characters.isValidParam(ONE, 'skin', 'probe-one-dots')).toBe(true);
+    expect(characters.isValidParam(TWO, 'blink-every', 9)).toBe(true);
+    expect(characters.isValidParam(TWO, 'mood', 'busy')).toBe(true);
+
+    expect(characters.isValidParam(ONE, 'tail', true)).toBe(false);
+    expect(characters.isValidParam(ONE, 'mood', 'busy')).toBe(false);
+    expect(characters.isValidParam(ONE, 'glow', 1)).toBe(false);
+    expect(characters.isValidParam(ONE, 'bob', '4')).toBe(false);
+    expect(characters.isValidParam(ONE, 'bob', 8.5)).toBe(false);
+    expect(characters.isValidParam(ONE, 'bob', 1.25)).toBe(false);
+    expect(characters.isValidParam(TWO, 'blink-every', 4)).toBe(false);
+    expect(characters.isValidParam(ONE, 'skin', 'spark')).toBe(false);
+    expect(characters.isValidParam(TWO, 'mood', 'sleepy')).toBe(false);
+    expect(
+      characters.isValidParam(`${CONTRACT_PACK_ID}/probe-three`, 'glow', true),
+    ).toBe(false);
+    expect(
+      characters.isValidParam('another-pack/probe-one', 'glow', false),
+    ).toBe(false);
+  });
+});
+
+/**
+ * The contract manifest with probe-one's 外觀 also offering the pack's
+ * spritesheet asset, `probe-two-sheet` (Story 5.2's thumbnails).
+ */
+function withSheetOption(raw: RawManifest): void {
+  const skin = (raw.characters[0]!.params as Record<string, unknown>[])[2]!;
+  skin.options = ['probe-one-plain', 'probe-two-sheet', 'probe-one-dots'];
+}
+
+/** The contract pack's sheet as main/packs hands it over, frames `frames`. */
+function sheetEntry(
+  frames: Record<string, Record<string, unknown>>,
+): Record<string, PackSpritesheetEntry> {
+  return {
+    'probe-two-sheet': {
+      image: 'img/probe-two-sheet.png',
+      data: spritesheetSchema.parse({
+        frames,
+        meta: { image: 'probe-two-sheet.png' },
+      }),
+    },
+  };
+}
+
+describe('I/O matrix', () => {
+  it('縮圖: a spritesheet option is shown by its sheet’s image and first frame; the image options whole', () => {
+    const readSpritesheets = vi.fn(() =>
+      sheetEntry({
+        'eyes-open': { frame: { x: 2, y: 0, w: 2, h: 2 } },
+        'eyes-shut': { frame: { x: 0, y: 0, w: 2, h: 2 } },
+      }),
+    );
+    const { characters } = wire({
+      installed: [manifestWith(withSheetOption)],
+      readSpritesheets,
+    });
+
+    const thumbnails = characters.get().characters[ONE]?.assetThumbnails;
+    expect(thumbnails).toStrictEqual({
+      ...ONE_THUMBNAILS,
+      'probe-two-sheet': {
+        url: contractUrl('img/probe-two-sheet.png'),
+        frame: { x: 2, y: 0, w: 2, h: 2 },
+      },
+    });
+    expect(Object.keys(thumbnails ?? {})).toStrictEqual([
+      'probe-one-plain',
+      'probe-two-sheet',
+      'probe-one-dots',
+    ]);
+    expect(characters.get().characters[TWO]?.assetThumbnails).toStrictEqual({});
+    expect(readSpritesheets).toHaveBeenCalledExactlyOnceWith(
+      CONTRACT_PACK_ID,
+      '1.0.0',
+    );
+    expect(
+      stageCharactersSchema.safeParse(characters.get().characters).success,
+    ).toBe(true);
+  });
+
+  it('縮圖: a sheet whose first frame is stored rotated, or that has no frame, is shown whole', () => {
+    const sheets: Record<string, Record<string, unknown>>[] = [
+      { turned: { frame: { x: 0, y: 0, w: 2, h: 4 }, rotated: true } },
+      {},
+    ];
+    for (const frames of sheets) {
+      const { characters } = wire({
+        installed: [manifestWith(withSheetOption)],
+        readSpritesheets: () => sheetEntry(frames),
+      });
+
+      expect(
+        characters.get().characters[ONE]?.assetThumbnails?.['probe-two-sheet'],
+      ).toStrictEqual({
+        url: contractUrl('img/probe-two-sheet.png'),
+        frame: null,
+      });
+    }
+  });
+
+  it('縮圖: the sheets are read only for a pack that offers one, once per manifest read, not on a settings change', () => {
+    const plain = vi.fn(() => ({}));
+    wire({ readSpritesheets: plain });
+    expect(plain).not.toHaveBeenCalled();
+
+    const readSpritesheets = vi.fn(() =>
+      sheetEntry({ 'eyes-open': { frame: { x: 0, y: 0, w: 2, h: 2 } } }),
+    );
+    const { settings, packs } = wire({
+      installed: [manifestWith(withSheetOption)],
+      readSpritesheets,
+    });
+    settings.set({ paramOverrides: { [ONE]: { bob: 4 } } });
+    expect(readSpritesheets).toHaveBeenCalledOnce();
+
+    packs.update(packs.get().packs.installed);
+    expect(readSpritesheets).toHaveBeenCalledTimes(2);
+  });
+
+  it.each<[string, CharactersOptions['readSpritesheets'], string, string]>([
+    [
+      'answers without it',
+      () => ({}),
+      'warn',
+      '[settings] pack contract-pack: 1 asset option has no thumbnail (spritesheet not readable)',
+    ],
+    [
+      'throws',
+      () => {
+        throw Object.assign(new Error('boom'), { code: 'EIO' });
+      },
+      'error',
+      '[settings] pack contract-pack: spritesheets read failed (EIO)',
+    ],
+  ])(
+    '縮圖讀不到: when reading the sheet %s, that option has no thumbnail and one line names the pack; the other options and fields are not affected',
+    (_label, readSpritesheets, level, said) => {
+      const { characters } = wire({
+        installed: [manifestWith(withSheetOption)],
+        readSpritesheets,
+      });
+
+      const one = characters.get().characters[ONE];
+      expect(one?.assetThumbnails).toStrictEqual(ONE_THUMBNAILS);
+      expect(one?.params).toStrictEqual(CONTRACT_CHARACTERS[ONE].params);
+      expect(one?.paramDecls?.map((decl) => decl.key)).toStrictEqual([
+        'glow',
+        'bob',
+        'skin',
+      ]);
+      expect(lines(level === 'warn' ? warn : error)).toContain(said);
+    },
+  );
 });
 
 // ---------------------------------------------------------------------------
@@ -865,8 +1273,9 @@ describe('with main/packs and StageView, as main.ts wires them', () => {
   }
 
   /**
-   * Real settings, packs store, manifest reader and StageView, in main.ts's
-   * order: the characters watch right after createStageView.
+   * Real settings, packs store, manifest and spritesheet readers and
+   * StageView, in main.ts's order: the characters watch right after
+   * createStageView.
    */
   function wireStage() {
     const settings = loadSettings({ file: path.join(dir, 'settings.json') });
@@ -876,6 +1285,10 @@ describe('with main/packs and StageView, as main.ts wires them', () => {
       packs,
       readManifest: (packId, version) =>
         readInstalledManifest(packs.dir, packId, version),
+      readSpritesheets: (packId, version) => {
+        const read = readPackManifest(packs, packId, version);
+        return read.ok ? read.spritesheets : {};
+      },
     });
     const hub = createStageView({
       settings,
@@ -958,6 +1371,22 @@ describe('with main/packs and StageView, as main.ts wires them', () => {
       expect(hub.snapshot().view.characters[TWO]?.fixed).toStrictEqual({
         ...STAGE_FIXED,
         scale: 1.8,
+      });
+      settings.flushSync();
+    });
+
+    it('縮圖: a spritesheet option of an installed pack is shown by its sheet’s first frame, the sheet read from the pack’s folder as main.ts reads it (Story 5.2)', async () => {
+      const { settings, packs, hub } = wireStage();
+
+      await install(packs, withSheetOption);
+
+      const one = hub.snapshot().view.characters[ONE];
+      expect(one?.assetThumbnails).toStrictEqual({
+        ...ONE_THUMBNAILS,
+        'probe-two-sheet': {
+          url: contractUrl('img/probe-two-sheet.png'),
+          frame: { x: 0, y: 0, w: 2, h: 2 },
+        },
       });
       settings.flushSync();
     });

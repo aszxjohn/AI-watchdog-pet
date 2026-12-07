@@ -414,7 +414,9 @@ describe('registerIpcHandler', () => {
           patch: vi.fn(() => ({ rev: 1, merged: false, saved: true })),
         };
         hub = { subscribe: vi.fn(() => SNAPSHOT), batch: (run) => run() };
-        registerSettingsHandlers(store as never, hub);
+        registerSettingsHandlers(store as never, hub, {
+          isValidParam: () => true,
+        });
         registerStageViewHandlers(hub as never);
         registerCanvasReadyHandler();
       });

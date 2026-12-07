@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   FIXED_OVERRIDES_MAX_ENTRIES,
   PACK_ENABLED_MAX_ENTRIES,
+  PARAM_OVERRIDES_MAX_ENTRIES,
 } from '../../src/shared/constants';
 import { FIXED_PARAM_DEFAULTS } from '../../src/shared/pack-api';
 import {
@@ -46,6 +47,7 @@ describe('settings fields', () => {
       'syncTimeoutMs',
       'packEnabled',
       'fixedOverrides',
+      'paramOverrides',
       'demoCharacter',
     ]);
     expect(Object.keys(settingsFieldSchemas)).toStrictEqual([
@@ -68,6 +70,7 @@ describe('settings fields', () => {
       syncTimeoutMs: 10_000,
       packEnabled: {},
       fixedOverrides: {},
+      paramOverrides: {},
       demoCharacter: null,
     });
     expect(Object.isFrozen(SETTINGS_DEFAULTS)).toBe(true);
@@ -371,26 +374,33 @@ function withProtoKey(value: unknown): unknown {
 }
 
 describe('the keyed settings (Story 3.3)', () => {
-  it('are packEnabled and fixedOverrides, defaulting to empty, and no set op covers them', () => {
+  it('are packEnabled, fixedOverrides and paramOverrides (Story 5.2), defaulting to empty, and no set op covers them', () => {
     expect([...SETTINGS_KEYED_FIELDS]).toStrictEqual([
       'packEnabled',
       'fixedOverrides',
+      'paramOverrides',
     ]);
     expect([...SETTINGS_SET_FIELDS]).toStrictEqual(
       SETTINGS_FIELDS.filter(
-        (field) => field !== 'packEnabled' && field !== 'fixedOverrides',
+        (field) =>
+          field !== 'packEnabled' &&
+          field !== 'fixedOverrides' &&
+          field !== 'paramOverrides',
       ),
     );
     expect(Object.isFrozen(SETTINGS_SET_FIELDS)).toBe(true);
     expect(SETTINGS_DEFAULTS.packEnabled).toStrictEqual({});
     expect(SETTINGS_DEFAULTS.fixedOverrides).toStrictEqual({});
+    expect(SETTINGS_DEFAULTS.paramOverrides).toStrictEqual({});
     expect(Object.isFrozen(SETTINGS_DEFAULTS.packEnabled)).toBe(true);
     expect(Object.isFrozen(SETTINGS_DEFAULTS.fixedOverrides)).toBe(true);
+    expect(Object.isFrozen(SETTINGS_DEFAULTS.paramOverrides)).toBe(true);
   });
 
-  it('keep at most 1024 上場 values and 4096 characters of fixed parameters', () => {
+  it('keep at most 1024 上場 values, 4096 characters of fixed parameters and 4096 of pack parameters', () => {
     expect(PACK_ENABLED_MAX_ENTRIES).toBe(1024);
     expect(FIXED_OVERRIDES_MAX_ENTRIES).toBe(4096);
+    expect(PARAM_OVERRIDES_MAX_ENTRIES).toBe(4096);
   });
 
   it('default to 上場 and 加入池子 on', () => {
@@ -526,6 +536,53 @@ describe('fixedOverrides schema', () => {
     ['a boolean entry', { 'pack-a/char-a': false }],
     ['an own __proto__ key', withProtoKey({ inPool: false })],
     ['an array', [{ inPool: false }]],
+  ])('rejects %s', (_label, value) => {
+    expectRejected(schema, value);
+  });
+});
+
+describe('paramOverrides schema (Story 5.2)', () => {
+  const schema = settingsFieldSchemas.paramOverrides;
+
+  it.each([
+    ['empty', {}],
+    [
+      'a value of each kind, for keys the schema cannot check against a declaration',
+      { 'pack-a/char-a': { glow: false, bob: 4, skin: 'skin-dots' } },
+    ],
+    ['an entry with nothing in it', { 'pack-a/char-a': {} }],
+    [
+      'the same character id in two packs',
+      { 'pack-a/char-a': { bob: 4 }, 'pack-b/char-a': { bob: 0.5 } },
+    ],
+  ])('round-trips %s', (_label, value) => {
+    expectRoundTrip(schema, value);
+  });
+
+  it(`accepts exactly ${PARAM_OVERRIDES_MAX_ENTRIES} characters and rejects one more`, () => {
+    const full = Object.fromEntries(
+      Array.from({ length: PARAM_OVERRIDES_MAX_ENTRIES }, (_, i) => [
+        `pack-${i % 64}/char-${i}`,
+        { glow: false },
+      ]),
+    );
+    expectRoundTrip(schema, full);
+    expectRejected(schema, { ...full, 'pack-a/one-more': { glow: false } });
+  });
+
+  it.each([
+    ['a pack id alone', { 'pack-a': { glow: false } }],
+    ['an upper-case parameter key', { 'pack-a/char-a': { Glow: false } }],
+    ['a null value', { 'pack-a/char-a': { glow: null } }],
+    ['an object value', { 'pack-a/char-a': { glow: { on: true } } }],
+    ['an array value', { 'pack-a/char-a': { skin: ['skin-dots'] } }],
+    ['a boolean entry', { 'pack-a/char-a': false }],
+    ['an own __proto__ character key', withProtoKey({ glow: false })],
+    [
+      'an own __proto__ parameter key',
+      { 'pack-a/char-a': withProtoKey(false) },
+    ],
+    ['an array', [{ glow: false }]],
   ])('rejects %s', (_label, value) => {
     expectRejected(schema, value);
   });
@@ -699,6 +756,59 @@ describe('the keyed ops', () => {
       { op: 'set', field: 'fixedOverrides', value: {} },
     ],
     ['an op unknown to this build', { op: 'removePack', packId: 'pack-a' }],
+  ])('rejects %s', (_label, value) => {
+    expectRejected(settingsOpSchema, value);
+  });
+});
+
+describe('the setParam op (Story 5.2)', () => {
+  const BOB = {
+    op: 'setParam',
+    characterKey: 'pack-a/char-a',
+    key: 'bob',
+    value: 4,
+  };
+
+  it.each([
+    ['a number', BOB],
+    ['a boolean', { ...BOB, key: 'glow', value: false }],
+    [
+      'a choice value or asset key',
+      { ...BOB, key: 'skin', value: 'skin-dots' },
+    ],
+    ['null (reset)', { ...BOB, value: null }],
+  ])('round-trips %s', (_label, value) => {
+    expectRoundTrip(settingsOpSchema, value);
+  });
+
+  it('round-trips a patch with setFixed and setParam together', () => {
+    expectRoundTrip(settingsPatchSchema, {
+      baseRev: 2,
+      ops: [
+        {
+          op: 'setFixed',
+          characterKey: 'pack-a/char-a',
+          param: 'scale',
+          value: 1.2,
+        },
+        BOB,
+      ],
+    });
+  });
+
+  it.each([
+    ['a pack id for a character key', { ...BOB, characterKey: 'pack-a' }],
+    ['an upper-case parameter key', { ...BOB, key: 'Bob' }],
+    ['an empty parameter key', { ...BOB, key: '' }],
+    ['an object value', { ...BOB, value: { at: 4 } }],
+    ['an array value', { ...BOB, value: [4] }],
+    ['an infinite value', { ...BOB, value: Number.POSITIVE_INFINITY }],
+    ['no value', { op: 'setParam', characterKey: 'pack-a/char-a', key: 'bob' }],
+    ['an extra key', { ...BOB, param: 'bob' }],
+    [
+      'a set that overwrites paramOverrides whole',
+      { op: 'set', field: 'paramOverrides', value: {} },
+    ],
   ])('rejects %s', (_label, value) => {
     expectRejected(settingsOpSchema, value);
   });

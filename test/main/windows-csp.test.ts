@@ -16,9 +16,9 @@ function directives(policy: string): Record<string, string[]> {
 }
 
 describe('PACKAGED_CSP', () => {
-  it('is the AD-24 policy, exactly', () => {
+  it('is the AD-24 policy plus img-src pack: for the asset thumbnails of the character editing page (Story 5.2), exactly', () => {
     expect(PACKAGED_CSP).toBe(
-      "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+      "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: pack:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
     );
   });
 
@@ -34,20 +34,11 @@ describe('OVERLAY_PACKAGED_CSP', () => {
     );
   });
 
-  it("differs from the panels' policy only by frame-src pack: and pack: in img-src; connect-src stays 'self'", () => {
-    const {
-      'frame-src': frameSrc,
-      'img-src': imgSrc,
-      ...rest
-    } = directives(OVERLAY_PACKAGED_CSP);
+  it("differs from the panels' policy only by frame-src pack:; both load images from pack: (Story 5.2); connect-src stays 'self'", () => {
+    const { 'frame-src': frameSrc, ...rest } = directives(OVERLAY_PACKAGED_CSP);
     expect(frameSrc).toStrictEqual(['pack:']);
-    expect(imgSrc).toStrictEqual([
-      ...(directives(PACKAGED_CSP)['img-src'] ?? []),
-      'pack:',
-    ]);
-    const { 'img-src': _panelsImgSrc, ...panelsRest } =
-      directives(PACKAGED_CSP);
-    expect(rest).toStrictEqual(panelsRest);
+    expect(rest).toStrictEqual(directives(PACKAGED_CSP));
+    expect(rest['img-src']).toStrictEqual(["'self'", 'data:', 'pack:']);
     expect(rest['connect-src']).toStrictEqual(["'self'"]);
   });
 });

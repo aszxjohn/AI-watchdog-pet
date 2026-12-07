@@ -631,3 +631,67 @@ body {
   align-items: center;
   gap: 4px;
 }
+
+/*
+ * 角色編輯 › 角色包參數 (Story 5.2): the fields the manifest declares, under
+ * the fixed ones, in the same columns. A `choice` is a drop-down; an
+ * `asset` is a row of radio buttons, each with its thumbnail (when main
+ * could make one) and its key.
+ */
+.setting fieldset.character-pack-params {
+  margin-top: 16px;
+}
+
+.character-select {
+  max-width: 100%;
+  font: inherit;
+}
+
+.character-assets {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.character-asset {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/*
+ * A thumbnail fits a 48px box (ASSET_THUMBNAIL_SIZE), whole or one frame:
+ * the border goes around it, so the crop's size fits inside it exactly.
+ */
+.character-asset-thumbnail {
+  box-sizing: content-box;
+  width: 48px;
+  height: 48px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+}
+
+img.character-asset-thumbnail {
+  object-fit: contain;
+}
+
+span.character-asset-thumbnail {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* One frame: the image at its own size, moved and scaled, clipped here. */
+.character-asset-crop {
+  position: relative;
+  display: block;
+  overflow: hidden;
+}
+
+.character-asset-crop img {
+  position: absolute;
+  top: 0;
+  left: 0;
+  max-width: none;
+  transform-origin: 0 0;
+}

@@ -1,10 +1,14 @@
 import {
   FIXED_OVERRIDES_MAX_ENTRIES,
   PACK_ENABLED_MAX_ENTRIES,
+  PARAM_OVERRIDES_MAX_ENTRIES,
 } from './constants';
 import {
   FIXED_PARAM_DEFAULTS,
+  idSchema,
   packIdSchema,
+  paramValueSchema,
+  paramValuesSchema,
   scaleSchema,
   type Wander,
   wanderActivitySchema,
@@ -19,13 +23,15 @@ import { z } from './zod-setup';
  * `settings:patch` and the settings section of StageView all use the schemas
  * here and nowhere else. User-adjustable defaults live only here (AD-26).
  *
- * Two settings are kept by key (Story 3.3): `packEnabled` (上場, per pack)
- * and `fixedOverrides` (the fixed parameters the user changed, per
- * character). Each holds only what the user changed (fixedOverrideSchema
- * says which values count), is changed one key at a time
- * (`setPackEnabled`, `setFixed`), never by a whole-value `set`, and is read
- * through isPackEnabled and isInPool below, or (the other fixed
- * parameters) through main/settings' effective values.
+ * Three settings are kept by key: `packEnabled` (上場, per pack) and
+ * `fixedOverrides` (the fixed parameters the user changed, per character),
+ * since Story 3.3, and `paramOverrides` (the pack parameters the user
+ * changed, per character), since Story 5.2. Each holds only what the user
+ * changed (fixedOverrideSchema says which fixed values count), is changed
+ * one key at a time (`setPackEnabled`, `setFixed`, `setParam`), never by a
+ * whole-value `set`, and is read through isPackEnabled and isInPool below,
+ * or (the other fixed parameters, and the pack parameters) through
+ * main/settings' effective values.
  */
 
 /**
@@ -166,6 +172,22 @@ export const settingsFieldSchemas = {
     FIXED_OVERRIDES_MAX_ENTRIES,
   ),
   /**
+   * The pack parameters the user changed (Story 5.2), per character key,
+   * each entry parameter key → the value the user saved, at most
+   * PARAM_OVERRIDES_MAX_ENTRIES characters. main/settings checks a value
+   * against the character's declaration as it is when the value is saved
+   * (`settings:patch`); a value that no longer fits once the pack changes
+   * (a key it does not declare any more, another type, range, step or set
+   * of options) stays here but is not used: the declaration's `default` is
+   * (src/shared/params' effectiveParams). A character that is not
+   * installed (or is gone from the pack's new version) keeps its entry.
+   */
+  paramOverrides: keyedRecord(
+    characterKeySchema,
+    paramValuesSchema,
+    PARAM_OVERRIDES_MAX_ENTRIES,
+  ),
+  /**
    * The character demo mode showed last (FR21 as changed on 2026-11-24),
    * by character key; null when none was picked yet. Demo mode writes it
    * each time a character is picked, and lists it first in the 示範模式
@@ -182,12 +204,13 @@ export const SETTINGS_FIELDS: readonly SettingsField[] = Object.freeze(
 );
 
 /**
- * The settings changed one key at a time (`setPackEnabled`, `setFixed`):
- * a `set` op cannot overwrite them whole.
+ * The settings changed one key at a time (`setPackEnabled`, `setFixed`,
+ * `setParam`): a `set` op cannot overwrite them whole.
  */
 export const SETTINGS_KEYED_FIELDS = Object.freeze([
   'packEnabled',
   'fixedOverrides',
+  'paramOverrides',
 ] as const);
 
 export type SettingsKeyedField = (typeof SETTINGS_KEYED_FIELDS)[number];
@@ -220,6 +243,7 @@ export const SETTINGS_DEFAULTS: Readonly<SettingsValues> = Object.freeze({
   syncTimeoutMs: 10_000,
   packEnabled: Object.freeze({}),
   fixedOverrides: Object.freeze({}),
+  paramOverrides: Object.freeze({}),
   demoCharacter: null,
 });
 
@@ -376,11 +400,33 @@ export const WANDER_PARAM_FIELDS = Object.freeze({
 /** A `setFixed` param that changes one field of `wander`. */
 export type WanderParam = keyof typeof WANDER_PARAM_FIELDS;
 
+/**
+ * `{ op: 'setParam', characterKey, key, value }` (Story 5.2): one pack
+ * parameter of that one character, by its declared `key`. Any value a
+ * parameter can take passes here; main/settings' `settings:patch` handler
+ * refuses the whole patch unless the character is installed, fits this
+ * stage, declares `key`, and `value` is a valid value of that declaration
+ * (isValidParamValue). `value: null` resets it, unchecked: the key is
+ * removed from the character's entry in `paramOverrides`, so its value
+ * goes back to the declaration's `default`; an entry left empty is
+ * removed. Any other value is kept as set, even one equal to the
+ * `default`, as a fixed parameter's `scale` is (fixedOverrideSchema).
+ */
+export const setParamOpSchema = z.strictObject({
+  op: z.literal('setParam'),
+  characterKey: characterKeySchema,
+  key: idSchema,
+  value: paramValueSchema.nullable(),
+});
+
+export type SetParamOp = z.infer<typeof setParamOpSchema>;
+
 /** One operation of a patch, told apart by `op`. */
 export const settingsOpSchema = z.discriminatedUnion('op', [
   settingsSetOpSchema,
   setPackEnabledOpSchema,
   setFixedOpSchema,
+  setParamOpSchema,
 ]);
 
 export type SettingsOp = z.infer<typeof settingsOpSchema>;

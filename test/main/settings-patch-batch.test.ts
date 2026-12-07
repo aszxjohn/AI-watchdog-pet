@@ -190,7 +190,7 @@ async function startMain({ installed = true }: { installed?: boolean } = {}) {
   });
   characters.watch();
   assigner.watchPool();
-  registerSettingsHandlers(settings, hub);
+  registerSettingsHandlers(settings, hub, characters);
   registerPackHandlers(importer, { start: async () => {} }, (packId) =>
     hub.batch(() => removePack(packs, packId)),
   );
@@ -459,6 +459,138 @@ describe('I/O matrix', () => {
     });
     expect(characters[ONE]?.fixed.inPool).toBe(true);
   });
+
+  // Story 5.2: the pack parameters, checked by main against the manifest
+  // as it is now before the patch reaches settings.
+  it('改包參數後儲存: one patch with three setParam (發光 off, 上下擺動 4, 外觀 probe-one-dots) is one delta, settings and characters; the character’s params come from the user', async () => {
+    const { hub, deltas, patch } = await startMain();
+    const rev = hub.snapshot().rev;
+
+    const reply = await patch(
+      { op: 'setParam', characterKey: ONE, key: 'glow', value: false },
+      { op: 'setParam', characterKey: ONE, key: 'bob', value: 4 },
+      {
+        op: 'setParam',
+        characterKey: ONE,
+        key: 'skin',
+        value: 'probe-one-dots',
+      },
+    );
+
+    expect(reply).toMatchObject({ ok: true, data: { rev: 1 } });
+    expect(sectionsOf(deltas())).toStrictEqual([['characters', 'settings']]);
+    expect(deltas()[0]?.rev).toBe(rev + 1);
+    const one = hub.snapshot().view.characters[ONE];
+    expect(one?.params).toStrictEqual({
+      glow: false,
+      bob: 4,
+      skin: 'probe-one-dots',
+    });
+    expect(one?.paramSources).toStrictEqual({
+      glow: 'user',
+      bob: 'user',
+      skin: 'user',
+    });
+    expect(hub.snapshot().view.settings.values.paramOverrides).toStrictEqual({
+      [ONE]: { glow: false, bob: 4, skin: 'probe-one-dots' },
+    });
+  });
+
+  it('與固定參數一起存: one patch with setFixed scale and a setParam changes both at one rev, in one delta', async () => {
+    const { hub, deltas, patch } = await startMain();
+
+    const reply = await patch(
+      { op: 'setFixed', characterKey: TWO, param: 'scale', value: 1.2 },
+      { op: 'setParam', characterKey: TWO, key: 'mood', value: 'busy' },
+    );
+
+    expect(reply).toMatchObject({ ok: true, data: { rev: 1 } });
+    expect(sectionsOf(deltas())).toStrictEqual([['characters', 'settings']]);
+    const two = hub.snapshot().view.characters[TWO];
+    expect(two?.fixed.scale).toBe(1.2);
+    expect(two?.params).toStrictEqual({ 'blink-every': 3, mood: 'busy' });
+    expect(two?.paramSources).toStrictEqual({
+      'blink-every': 'pack',
+      mood: 'user',
+    });
+  });
+
+  it('還原: setParam null puts the declared default back, from the pack, and the entry left empty leaves paramOverrides', async () => {
+    const { hub, patch } = await startMain();
+    await patch({ op: 'setParam', characterKey: ONE, key: 'bob', value: 4 });
+    expect(hub.snapshot().view.characters[ONE]?.params.bob).toBe(4);
+
+    const reply = await patch({
+      op: 'setParam',
+      characterKey: ONE,
+      key: 'bob',
+      value: null,
+    });
+
+    expect(reply).toMatchObject({ ok: true, data: { rev: 2 } });
+    expect(hub.snapshot().view.characters[ONE]?.params.bob).toBe(2);
+    expect(hub.snapshot().view.characters[ONE]?.paramSources?.bob).toBe('pack');
+    expect(hub.snapshot().view.settings.values.paramOverrides).toStrictEqual(
+      {},
+    );
+  });
+
+  it.each<[string, SettingsOp]>([
+    [
+      'an undeclared key',
+      { op: 'setParam', characterKey: ONE, key: 'tail', value: true },
+    ],
+    [
+      'the wrong type',
+      { op: 'setParam', characterKey: ONE, key: 'glow', value: 'off' },
+    ],
+    [
+      'a value out of range',
+      { op: 'setParam', characterKey: ONE, key: 'bob', value: 8.5 },
+    ],
+    [
+      'a value off the step',
+      { op: 'setParam', characterKey: TWO, key: 'blink-every', value: 4 },
+    ],
+    [
+      'a value that is not an option',
+      { op: 'setParam', characterKey: TWO, key: 'mood', value: 'sleepy' },
+    ],
+    [
+      'an asset that is not an option',
+      { op: 'setParam', characterKey: ONE, key: 'skin', value: 'spark' },
+    ],
+    [
+      'a character not installed',
+      {
+        op: 'setParam',
+        characterKey: `${CONTRACT_PACK_ID}/probe-three`,
+        key: 'glow',
+        value: false,
+      },
+    ],
+  ])(
+    'main 驗證: a patch with a setParam of %s is refused whole, the valid ops with it too: handler-failed, nothing changes, no delta',
+    async (_label, bad) => {
+      const { hub, deltas, settings, patch } = await startMain();
+      const before = settings.get();
+
+      const reply = await patch(
+        { op: 'setFixed', characterKey: ONE, param: 'scale', value: 1.2 },
+        { op: 'setParam', characterKey: ONE, key: 'bob', value: 4 },
+        bad,
+      );
+
+      expect(reply).toMatchObject({
+        ok: false,
+        error: { code: 'handler-failed' },
+      });
+      expect(settings.get()).toStrictEqual(before);
+      expect(deltas()).toStrictEqual([]);
+      expect(hub.snapshot().view.characters[ONE]?.params.bob).toBe(2);
+      expect(hub.snapshot().view.characters[ONE]?.fixed.scale).toBe(1);
+    },
+  );
 
   it('沒有變化: a patch that changes no value sends no delta', async () => {
     const { hub, deltas, patch } = await startMain();

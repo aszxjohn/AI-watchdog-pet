@@ -13,7 +13,9 @@ import {
 } from './pack-api';
 import type {
   FixedSource,
+  ParamSource,
   StageFixedSources,
+  StageParamSources,
   StageScaleDefault,
   StageWanderDefault,
   StageWanderSources,
@@ -55,6 +57,29 @@ export function effectiveParams(
       : decl.default;
   }
   return Object.freeze(values);
+}
+
+/**
+ * Where each of effectiveParams(decls, overrides)' values comes from (Story
+ * 5.2, for the character editing page), by declared key, in `decls`' order:
+ * `user` when effectiveParams takes the override (isValidParamValue, by
+ * the declaration as it is now), else `pack` (the declaration's
+ * `default`). An override it passes over (another type, off the range or
+ * step, not an option) does not count, and one for a key the character
+ * does not declare is not listed. The answer is frozen.
+ */
+export function paramSources(
+  decls: readonly ParamDecl[],
+  overrides: Readonly<Record<string, unknown>> = {},
+): StageParamSources {
+  const sources: Record<string, ParamSource> = {};
+  for (const decl of decls) {
+    const override = Object.hasOwn(overrides, decl.key)
+      ? overrides[decl.key]
+      : undefined;
+    sources[decl.key] = isValidParamValue(decl, override) ? 'user' : 'pack';
+  }
+  return Object.freeze(sources);
 }
 
 /**

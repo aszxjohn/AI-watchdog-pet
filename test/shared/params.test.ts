@@ -14,6 +14,7 @@ import {
   effectiveParams,
   type FixedParamsOverride,
   fixedSources,
+  paramSources,
   scaleDefault,
   wanderDefault,
 } from '../../src/shared/params';
@@ -21,6 +22,7 @@ import { fixedOverrideSchema } from '../../src/shared/settings';
 import {
   stageFixedParamsSchema,
   stageFixedSourcesSchema,
+  stageParamSourcesSchema,
   stageScaleDefaultSchema,
   stageWanderDefaultSchema,
 } from '../../src/shared/stage-view';
@@ -385,6 +387,54 @@ describe('wanderDefault (Story 5.1’s second half)', () => {
       activity: { value: 'medium', source: 'stage' },
       speed: { value: 'medium', source: 'stage' },
     });
+  });
+});
+
+describe('paramSources (Story 5.2)', () => {
+  it('lists each declared key in declaration order: user where effectiveParams takes the override, else pack; frozen, and a value the StageView schema takes', () => {
+    const overrides = {
+      skin: 'skin-dots',
+      glow: true,
+      'blink-every': 4,
+      mood: 'sleepy',
+      tail: 'long',
+    };
+
+    const sources = paramSources(DECLS, overrides);
+
+    // glow equals its default but was saved by the user: still the user's.
+    expect(sources).toStrictEqual({
+      glow: 'user',
+      'blink-every': 'pack',
+      bob: 'pack',
+      mood: 'pack',
+      skin: 'user',
+    });
+    expect(Object.keys(sources)).toStrictEqual(DECLS.map((d) => d.key));
+    expect(effectiveParams(DECLS, overrides)).toMatchObject({
+      glow: true,
+      'blink-every': 3,
+      mood: 'calm',
+      skin: 'skin-dots',
+    });
+    expect(Object.isFrozen(sources)).toBe(true);
+    expect(stageParamSourcesSchema.parse(sources)).toStrictEqual(sources);
+  });
+
+  it('is pack for every key with no overrides, and empty with no declarations', () => {
+    expect(paramSources(DECLS)).toStrictEqual({
+      glow: 'pack',
+      'blink-every': 'pack',
+      bob: 'pack',
+      mood: 'pack',
+      skin: 'pack',
+    });
+    expect(paramSources([], { glow: false })).toStrictEqual({});
+  });
+
+  it('does not take an override inherited from the prototype', () => {
+    const inherited = Object.create({ glow: false }) as Record<string, unknown>;
+    expect(paramSources(DECLS, inherited).glow).toBe('pack');
   });
 });
 

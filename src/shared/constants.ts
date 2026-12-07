@@ -108,6 +108,14 @@ export const PACK_ENABLED_MAX_ENTRIES = 1024;
  */
 export const FIXED_OVERRIDES_MAX_ENTRIES = 4096;
 
+/**
+ * Most entries settings.json keeps in `paramOverrides` (one per character
+ * with a pack parameter the user changed, Story 5.2), as many as
+ * FIXED_OVERRIDES_MAX_ENTRIES. A patch that would add one more fails and
+ * changes nothing; a file with more is a bad field.
+ */
+export const PARAM_OVERRIDES_MAX_ENTRIES = 4096;
+
 /** Run log files whose hour started longer ago than this are deleted. */
 export const RUN_LOG_RETENTION_MS = 24 * 60 * 60 * 1000;
 

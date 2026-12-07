@@ -14,16 +14,19 @@
  *   back it up again); if the copy fails, this run never writes;
  * - missing fields simply take their defaults.
  *
- * Changes arrive only as patches. `set` replaces a field; `setPackEnabled`
- * and `setFixed` change one key of a keyed setting (`packEnabled`,
- * `fixedOverrides`), removing it when the value is the stage default or is
- * reset with `null` (a fixed parameter's `scale` or `wander` field only
- * when reset; see withFixed), so the file holds only what the user
- * changed. A patch whose result fails the schema (a keyed setting over its
- * most entries) throws and changes nothing. A patch shows up in get() and onChange immediately;
- * the file is written once SETTINGS_FLUSH_DEBOUNCE_MS after the first
- * change not yet on disk, always to a temp file renamed over settings.json
- * (main/persist). flushSync() writes whatever is pending
+ * Changes arrive only as patches. `set` replaces a field; `setPackEnabled`,
+ * `setFixed` and `setParam` change one key of a keyed setting
+ * (`packEnabled`, `fixedOverrides`, `paramOverrides`), removing it when the
+ * value is the stage default or is reset with `null` (a fixed parameter's
+ * `scale` or `wander` field, and a pack parameter, only when reset; see
+ * withFixed and withParam), so the file holds only what the user changed.
+ * This store has no manifest: whether a pack parameter's value fits its
+ * declaration is checked before the patch reaches it (main/settings/ipc).
+ * A patch whose result fails the schema (a keyed setting over its most
+ * entries) throws and changes nothing. A patch shows up in get() and
+ * onChange immediately; the file is written once SETTINGS_FLUSH_DEBOUNCE_MS
+ * after the first change not yet on disk, always to a temp file renamed
+ * over settings.json (main/persist). flushSync() writes whatever is pending
  * right now (app quit). A failed write is logged, its temp file removed,
  * and the values kept in memory for the next flush.
  *
@@ -39,7 +42,7 @@
 import nodeFs from 'node:fs';
 import path from 'node:path';
 import { SETTINGS_FLUSH_DEBOUNCE_MS } from '../../shared/constants';
-import { FIXED_PARAM_DEFAULTS } from '../../shared/pack-api';
+import { FIXED_PARAM_DEFAULTS, type ParamValues } from '../../shared/pack-api';
 import {
   PACK_ENABLED_DEFAULT,
   SETTINGS_DEFAULTS,
@@ -50,6 +53,7 @@ import {
   settingsValuesSchema,
   type FixedOverride,
   type SetFixedOp,
+  type SetParamOp,
   type SettingsOp,
   type SettingsPatch,
   type SettingsPatchResult,
@@ -164,7 +168,11 @@ function freezeValues(values: SettingsValues): SettingsValues {
     }
     Object.freeze(entry);
   }
+  for (const entry of Object.values(values.paramOverrides)) {
+    Object.freeze(entry);
+  }
   Object.freeze(values.fixedOverrides);
+  Object.freeze(values.paramOverrides);
   Object.freeze(values.packEnabled);
   return Object.freeze(values);
 }
@@ -265,11 +273,27 @@ function withFixed(entry: FixedOverride, op: SetFixedOp): FixedOverride {
 }
 
 /**
+ * A character's `paramOverrides` entry after `op` (Story 5.2), a new
+ * object: the parameter is removed when `op.value` is null (reset), else
+ * kept as set, even when it equals the declaration's `default`, for
+ * withFixed's reason about `scale`: this store has no manifest.
+ */
+function withParam(entry: ParamValues, op: SetParamOp): ParamValues {
+  const next: ParamValues = { ...entry };
+  if (op.value === null) {
+    delete next[op.key];
+  } else {
+    next[op.key] = op.value;
+  }
+  return next;
+}
+
+/**
  * Applies one op to `next`, a copy of the values being built: `set`
  * replaces its field; `setPackEnabled` changes one key, keeping only a
  * value that differs from the stage default; `setFixed` changes one
- * parameter of one character (withFixed), and an entry left empty is
- * removed.
+ * fixed parameter of one character (withFixed) and `setParam` one pack
+ * parameter (withParam), and an entry left empty is removed.
  */
 function applyOp(next: Record<string, unknown>, op: SettingsOp): void {
   switch (op.op) {
@@ -292,6 +316,21 @@ function applyOp(next: Record<string, unknown>, op: SettingsOp): void {
         op,
       );
       next.fixedOverrides = withEntry<FixedOverride>(
+        overrides,
+        op.characterKey,
+        Object.keys(entry).length === 0 ? undefined : entry,
+      );
+      return;
+    }
+    case 'setParam': {
+      const overrides = next.paramOverrides as SettingsValues['paramOverrides'];
+      const entry = withParam(
+        (Object.hasOwn(overrides, op.characterKey)
+          ? overrides[op.characterKey]
+          : undefined) ?? {},
+        op,
+      );
+      next.paramOverrides = withEntry<ParamValues>(
         overrides,
         op.characterKey,
         Object.keys(entry).length === 0 ? undefined : entry,
