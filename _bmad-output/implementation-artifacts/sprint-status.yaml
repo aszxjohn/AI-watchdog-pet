@@ -70,7 +70,7 @@ development_status:
 
   epic-4: in-progress
   4-1-角色遊走: done
-  4-2-游標在角色上才接收滑鼠: backlog
+  4-2-游標在角色上才接收滑鼠: review
   4-3-右鍵角色選單: backlog
   4-4-左鍵捏起來拖走: backlog
   4-5-進場離場-靠近碰撞與狀態廣播: backlog
