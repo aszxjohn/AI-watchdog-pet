@@ -1,5 +1,7 @@
+import { demoDraftSchema } from './demo';
 import { sessionKeySchema } from './detection-events';
 import {
+  characterKeySchema,
   packEntryResultSchema,
   packManifestResultSchema,
   packRemoveResultSchema,
@@ -26,6 +28,7 @@ import {
   settingsStateSchema,
 } from './settings';
 import { stageViewDeltaSchema, stageViewSnapshotSchema } from './stage-view';
+import { stateCodeSchema } from './states';
 import { z } from './zod-setup';
 
 /**
@@ -200,6 +203,55 @@ export const poolSetLocked = {
 export const poolSetLockOn = {
   channel: 'pool:set-lock-on',
   input: poolSetLockOnInputSchema,
+  output: z.null(),
+} as const satisfies IpcContract;
+
+// The demo channels (Story 5.3): the character editing page's 在畫面上預覽
+// goes through main/pool's demo mode, the same one the tray's 示範模式
+// does. Each answers null; the outcome comes back through StageView's
+// `demo` (and `actors`) sections.
+
+/**
+ * `demo:pick-character`: shows the character at a key from 休息中, turning
+ * demo mode on if it is off (clearing the stage), and remembers it, as the
+ * tray's 示範模式 does. A character not installed changes nothing.
+ */
+export const demoPickCharacter = {
+  channel: 'demo:pick-character',
+  input: z.tuple([characterKeySchema]),
+  output: z.null(),
+} as const satisfies IpcContract;
+
+/**
+ * `demo:pick-state`: shows a state on the demo session. Unlike the tray's
+ * 示範模式, nothing happens while demo mode is off.
+ */
+export const demoPickState = {
+  channel: 'demo:pick-state',
+  input: z.tuple([stateCodeSchema]),
+  output: z.null(),
+} as const satisfies IpcContract;
+
+/**
+ * `demo:stop`: turns demo mode off, as the tray's 關閉 does (the demo
+ * session ends, the stage comes back); nothing while off. Takes no
+ * arguments.
+ */
+export const demoStop = {
+  channel: 'demo:stop',
+  input: z.tuple([]),
+  output: z.null(),
+} as const satisfies IpcContract;
+
+/**
+ * `demo:set-draft`: the editing page's draft (src/shared/demo), or null
+ * for none. Kept in main's memory only and replaced whole by the next one;
+ * StageView's `demo.preview` shows it while demo mode plays its character.
+ * Turning demo mode off drops it.
+ */
+export const demoSetDraft = {
+  channel: 'demo:set-draft',
+  input: z.tuple([demoDraftSchema.nullable()]),
   output: z.null(),
 } as const satisfies IpcContract;
 

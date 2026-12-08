@@ -5,8 +5,9 @@
  * main/pool's assigner: `pool` and `actors`, with main/detection's
  * `sessions` and `adapters` passed on through it, Story 3.4; main/packs:
  * `packs` from its store, `packImport` from its importer, `packExport`
- * from its exporter) and owns nothing but its own rev and the subscriber
- * list.
+ * from its exporter; main/pool's demo mode: `demo`, Story 5.3, when handed
+ * one, else the view has no `demo`) and owns nothing but its own rev and
+ * the subscriber list.
  *
  * - Every change of a source becomes one delta, `rev` + 1, pushed to every
  *   subscriber through pushToRenderer. A delta replaces whole sections and
@@ -44,6 +45,7 @@ import {
   type StageView,
   type StageViewAssignerSections,
   type StageViewCharactersSections,
+  type StageViewDemoSections,
   type StageViewPackExportSections,
   type StageViewPackImportSections,
   type StageViewPacksSections,
@@ -123,6 +125,14 @@ export interface StageViewSources {
       listener: (sections: StageViewCharactersSections) => void,
     ): () => void;
   };
+  /**
+   * main/pool's demo mode (Story 5.3). `onChange` hears its one section
+   * after each change. Left out, the view has no `demo` (read as off).
+   */
+  readonly demo?: {
+    get(): StageViewDemoSections;
+    onChange(listener: (sections: StageViewDemoSections) => void): () => void;
+  };
 }
 
 /** The parts of a WebContents a subscriber needs. */
@@ -187,6 +197,7 @@ export function createStageView(sources: StageViewSources): StageViewHub {
     ...sources.packImport.get(),
     ...sources.packExport.get(),
     ...sources.characters.get(),
+    ...sources.demo?.get(),
   };
   const subscribers = new Map<number, StageViewSubscriber>();
   /** How many batch() calls are under way; the delta waits for the last. */
@@ -279,6 +290,9 @@ export function createStageView(sources: StageViewSources): StageViewHub {
     publish(sections);
   });
   sources.characters.onChange((sections) => {
+    publish(sections);
+  });
+  sources.demo?.onChange((sections) => {
     publish(sections);
   });
 

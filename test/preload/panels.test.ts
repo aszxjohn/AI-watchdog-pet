@@ -14,6 +14,8 @@ import { registerPackHandlers } from '../../src/main/packs/ipc';
 import { removePack } from '../../src/main/packs/remove';
 import { loadPacks } from '../../src/main/packs/store';
 import { createAssigner } from '../../src/main/pool/assign';
+import { registerDemoHandlers } from '../../src/main/pool/demo-ipc';
+import { createDemoMode } from '../../src/main/pool/demo-mode';
 import { registerPoolHandlers } from '../../src/main/pool/ipc';
 import { loadPool, type PoolStore } from '../../src/main/pool/store';
 import { createCharacters } from '../../src/main/settings/characters';
@@ -27,6 +29,7 @@ import {
   registerStageViewHandlers,
 } from '../../src/main/stage-view/stage-view';
 import { createWindowsStageSource } from '../../src/main/windows/stage-sources';
+import { withDemoPreview } from '../../src/shared/demo';
 import { appGetVersion } from '../../src/shared/ipc';
 import type { PanelsApi } from '../../src/shared/preload-api';
 import { SETTINGS_DEFAULTS } from '../../src/shared/settings';
@@ -68,7 +71,8 @@ async function loadApi(): Promise<PanelsApi> {
 /**
  * main as main.ts wires it, with settings.json, assignments.json and the
  * packs folder in a temp folder. The file dialog is `chooseFile` and the
- * save dialog `chooseTarget` (both cancelled by default).
+ * save dialog `chooseTarget` (both cancelled by default). Demo mode never
+ * asks for a character here.
  */
 function startMain(
   chooseFile: () => Promise<string | null> = async () => null,
@@ -101,6 +105,17 @@ function startMain(
     readManifest: (packId, version) =>
       readInstalledManifest(packs.dir, packId, version),
   });
+  const demoMode = createDemoMode({
+    detection,
+    assigner,
+    settings,
+    packs,
+    chooseCharacter: () => {},
+    batch: (run) => {
+      hub.batch(run);
+    },
+    preview: (key, ops) => characters.previewOf(key, ops),
+  });
   const hub = createStageView({
     settings,
     windows: createWindowsStageSource(),
@@ -109,15 +124,18 @@ function startMain(
     packImport,
     packExport,
     characters,
+    demo: demoMode.section,
   });
   registerSettingsHandlers(settings, hub, characters);
   registerPoolHandlers(pool);
+  registerDemoHandlers(demoMode);
   registerPackHandlers(packImport, packExport, (packId) =>
     removePack(packs, packId),
   );
   registerStageViewHandlers(hub);
   characters.watch();
   assigner.watchPool();
+  demoMode.watch();
   return settings;
 }
 
@@ -132,6 +150,7 @@ describe('panels preload', () => {
     expect([...fake.exposed.keys()]).toStrictEqual(['awp']);
     expect(Object.keys(api).sort()).toStrictEqual([
       'app',
+      'demo',
       'packs',
       'pool',
       'settings',
@@ -149,7 +168,14 @@ describe('panels preload', () => {
       'export',
       'remove',
     ]);
+    expect(Object.keys(api.demo)).toStrictEqual([
+      'pickCharacter',
+      'pickState',
+      'stop',
+      'setDraft',
+    ]);
     expect(Object.isFrozen(api)).toBe(true);
+    expect(Object.isFrozen(api.demo)).toBe(true);
     expect(Object.isFrozen(api.pool)).toBe(true);
     expect(Object.isFrozen(api.packs)).toBe(true);
     expect(Object.isFrozen(api.settings)).toBe(true);
@@ -197,6 +223,7 @@ describe('panels preload', () => {
         packImport: { phase: 'idle' },
         packExport: { phase: 'idle' },
         characters: {},
+        demo: { on: false, state: null, character: null, preview: null },
       },
     });
 
@@ -507,4 +534,146 @@ describe('panels preload', () => {
       expect(listener).toHaveBeenCalledOnce();
     },
   );
+
+  describe('demo (Story 5.3)', () => {
+    const ONE = `${CONTRACT_PACK_ID}/probe-one` as const;
+
+    /** main with the contract pack installed, and a StageView listener. */
+    async function withContractPack() {
+      const awpet = path.join(dir, 'pack.awpet');
+      fs.writeFileSync(awpet, await zipBuffer(itemsOf(contractPackFiles())));
+      const store = startMain(async () => awpet);
+      const api = await loadApi();
+      await api.packs.choose();
+      await vi.waitFor(() => {
+        expect(fs.existsSync(path.join(dir, 'packs', 'index.json'))).toBe(true);
+      });
+      const listener = vi.fn<(snapshot: StageViewSnapshot) => void>();
+      api.stageView.subscribe(listener);
+      await settle();
+      const latest = () => {
+        const snapshot = listener.mock.lastCall?.[0];
+        if (snapshot === undefined) {
+          throw new Error('no snapshot yet');
+        }
+        return snapshot;
+      };
+      return { api, listener, latest, store };
+    }
+
+    it('開始預覽 → 即時反映 → 切狀態 → 結束: the page previews its draft through StageView’s demo section; characters and settings stay as saved, and only the overlay’s view takes the draft', async () => {
+      const { api, listener, latest, store } = await withContractPack();
+      const saved = latest().view.characters[ONE];
+      expect(saved?.fixed.scale).toBe(1);
+      const before = listener.mock.calls.length;
+
+      expect(await api.demo.pickCharacter(ONE)).toStrictEqual({
+        ok: true,
+        data: null,
+      });
+      await settle();
+      // The demo session, the remembered character and the section: one
+      // delta.
+      expect(listener).toHaveBeenCalledTimes(before + 1);
+      const calls = before + 1;
+      expect(latest().view.demo).toStrictEqual({
+        on: true,
+        state: 'idle',
+        character: ONE,
+        preview: null,
+      });
+      expect(
+        latest().view.sessions.map(({ sessionKey }) => sessionKey),
+      ).toContain('demo:1');
+      expect(latest().view.settings.values.demoCharacter).toBe(ONE);
+
+      expect(
+        await api.demo.setDraft({
+          characterKey: ONE,
+          ops: [
+            { op: 'setFixed', characterKey: ONE, param: 'scale', value: 1.2 },
+            { op: 'setParam', characterKey: ONE, key: 'bob', value: 4 },
+          ],
+        }),
+      ).toStrictEqual({ ok: true, data: null });
+      await settle();
+      expect(listener).toHaveBeenCalledTimes(calls + 1);
+      const previewing = latest().view;
+      expect(previewing.demo?.preview).toStrictEqual({
+        characterKey: ONE,
+        fixed: { ...saved?.fixed, scale: 1.2 },
+        params: { ...saved?.params, bob: 4 },
+      });
+      expect(previewing.characters[ONE]).toStrictEqual(saved);
+      expect(withDemoPreview(previewing).characters[ONE]).toStrictEqual({
+        ...saved,
+        fixed: { ...saved?.fixed, scale: 1.2 },
+        params: { ...saved?.params, bob: 4 },
+      });
+      expect(store.get().values.fixedOverrides).toStrictEqual({});
+      expect(store.get().values.paramOverrides).toStrictEqual({});
+
+      expect(await api.demo.pickState('working')).toStrictEqual({
+        ok: true,
+        data: null,
+      });
+      await settle();
+      expect(latest().view.demo).toMatchObject({
+        state: 'working',
+        preview: { characterKey: ONE },
+      });
+
+      expect(await api.demo.stop()).toStrictEqual({ ok: true, data: null });
+      await settle();
+      expect(latest().view.demo).toStrictEqual({
+        on: false,
+        state: null,
+        character: null,
+        preview: null,
+      });
+      expect(
+        latest().view.sessions.some(({ source }) => source === 'demo'),
+      ).toBe(false);
+      expect(store.get().values.demoCharacter).toBe(ONE);
+      expect(store.get().values.fixedOverrides).toStrictEqual({});
+    });
+
+    it('a bad key, state or draft answers invalid-input; a state picked while off, a character not installed and a stop while off answer null; nothing changes', async () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const { api, listener } = await withContractPack();
+      const calls = listener.mock.calls.length;
+
+      const refused = [
+        await api.demo.pickCharacter('probe-one' as typeof ONE),
+        await api.demo.pickState('sleeping' as 'idle'),
+        await api.demo.setDraft({ characterKey: ONE, ops: [] }),
+        await api.demo.setDraft({
+          characterKey: ONE,
+          ops: [
+            {
+              op: 'setFixed',
+              characterKey: `${CONTRACT_PACK_ID}/probe-two`,
+              param: 'scale',
+              value: 1.2,
+            },
+          ],
+        }),
+      ];
+      const ignored = [
+        await api.demo.pickState('working'),
+        await api.demo.pickCharacter(`${CONTRACT_PACK_ID}/gone`),
+        await api.demo.stop(),
+        await api.demo.setDraft(null),
+      ];
+      await settle();
+
+      expect(
+        refused.map((result) => result.ok || result.error.code),
+      ).toStrictEqual(Array.from({ length: 4 }, () => 'invalid-input'));
+      expect(ignored).toStrictEqual(
+        Array.from({ length: 4 }, () => ({ ok: true, data: null })),
+      );
+      expect(listener).toHaveBeenCalledTimes(calls);
+    });
+  });
 });

@@ -2,29 +2,40 @@
  * The 角色編輯 page (Story 5.1, and the wander fields of its second half):
  * which characters it offers, what each field shows and where it comes
  * from, the patch 儲存 sends, the save outcomes, and the question before
- * leaving unsaved changes.
+ * leaving unsaved changes; its preview bar and the draft it sends main's
+ * demo mode (Story 5.3).
  */
 import { describe, expect, it, vi } from 'vitest';
 import {
   BADGES_LABEL,
   CHARACTER_EDIT_PATCH_FAILED,
   CHARACTER_NOT_FOUND_TEXT,
+  CHARACTER_PREVIEW_FAILURES,
   type CharacterDraft,
   type CharacterEditActionState,
   type CharacterEditView,
   characterEditView,
   characterOptions,
+  characterPreviewSync,
+  type CharacterPreviewState,
   createCharacterEditActions,
+  createCharacterPreviewActions,
+  createPreviewDraftSender,
   ASSET_THUMBNAIL_SIZE,
   editDraft,
   editParamDraft,
   FIXED_SOURCE_TEXTS,
   IDLE_CHARACTER_EDIT_ACTIONS,
+  IDLE_CHARACTER_PREVIEW,
   leaveConfirm,
   NO_CHARACTERS_TEXT,
   NO_PACK_PARAMS_TEXT,
   type PackParamFieldView,
   panelNavigation,
+  PREVIEW_LABEL,
+  PREVIEW_STATE_LABEL,
+  PREVIEW_STATE_OPTIONS,
+  previewErrorText,
   RESET_LABEL,
   SCALE_LABEL,
   SCALE_PERCENT,
@@ -32,6 +43,7 @@ import {
   scalePercent,
   saveErrorText,
   sourceText,
+  STOP_PREVIEW_LABEL,
   toggledAreas,
   WANDER_ACTIVITY_LABEL,
   WANDER_AREA_NAMES,
@@ -49,6 +61,8 @@ import {
   packListView,
 } from '../../src/panels/pack-list';
 import { SAVED_TEXT } from '../../src/panels/timing-fields';
+import { type DemoDraft, demoDraftSchema } from '../../src/shared/demo';
+import type { IpcResult } from '../../src/shared/ipc';
 import {
   type ParamDecl,
   paramDeclSchema,
@@ -57,6 +71,7 @@ import {
 } from '../../src/shared/pack-api';
 import {
   characterKey,
+  type CharacterKey,
   characterLabel,
   type StagePacks,
 } from '../../src/shared/packs';
@@ -77,12 +92,23 @@ import {
   type StageAssetThumbnails,
   type StageCharacter,
   stageCharactersSchema,
+  type StageDemo,
+  stageDemoSchema,
   type StageFixedSources,
   type StageScaleDefault,
   type StageWanderDefault,
   type StageWanderSources,
 } from '../../src/shared/stage-view';
-import { manualPatch, type PatchReply } from '../helpers/manual-patch';
+import {
+  STATE_CODES,
+  STATE_DISPLAY_NAMES,
+  type StateCode,
+} from '../../src/shared/states';
+import {
+  manualCall,
+  manualPatch,
+  type PatchReply,
+} from '../helpers/manual-patch';
 
 const ALPHA = {
   id: 'alpha-pack',
@@ -562,6 +588,84 @@ function checkedAsset(page: CharacterEditView, key: string) {
     (option) => option.checked,
   )?.key;
 }
+
+/** StageView's `demo` while demo mode is off (Story 5.3). */
+const DEMO_OFF: StageDemo = stageDemoSchema.parse({
+  on: false,
+  state: null,
+  character: null,
+  preview: null,
+});
+
+/**
+ * StageView's `demo` while demo mode plays `character` in `state`, with
+ * main's `preview` of the draft (null: main holds none for it).
+ */
+function demoOn(
+  character: CharacterKey,
+  state: StateCode = 'idle',
+  preview: unknown = null,
+): StageDemo {
+  return stageDemoSchema.parse({ on: true, state, character, preview });
+}
+
+/** viewOf with 單位Ｍ as `character` and StageView's `demo` as `demo`. */
+function previewView(
+  demo: StageDemo,
+  character: StageCharacter = paramCharacter(),
+) {
+  return { ...viewOf({ [KEY_M]: character }), demo };
+}
+
+/** The editing page of 單位Ｍ. */
+const ON_M: PanelTarget = { page: 'character', character: KEY_M };
+
+/** What `window.awp.demo` answers to every call that went through. */
+const ANSWERED: IpcResult<null> = { ok: true, data: null };
+
+/** Lets the replies handed out reach the code awaiting them. */
+function settled(): Promise<void> {
+  return new Promise((resolve) => {
+    setTimeout(resolve, 0);
+  });
+}
+
+/** The draft sender, `window.awp.demo.setDraft` answered by hand. */
+function draftSender() {
+  const remote = manualCall<DemoDraft | null, IpcResult<null>>();
+  const logError = vi.fn();
+  const sender = createPreviewDraftSender({ setDraft: remote.call }, logError);
+  return { remote, logError, sender };
+}
+
+/** The preview bar's actions, each `window.awp.demo` call answered by hand. */
+function previewSetup() {
+  const pick = manualCall<CharacterKey, IpcResult<null>>();
+  const state = manualCall<StateCode, IpcResult<null>>();
+  const stop = manualCall<void, IpcResult<null>>();
+  const states: CharacterPreviewState[] = [];
+  const logError = vi.fn();
+  const actions = createCharacterPreviewActions(
+    { pickCharacter: pick.call, pickState: state.call, stop: stop.call },
+    (next) => {
+      states.push(next);
+    },
+    logError,
+  );
+  return { pick, state, stop, states, logError, actions };
+}
+
+/** 單位Ｍ's draft as main's demo mode takes it: `ops`, for 單位Ｍ. */
+function draftOfM(...ops: DemoDraft['ops']): DemoDraft {
+  return { characterKey: KEY_M, ops };
+}
+
+const SCALE_120 = {
+  op: 'setFixed',
+  characterKey: KEY_M,
+  param: 'scale',
+  value: 1.2,
+} as const;
 
 describe('I/O matrix', () => {
   it('改大小後儲存: 120% sends one patch with setFixed scale 1.2 and shows 我的設定; once StageView brings it back the draft is gone', async () => {
@@ -1558,6 +1662,311 @@ describe('I/O matrix', () => {
       },
     ]);
     expect(ASSET_THUMBNAIL_SIZE).toBe(48);
+  });
+
+  it('開始預覽: with demo mode off the bar is 在畫面上預覽 alone; pressing it asks demo mode for the character, and once StageView plays it the bar shows 預覽中, the 8 states at 休息中 and 結束預覽, and the draft goes to main', async () => {
+    const draft = editDraft(null, KEY_M, 'scale', scaleFromPercent(120));
+    const off = ready(characterEditView(previewView(DEMO_OFF), KEY_M, draft));
+    expect(off.preview).toStrictEqual({
+      kind: 'idle',
+      previewAriaLabel: `${PREVIEW_LABEL}：${LABEL_M}`,
+    });
+    expect(off.previewDraft).toBeNull();
+    // A view without `demo` reads as off.
+    const noDemo = ready(characterEditView(viewOf(), KEY_M, draft));
+    expect(noDemo.preview.kind).toBe('idle');
+
+    const { pick, states, actions } = previewSetup();
+    const pressing = actions.preview(KEY_M);
+    expect(states).toStrictEqual([{ sending: true, error: null }]);
+    expect(pick.calls).toStrictEqual([KEY_M]);
+    pick.answer(ANSWERED);
+    await pressing;
+    expect(states.at(-1)).toStrictEqual(IDLE_CHARACTER_PREVIEW);
+
+    const playing = previewView(demoOn(KEY_M));
+    const on = ready(characterEditView(playing, KEY_M, draft));
+    expect(on.preview).toStrictEqual({
+      kind: 'previewing',
+      previewAriaLabel: `${PREVIEW_LABEL}：${LABEL_M}`,
+      state: 'idle',
+      states: STATE_CODES.map((code) => ({
+        code,
+        label: STATE_DISPLAY_NAMES[code],
+      })),
+      stateAriaLabel: `${PREVIEW_STATE_LABEL}：${LABEL_M}`,
+      stopAriaLabel: `${STOP_PREVIEW_LABEL}：${LABEL_M}`,
+    });
+
+    // The draft follows once StageView plays the character, not before.
+    const { remote, sender } = draftSender();
+    sender.follow(characterPreviewSync(previewView(DEMO_OFF), ON_M, draft));
+    expect(remote.calls).toStrictEqual([]);
+    sender.follow(characterPreviewSync(playing, ON_M, draft));
+    expect(remote.calls).toStrictEqual([draftOfM(SCALE_120)]);
+  });
+
+  it('即時反映: previewing 單位Ｍ, 大小 120% and 上下擺動 4 are the draft main gets, as demo:set-draft takes it; the fields and 儲存 still go by `characters`, even once StageView shows the preview', () => {
+    const draft = editParamDraft(
+      editDraft(null, KEY_M, 'scale', scaleFromPercent(120)),
+      KEY_M,
+      BOB,
+      4,
+    );
+    const playing = previewView(demoOn(KEY_M));
+    const expected = draftOfM(SCALE_120, {
+      op: 'setParam',
+      characterKey: KEY_M,
+      key: 'bob',
+      value: 4,
+    });
+
+    const page = ready(characterEditView(playing, KEY_M, draft));
+    expect(page.previewDraft).toStrictEqual(expected);
+    expect(demoDraftSchema.safeParse(page.previewDraft).success).toBe(true);
+    expect(page.patch?.ops).toStrictEqual(expected.ops);
+    // StageView has no preview yet: it disagrees with the draft.
+    expect(characterPreviewSync(playing, ON_M, draft)).toStrictEqual({
+      draft: expected,
+      stale: true,
+    });
+
+    // main shows the draft: the page still compares with the saved values.
+    const shown = previewView(
+      demoOn(KEY_M, 'idle', {
+        characterKey: KEY_M,
+        fixed: { ...FIXED, scale: 1.2 },
+        params: { ...PARAM_DEFAULTS, bob: 4 },
+      }),
+    );
+    expect(characterPreviewSync(shown, ON_M, draft)).toStrictEqual({
+      draft: expected,
+      stale: false,
+    });
+    const showing = ready(characterEditView(shown, KEY_M, draft));
+    expect(scaleField(showing)).toMatchObject({ percent: 120, unsaved: true });
+    expect(showing.patch).toStrictEqual(page.patch);
+    expect(ready(characterEditView(shown, KEY_M, null)).patch).toBeNull();
+  });
+
+  it('儲存: once saved, main is sent null (StageView already has the saved values); before that, the same draft while it is unsaved sends nothing again', async () => {
+    const draft = editDraft(null, KEY_M, 'scale', scaleFromPercent(120));
+    const playing = previewView(demoOn(KEY_M));
+    const { remote, sender } = draftSender();
+    sender.follow(characterPreviewSync(playing, ON_M, draft));
+    remote.answer(ANSWERED);
+    await settled();
+    const shownPreview = {
+      characterKey: KEY_M,
+      fixed: { ...FIXED, scale: 1.2 },
+      params: {},
+    };
+
+    // Not saved yet: the draft stays, as does main's.
+    const unsaved = previewView(
+      demoOn(KEY_M, 'idle', shownPreview),
+      stageCharacter(),
+    );
+    sender.follow(characterPreviewSync(unsaved, ON_M, draft));
+    expect(remote.calls).toStrictEqual([draftOfM(SCALE_120)]);
+
+    // Saved: StageView has the user's 1.2 and the page dropped its draft.
+    const savedM = stageCharacter({
+      fixed: { scale: 1.2 },
+      fixedSources: { scale: 'user' },
+    });
+    const saved = previewView(demoOn(KEY_M, 'idle', shownPreview), savedM);
+    expect(characterPreviewSync(saved, ON_M, null)).toStrictEqual({
+      draft: null,
+      stale: true,
+    });
+    sender.follow(characterPreviewSync(saved, ON_M, null));
+    expect(remote.calls).toStrictEqual([draftOfM(SCALE_120), null]);
+  });
+
+  it('回到已存值: 放棄修改, another character or another page sends main null', async () => {
+    const draft = editDraft(null, KEY_M, 'badges', false);
+    const playing = previewView(demoOn(KEY_M));
+    const badgesOff = draftOfM({
+      op: 'setFixed',
+      characterKey: KEY_M,
+      param: 'badges',
+      value: false,
+    });
+    const cases: [string, PanelTarget, CharacterDraft | null][] = [
+      ['放棄修改', ON_M, null],
+      ['換角色', ON_Z, draft],
+      ['離開頁面', { page: 'packs' }, draft],
+    ];
+    for (const [name, target, after] of cases) {
+      const { remote, sender } = draftSender();
+      sender.follow(characterPreviewSync(playing, ON_M, draft));
+      remote.answer(ANSWERED);
+      await settled();
+
+      const sync = characterPreviewSync(playing, target, after);
+      expect(sync, name).toStrictEqual({ draft: null, stale: false });
+      sender.follow(sync);
+      expect(remote.calls, name).toStrictEqual([badgesOff, null]);
+    }
+  });
+
+  it('草稿不屬於演出角色: while demo mode plays 單位Ｚ, 單位Ｍ’s page is 在畫面上預覽 alone and gives main no draft', () => {
+    const draft = editDraft(null, KEY_M, 'badges', false);
+    const playingZ = previewView(demoOn(KEY_Z));
+
+    const page = ready(characterEditView(playingZ, KEY_M, draft));
+    expect(page.preview.kind).toBe('idle');
+    expect(page.previewDraft).toBeNull();
+    expect(page.unsaved).toBe(true);
+    expect(characterPreviewSync(playingZ, ON_M, draft)).toStrictEqual({
+      draft: null,
+      stale: false,
+    });
+    const pageZ = ready(characterEditView(playingZ, KEY_Z, null));
+    expect(pageZ.preview.kind).toBe('previewing');
+  });
+
+  it('切狀態: picking 工作中 asks demo mode for it; once StageView shows it, the drop-down says 工作中', async () => {
+    const { state, actions } = previewSetup();
+    const picking = actions.pickState('working');
+    expect(state.calls).toStrictEqual(['working']);
+    state.answer(ANSWERED);
+    await picking;
+
+    const working = previewView(demoOn(KEY_M, 'working'));
+    const page = ready(characterEditView(working, KEY_M, null));
+    expect(page.preview).toMatchObject({
+      kind: 'previewing',
+      state: 'working',
+    });
+    const option = PREVIEW_STATE_OPTIONS.find(
+      (entry) => entry.code === 'working',
+    );
+    expect(option?.label).toBe('工作中');
+  });
+
+  it('結束: 結束預覽 asks demo mode off; once StageView says off, the bar is 在畫面上預覽 alone and main is sent null, the page keeping its draft; played again, the draft goes again', async () => {
+    const { stop, actions } = previewSetup();
+    const stopping = actions.stop();
+    expect(stop.call).toHaveBeenCalledOnce();
+    stop.answer(ANSWERED);
+    await stopping;
+
+    const draft = editDraft(null, KEY_M, 'badges', false);
+    const playing = previewView(demoOn(KEY_M));
+    const stopped = previewView(DEMO_OFF);
+    const badgesOff = draftOfM({
+      op: 'setFixed',
+      characterKey: KEY_M,
+      param: 'badges',
+      value: false,
+    });
+    const { remote, sender } = draftSender();
+    sender.follow(characterPreviewSync(playing, ON_M, draft));
+    remote.answer(ANSWERED);
+    await settled();
+
+    const off = ready(characterEditView(stopped, KEY_M, draft));
+    expect(off.preview.kind).toBe('idle');
+    expect(off.unsaved).toBe(true);
+    sender.follow(characterPreviewSync(stopped, ON_M, draft));
+    remote.answer(ANSWERED);
+    await settled();
+    expect(remote.calls).toStrictEqual([badgesOff, null]);
+
+    // The tray's 示範模式 plays 單位Ｍ again: main dropped the draft.
+    sender.follow(characterPreviewSync(playing, ON_M, draft));
+    expect(remote.calls).toStrictEqual([badgesOff, null, badgesOff]);
+  });
+});
+
+describe('createPreviewDraftSender', () => {
+  const playing = previewView(demoOn(KEY_M));
+  const bobAt = (value: number) => editParamDraft(null, KEY_M, BOB, value);
+  /** 單位Ｍ's draft with 上下擺動 at `value`, as main gets it. */
+  const sentBob = (value: number) =>
+    draftOfM({ op: 'setParam', characterKey: KEY_M, key: 'bob', value });
+
+  it('sends one draft at a time: what changes meanwhile goes once it is answered, only the latest; the same draft again sends nothing', async () => {
+    const { remote, sender } = draftSender();
+
+    sender.follow(characterPreviewSync(playing, ON_M, bobAt(3)));
+    sender.follow(characterPreviewSync(playing, ON_M, bobAt(4)));
+    sender.follow(characterPreviewSync(playing, ON_M, bobAt(5)));
+    expect(remote.calls).toStrictEqual([sentBob(3)]);
+
+    remote.answer(ANSWERED);
+    await settled();
+    expect(remote.calls).toStrictEqual([sentBob(3), sentBob(5)]);
+
+    remote.answer(ANSWERED);
+    await settled();
+    sender.follow(characterPreviewSync(playing, ON_M, bobAt(5)));
+    expect(remote.call).toHaveBeenCalledTimes(2);
+  });
+
+  it('sends the draft again when StageView loses it between two renders (demo mode off and on); a refused or rejected draft is logged, not retried, and the next one still goes', async () => {
+    const { remote, logError, sender } = draftSender();
+    const shown = previewView(
+      demoOn(KEY_M, 'idle', {
+        characterKey: KEY_M,
+        fixed: FIXED,
+        params: { ...PARAM_DEFAULTS, bob: 3 },
+      }),
+    );
+
+    sender.follow(characterPreviewSync(playing, ON_M, bobAt(3)));
+    remote.answer(ANSWERED);
+    await settled();
+    sender.follow(characterPreviewSync(shown, ON_M, bobAt(3)));
+    // Off and on again, unseen: StageView has no preview for the draft.
+    sender.follow(characterPreviewSync(playing, ON_M, bobAt(3)));
+    expect(remote.calls).toStrictEqual([sentBob(3), sentBob(3)]);
+
+    remote.answer({
+      ok: false,
+      error: { code: 'invalid-input', message: 'invalid input' },
+    });
+    await settled();
+    expect(logError).toHaveBeenCalledOnce();
+    sender.follow(characterPreviewSync(playing, ON_M, bobAt(3)));
+    expect(remote.call).toHaveBeenCalledTimes(2);
+
+    sender.follow(characterPreviewSync(playing, ON_M, bobAt(4)));
+    remote.fail(new Error('gone'));
+    await settled();
+    expect(logError).toHaveBeenCalledTimes(2);
+    sender.follow(characterPreviewSync(playing, ON_M, bobAt(5)));
+    expect(remote.calls.at(-1)).toStrictEqual(sentBob(5));
+  });
+});
+
+describe('createCharacterPreviewActions', () => {
+  const FAILED = { code: 'handler-failed', message: 'no answer' } as const;
+
+  it('a refused request shows its failure text, logged; one on its way ignores the next press; the next press after it still goes', async () => {
+    const { pick, stop, states, logError, actions } = previewSetup();
+
+    const pressing = actions.preview(KEY_M);
+    await actions.stop();
+    expect(stop.call).not.toHaveBeenCalled();
+    pick.answer({ ok: false, error: FAILED });
+    await pressing;
+    expect(states.at(-1)).toStrictEqual({
+      sending: false,
+      error: previewErrorText('preview', FAILED),
+    });
+    expect(states.at(-1)?.error).toBe(
+      `${CHARACTER_PREVIEW_FAILURES.preview}（handler-failed：no answer）`,
+    );
+    expect(logError).toHaveBeenCalledOnce();
+
+    const stopping = actions.stop();
+    stop.answer(ANSWERED);
+    await stopping;
+    expect(stop.call).toHaveBeenCalledOnce();
+    expect(states.at(-1)).toStrictEqual(IDLE_CHARACTER_PREVIEW);
   });
 });
 

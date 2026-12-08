@@ -19,9 +19,10 @@ import {
   type CharactersOptions,
   createCharacters,
 } from '../../src/main/settings/characters';
-import { loadSettings } from '../../src/main/settings/store';
+import { applySettingsOps, loadSettings } from '../../src/main/settings/store';
 import { createStageView } from '../../src/main/stage-view/stage-view';
 import { createWindowsStageSource } from '../../src/main/windows/stage-sources';
+import type { DemoDraftOp } from '../../src/shared/demo';
 import {
   manifestSchema,
   type PackManifest,
@@ -1109,6 +1110,83 @@ function withSheetOption(raw: RawManifest): void {
   const skin = (raw.characters[0]!.params as Record<string, unknown>[])[2]!;
   skin.options = ['probe-one-plain', 'probe-two-sheet', 'probe-one-dots'];
 }
+
+// Story 5.3: the character editing page's draft as the demo character
+// plays it (previewOf), never saved.
+describe('I/O matrix', () => {
+  const DRAFT: DemoDraftOp[] = [
+    { op: 'setFixed', characterKey: ONE, param: 'scale', value: 1.2 },
+    { op: 'setParam', characterKey: ONE, key: 'bob', value: 4 },
+  ];
+
+  it('即時反映: previewOf lays the draft over the saved values, exactly what saving it would make the character; the section and settings stay as they are', () => {
+    const { settings, characters, heard } = wire({
+      settings: {
+        fixedOverrides: { [ONE]: { badges: false } },
+        paramOverrides: { [ONE]: { glow: false } },
+      },
+    });
+    const savedState = settings.get();
+    const section = characters.get();
+
+    const preview = characters.previewOf(ONE, DRAFT);
+
+    expect(preview).toStrictEqual({
+      fixed: { ...STAGE_FIXED, scale: 1.2, badges: false },
+      params: { glow: false, bob: 4, skin: 'probe-one-plain' },
+    });
+    expect(characters.get()).toBe(section);
+    expect(settings.get()).toBe(savedState);
+    expect(heard).toStrictEqual([]);
+
+    // Saving the same ops gives the same values.
+    settings.set(applySettingsOps(savedState.values, DRAFT));
+    const saved = characters.get().characters[ONE];
+    expect(preview).toStrictEqual({
+      fixed: saved?.fixed,
+      params: saved?.params,
+    });
+  });
+
+  it('草稿值不合宣告: in the preview, a draft value that does not fit the declaration as it is now (上下擺動 9, over its max) gives the declared default and a key not declared is ignored; the panel never sends such a draft (settings:patch refuses it whole)', () => {
+    const { characters } = wire({
+      settings: { paramOverrides: { [ONE]: { bob: 4 } } },
+    });
+
+    expect(
+      characters.previewOf(ONE, [
+        { op: 'setParam', characterKey: ONE, key: 'bob', value: 9 },
+        { op: 'setParam', characterKey: ONE, key: 'tail', value: 'long' },
+      ])?.params,
+    ).toStrictEqual({ glow: true, bob: 2, skin: 'probe-one-plain' });
+  });
+
+  it('還原: a reset in the draft brings back the pack’s suggestion (probe-two’s scale 0.9); an op for another character changes nothing', () => {
+    const { characters } = wire({
+      settings: { fixedOverrides: { [TWO]: { scale: 1.5 } } },
+    });
+
+    expect(
+      characters.previewOf(TWO, [
+        { op: 'setFixed', characterKey: TWO, param: 'scale', value: null },
+      ])?.fixed.scale,
+    ).toBe(0.9);
+    expect(
+      characters.previewOf(TWO, [
+        { op: 'setFixed', characterKey: ONE, param: 'scale', value: 2 },
+      ])?.fixed.scale,
+    ).toBe(1.5);
+  });
+
+  it('a character not installed, or of a pack left out (not readable), has no preview', () => {
+    const { characters } = wire({ readable: [] });
+
+    expect(characters.previewOf(ONE, DRAFT)).toBeNull();
+    expect(
+      wire().characters.previewOf(`${CONTRACT_PACK_ID}/gone`, DRAFT),
+    ).toBeNull();
+  });
+});
 
 /** The contract pack's sheet as main/packs hands it over, frames `frames`. */
 function sheetEntry(

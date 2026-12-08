@@ -51,7 +51,20 @@
  *   the tray menu, the picker: each one a URL change) first asks 放棄 or
  *   留下 on the page (panelNavigation); 留下 puts the URL back. Closing the
  *   panel drops the draft without asking: nothing holds the panel open.
+ * - 在畫面上預覽 (Story 5.3), above the fields: main/pool's demo mode (the
+ *   tray's 示範模式) plays the character on the canvas, from 休息中
+ *   (createCharacterPreviewActions). While StageView's `demo` says it plays
+ *   this character, the bar also shows 預覽中, a drop-down of the 8 states
+ *   and 結束預覽 (the tray's 關閉); else 在畫面上預覽 alone, which takes
+ *   demo mode over from another character. While it plays this character,
+ *   the draft goes to main as it changes (`demo:set-draft`, one request at
+ *   a time, always the latest: createPreviewDraftSender), null for no
+ *   change, so the canvas shows what 儲存 would give while `characters`
+ *   and settings.json keep the saved values. Saving, 放棄修改, another
+ *   character or page send null: the preview goes back to the saved
+ *   values. 結束預覽 keeps the page's draft (main drops its copy).
  */
+import type { DemoDraft } from '../shared/demo';
 import type { IpcError, IpcResult } from '../shared/ipc';
 import {
   FIXED_PARAM_DEFAULTS,
@@ -87,8 +100,14 @@ import type {
   ParamSource,
   StageAssetThumbnail,
   StageCharacter,
+  StageDemo,
   StageView,
 } from '../shared/stage-view';
+import {
+  STATE_CODES,
+  STATE_DISPLAY_NAMES,
+  type StateCode,
+} from '../shared/states';
 import { NOT_SAVED_TEXT, patchErrorText } from './display-options';
 import { isolatedName } from './pack-import';
 import { compareIds, IN_POOL_LABEL } from './pack-list';
@@ -116,6 +135,13 @@ export const UNSAVED_MARK = '未儲存';
 export const LEAVE_QUESTION = '有未儲存的修改，要放棄嗎？';
 export const LEAVE_DISCARD_LABEL = '放棄';
 export const LEAVE_STAY_LABEL = '留下';
+/** The preview bar (Story 5.3): plays the character on the canvas. */
+export const PREVIEW_LABEL = '在畫面上預覽';
+/** Beside 在畫面上預覽 while demo mode plays this character. */
+export const PREVIEWING_TEXT = '預覽中';
+/** The preview's state drop-down. */
+export const PREVIEW_STATE_LABEL = '狀態';
+export const STOP_PREVIEW_LABEL = '結束預覽';
 
 /**
  * The picker's disabled first option while the URL names a character that
@@ -899,6 +925,37 @@ export interface CharacterPicker {
   readonly selected: CharacterKey | null;
 }
 
+/** One state of the preview's drop-down. */
+export interface PreviewStateOption {
+  readonly code: StateCode;
+  /** STATE_DISPLAY_NAMES. */
+  readonly label: string;
+}
+
+/** The preview's drop-down: the 8 states in STATE_CODES' order. */
+export const PREVIEW_STATE_OPTIONS: readonly PreviewStateOption[] =
+  Object.freeze(
+    STATE_CODES.map((code) => ({ code, label: STATE_DISPLAY_NAMES[code] })),
+  );
+
+/**
+ * The preview bar above the fields (Story 5.3), from StageView's `demo`.
+ * 在畫面上預覽 is always there.
+ */
+export type CharacterPreviewView =
+  /** Demo mode is off, or plays another character. */
+  | { readonly kind: 'idle'; readonly previewAriaLabel: string }
+  /** Demo mode plays this character: 預覽中, the states, 結束預覽. */
+  | {
+      readonly kind: 'previewing';
+      readonly previewAriaLabel: string;
+      /** The state the demo session shows: the drop-down's value. */
+      readonly state: StateCode;
+      readonly states: readonly PreviewStateOption[];
+      readonly stateAriaLabel: string;
+      readonly stopAriaLabel: string;
+    };
+
 export type CharacterEditView =
   /** No character at all: NO_CHARACTERS_TEXT. */
   | { readonly kind: 'empty'; readonly text: string }
@@ -928,6 +985,14 @@ export type CharacterEditView =
        * when nothing changed, and then 儲存 is disabled.
        */
       readonly patch: SettingsPatch | null;
+      /** The preview bar (Story 5.3). */
+      readonly preview: CharacterPreviewView;
+      /**
+       * What main's demo mode is to hold (`demo:set-draft`): the ops of
+       * `patch` for this character while demo mode plays it; null while it
+       * does not, or with nothing changed.
+       */
+      readonly previewDraft: DemoDraft | null;
     };
 
 const FIELD_LABELS: Readonly<Record<EditableParam, string>> = Object.freeze({
@@ -1083,13 +1148,36 @@ function paramFieldOf(
 }
 
 /**
+ * The preview bar of character `key` (option label `label`): `previewing`
+ * while StageView's `demo` (left out: off) plays it, else `idle`.
+ */
+function characterPreviewView(
+  demo: StageDemo | undefined,
+  key: CharacterKey,
+  label: string,
+): CharacterPreviewView {
+  const previewAriaLabel = `${PREVIEW_LABEL}：${label}`;
+  if (demo?.on !== true || demo.character !== key || demo.state === null) {
+    return { kind: 'idle', previewAriaLabel };
+  }
+  return {
+    kind: 'previewing',
+    previewAriaLabel,
+    state: demo.state,
+    states: PREVIEW_STATE_OPTIONS,
+    stateAriaLabel: `${PREVIEW_STATE_LABEL}：${label}`,
+    stopAriaLabel: `${STOP_PREVIEW_LABEL}：${label}`,
+  };
+}
+
+/**
  * The page for StageView, the character the URL names (`requested`,
  * undefined for the first) and the draft (used only when it is that
  * character's). With no character at all it is `empty`, whatever the URL
- * names.
+ * names. StageView's `demo` (Story 5.3) may be left out: demo mode off.
  */
 export function characterEditView(
-  view: Pick<StageView, 'packs' | 'characters'> & {
+  view: Pick<StageView, 'packs' | 'characters' | 'demo'> & {
     readonly settings: Pick<SettingsState, 'rev'>;
   },
   requested: CharacterKey | undefined,
@@ -1196,6 +1284,7 @@ export function characterEditView(
     }
     return paramFieldOf(decl, shown, character, option.label);
   });
+  const preview = characterPreviewView(view.demo, option.key, option.label);
   return {
     kind: 'ready',
     picker: { options, selected: option.key },
@@ -1206,6 +1295,11 @@ export function characterEditView(
     paramsEmptyText: decls.length === 0 ? NO_PACK_PARAMS_TEXT : null,
     unsaved: ops.length > 0,
     patch: ops.length === 0 ? null : { baseRev: view.settings.rev, ops },
+    preview,
+    previewDraft:
+      preview.kind === 'previewing' && ops.length > 0
+        ? { characterKey: option.key, ops }
+        : null,
   };
 }
 
@@ -1395,5 +1489,241 @@ export function createCharacterEditActions(
       }
       return applied;
     },
+  };
+}
+
+// ---------------------------------------------------------------------------
+// 在畫面上預覽 (Story 5.3).
+
+/** What the panel wants main's demo mode to hold, worked out at each render. */
+export interface PreviewDraftSync {
+  /**
+   * The editing page's previewDraft; null off that page, or while demo
+   * mode does not play its character.
+   */
+  readonly draft: DemoDraft | null;
+  /**
+   * StageView disagrees with `draft` while demo mode plays the page's
+   * character: no `demo.preview` for a draft (main dropped it, as it does
+   * when demo mode goes off), or one for none.
+   */
+  readonly stale: boolean;
+}
+
+const NO_PREVIEW_DRAFT: PreviewDraftSync = Object.freeze({
+  draft: null,
+  stale: false,
+});
+
+/**
+ * The draft main's demo mode is to hold for the panel showing `target`
+ * (panelNavigation's `shown`) with `draft`: the editing page's previewDraft
+ * (characterEditView); null on another page, with no StageView yet, or
+ * while demo mode does not play the page's character.
+ */
+export function characterPreviewSync(
+  view:
+    | (Pick<StageView, 'packs' | 'characters' | 'demo'> & {
+        readonly settings: Pick<SettingsState, 'rev'>;
+      })
+    | null,
+  target: PanelTarget,
+  draft: CharacterDraft | null,
+): PreviewDraftSync {
+  if (view === null || target.page !== 'character') {
+    return NO_PREVIEW_DRAFT;
+  }
+  const page = characterEditView(view, target.character, draft);
+  if (page.kind !== 'ready' || page.preview.kind !== 'previewing') {
+    return NO_PREVIEW_DRAFT;
+  }
+  const shown = view.demo?.preview ?? null;
+  return {
+    draft: page.previewDraft,
+    stale: (page.previewDraft === null) !== (shown === null),
+  };
+}
+
+/** `window.awp.demo`, as far as the page needs it. */
+export interface CharacterPreviewApi {
+  pickCharacter(characterKey: CharacterKey): Promise<IpcResult<null>>;
+  pickState(state: StateCode): Promise<IpcResult<null>>;
+  stop(): Promise<IpcResult<null>>;
+  setDraft(draft: DemoDraft | null): Promise<IpcResult<null>>;
+}
+
+export interface PreviewDraftSender {
+  /**
+   * Follows the panel (characterPreviewSync, after each render): sends
+   * `draft` when it differs from the last one sent, and again when
+   * StageView starts to disagree with it (`stale`). One request at a time:
+   * what is asked for meanwhile goes once it is answered, only the latest.
+   * A failure is logged, not retried; the next change sends again.
+   */
+  follow(sync: PreviewDraftSync): void;
+}
+
+/**
+ * The panel's sender of the editing page's draft to main (`demo:set-draft`).
+ * At the start main is taken to hold none: it drops the draft when the
+ * panel closes. Never rejects, whatever `api` or `logError` do.
+ */
+export function createPreviewDraftSender(
+  api: Pick<CharacterPreviewApi, 'setDraft'>,
+  logError: (message: string, ...details: unknown[]) => void = console.error,
+): PreviewDraftSender {
+  let wanted: DemoDraft | null = null;
+  let wantedText = 'null';
+  let sentText = 'null';
+  /** Send `wanted` even if it was sent last: StageView lost it. */
+  let again = false;
+  let wasStale = false;
+  let sending = false;
+
+  async function pump(): Promise<void> {
+    sending = true;
+    try {
+      while (again || wantedText !== sentText) {
+        again = false;
+        const draft = wanted;
+        sentText = wantedText;
+        try {
+          const result = await api.setDraft(draft);
+          if (!result.ok) {
+            logError(
+              `[panels] demo:set-draft: ${result.error.code}: ${result.error.message}`,
+            );
+          }
+        } catch (thrown) {
+          // setDraft rejected or threw, or logError threw.
+          try {
+            logError('[panels] demo:set-draft failed', thrown);
+          } catch {
+            // Nowhere left to report it; the next draft still goes.
+          }
+        }
+      }
+    } finally {
+      sending = false;
+    }
+  }
+
+  return {
+    follow({ draft, stale }) {
+      wanted = draft;
+      wantedText = JSON.stringify(draft);
+      if (stale && !wasStale) {
+        again = true;
+      }
+      wasStale = stale;
+      if (!sending && (again || wantedText !== sentText)) {
+        void pump();
+      }
+    },
+  };
+}
+
+/** Which of the preview bar's requests failed. */
+export type CharacterPreviewKind = 'preview' | 'state' | 'stop';
+
+/** What the bar says when a request fails, before its code and message. */
+export const CHARACTER_PREVIEW_FAILURES: Readonly<
+  Record<CharacterPreviewKind, string>
+> = Object.freeze({
+  preview: '無法在畫面上預覽',
+  state: '無法切換預覽的狀態',
+  stop: '無法結束預覽',
+});
+
+/** What the bar shows when `kind` fails (`error` undefined: the call threw). */
+export function previewErrorText(
+  kind: CharacterPreviewKind,
+  error: IpcError | undefined,
+): string {
+  return patchErrorText(error, CHARACTER_PREVIEW_FAILURES[kind]);
+}
+
+/** What the preview bar shows around its controls. */
+export interface CharacterPreviewState {
+  /** A request is on its way: the bar's controls are disabled. */
+  readonly sending: boolean;
+  /** Why the last request failed, or null. */
+  readonly error: string | null;
+}
+
+export const IDLE_CHARACTER_PREVIEW: CharacterPreviewState = Object.freeze({
+  sending: false,
+  error: null,
+});
+
+export interface CharacterPreviewActions {
+  /**
+   * 在畫面上預覽: demo mode plays `key` from 休息中, turned on (the stage
+   * cleared) if it is off, in place of another character if it plays one.
+   */
+  preview(key: CharacterKey): Promise<void>;
+  /** The drop-down: the demo session shows `state`. */
+  pickState(state: StateCode): Promise<void>;
+  /** 結束預覽: demo mode off, as the tray's 關閉. */
+  stop(): Promise<void>;
+}
+
+/**
+ * The preview bar's logic. `api` is `window.awp.demo`; `onState` hears
+ * `sending`, then the outcome. A request is sent unless one is still on
+ * its way. What the bar shows comes back through StageView's `demo`
+ * (AD-20), never from the reply. Never rejects.
+ */
+export function createCharacterPreviewActions(
+  api: Pick<CharacterPreviewApi, 'pickCharacter' | 'pickState' | 'stop'>,
+  onState: (state: CharacterPreviewState) => void,
+  logError: (message: string, ...details: unknown[]) => void = console.error,
+): CharacterPreviewActions {
+  let sending = false;
+
+  async function send(
+    kind: CharacterPreviewKind,
+    channel: string,
+    call: () => Promise<IpcResult<null>>,
+  ): Promise<void> {
+    if (sending) {
+      return;
+    }
+    sending = true;
+    let error: string | null = null;
+    try {
+      onState({ sending: true, error: null });
+      const result = await call();
+      if (!result.ok) {
+        error = previewErrorText(kind, result.error);
+        logError(
+          `[panels] ${channel}: ${result.error.code}: ${result.error.message}`,
+        );
+      }
+    } catch (thrown) {
+      // The call rejected, or onState or logError threw.
+      error ??= previewErrorText(kind, undefined);
+      try {
+        logError(`[panels] ${channel} failed`, thrown);
+      } catch {
+        // Nowhere left to report it; the outcome still goes to onState.
+      }
+    } finally {
+      // Whatever threw above, the next press must not be ignored.
+      sending = false;
+      try {
+        onState({ sending: false, error });
+      } catch {
+        // The page could not take the outcome; the press still resolves.
+      }
+    }
+  }
+
+  return {
+    preview: (key) =>
+      send('preview', 'demo:pick-character', () => api.pickCharacter(key)),
+    pickState: (state) =>
+      send('state', 'demo:pick-state', () => api.pickState(state)),
+    stop: () => send('stop', 'demo:stop', () => api.stop()),
   };
 }

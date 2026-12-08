@@ -24,6 +24,7 @@ import {
   stageViewSnapshotSchema,
   type StageViewAssignerSections,
   type StageViewCharactersSections,
+  type StageViewDemoSections,
   type StageViewPackExportSections,
   type StageViewPackImportSections,
   type StageViewPacksSections,
@@ -1150,6 +1151,142 @@ describe("main/settings' characters section (Story 3.6)", () => {
         .mock.calls.map((call: unknown[]) => String(call[0])),
     ).toStrictEqual([
       '[stage-view] dropped a delta that fails the schema (sections: characters; fields: characters); rev stays 0',
+    ]);
+  });
+});
+
+describe("main/pool's demo section (Story 5.3)", () => {
+  const OFF = { on: false, state: null, character: null, preview: null };
+  const PREVIEWING = {
+    on: true,
+    state: 'idle',
+    character: 'sample-pack/probe-a',
+    preview: {
+      characterKey: 'sample-pack/probe-a',
+      fixed: {
+        scale: 1.2,
+        inPool: true,
+        badges: true,
+        wander: {
+          enabled: true,
+          areas: [6, 7, 8],
+          activity: 'medium',
+          speed: 'medium',
+        },
+      },
+      params: { bob: 4 },
+    },
+  };
+
+  /**
+   * A stand-in for main/pool's demo mode's section: update() replaces it
+   * and tells the listeners (any value, so a test can hand StageView one
+   * that fails the schema).
+   */
+  function fakeDemo() {
+    let sections: StageViewDemoSections = {
+      demo: OFF as StageViewDemoSections['demo'],
+    };
+    const listeners = new Set<(changed: StageViewDemoSections) => void>();
+    return {
+      get: () => sections,
+      onChange(listener: (changed: StageViewDemoSections) => void) {
+        listeners.add(listener);
+        return () => {
+          listeners.delete(listener);
+        };
+      },
+      update(next: unknown) {
+        sections = { demo: next as StageViewDemoSections['demo'] };
+        for (const listener of listeners) {
+          listener(sections);
+        }
+      },
+    };
+  }
+
+  function hubWith(demo: ReturnType<typeof fakeDemo>) {
+    return createStageView({
+      settings,
+      windows,
+      assigner,
+      packs,
+      packImport,
+      packExport,
+      characters,
+      demo,
+    });
+  }
+
+  it('starts from what demo mode has; with no demo source the view has no demo section', () => {
+    const demo = fakeDemo();
+    demo.update(PREVIEWING);
+
+    const withDemo = hubWith(demo);
+
+    expect(withDemo.snapshot().view.demo).toStrictEqual(PREVIEWING);
+    expect(stageViewSnapshotSchema.safeParse(withDemo.snapshot()).success).toBe(
+      true,
+    );
+    expect(Object.hasOwn(hub.snapshot().view, 'demo')).toBe(false);
+  });
+
+  it('pushes one delta per change, carrying the demo section only, on the shared rev', () => {
+    const demo = fakeDemo();
+    const withDemo = hubWith(demo);
+    const subscriber = contents(1);
+    withDemo.subscribe(subscriber);
+
+    setDisplay(2);
+    demo.update(PREVIEWING);
+    demo.update(OFF);
+
+    expect(subscriber.sent.map(({ args }) => args[0])).toStrictEqual([
+      expect.objectContaining({ rev: 1 }),
+      { rev: 2, sections: { demo: PREVIEWING } },
+      { rev: 3, sections: { demo: OFF } },
+    ]);
+    expect(withDemo.snapshot().view.demo).toStrictEqual(OFF);
+  });
+
+  it('a switch of demo mode and the actors it changes, reported in one batch, go out as one delta', () => {
+    const demo = fakeDemo();
+    const withDemo = hubWith(demo);
+    const subscriber = contents(1);
+    withDemo.subscribe(subscriber);
+
+    withDemo.batch(() => {
+      assigner.update({ sessions: [DEMO_SESSION] });
+      demo.update({ ...PREVIEWING, preview: null });
+    });
+
+    expect(subscriber.sent.map(({ args }) => args[0])).toStrictEqual([
+      {
+        rev: 1,
+        sections: {
+          sessions: [DEMO_SESSION],
+          demo: { ...PREVIEWING, preview: null },
+        },
+      },
+    ]);
+  });
+
+  it('drops a demo section that fails the schema before moving rev: off, naming a character', () => {
+    const demo = fakeDemo();
+    const withDemo = hubWith(demo);
+    const subscriber = contents(1);
+    withDemo.subscribe(subscriber);
+
+    demo.update({ ...OFF, character: 'sample-pack/probe-a' });
+
+    expect(subscriber.sent).toStrictEqual([]);
+    expect(withDemo.snapshot().rev).toBe(0);
+    expect(
+      vi
+        .mocked(console.error)
+        .mock.calls.map((call: unknown[]) => String(call[0])),
+    ).toStrictEqual([
+      '[stage-view] dropped a delta that fails the schema (sections: demo; fields: demo); rev stays 0',
     ]);
   });
 });

@@ -16,7 +16,9 @@
  * character's fixed parameters (大小, 加入池子, 名牌與標記, and the wander
  * preference: 是否遊走, 偏好區域, 活動量, 速度) and, under them, the
  * parameters its pack declares (角色包參數, Story 5.2), saved together by
- * 儲存.
+ * 儲存, under a preview bar (Story 5.3): 在畫面上預覽 plays the character on
+ * the canvas with demo mode, and while it does, the unsaved changes show
+ * on it at once.
  *
  * The 角色編輯 page's fragment may also name the character
  * (`#/character/<packId>/<characterId>`). While that page has unsaved
@@ -31,7 +33,10 @@
  * `packs.confirm`, an export through `packs.export` and a removal through
  * `packs.remove`, and the page shows the outcome once StageView brings it
  * back, never earlier. A character's fixed and pack parameters change
- * through `settings.patch` too.
+ * through `settings.patch` too. The preview goes through `demo.*`: the
+ * bar's `pickCharacter` / `pickState` / `stop`, and the draft, sent by
+ * App itself on every page (`setDraft`, null off the editing page), so
+ * leaving the page takes the preview back to the saved values.
  */
 import {
   useEffect,
@@ -42,6 +47,7 @@ import {
 } from 'react';
 import { PRELOAD_API_KEY, PRODUCT_NAME } from '../shared/constants';
 import type { ParamDecl, ParamValue } from '../shared/pack-api';
+import type { CharacterKey } from '../shared/packs';
 import { PANEL_PAGES, panelPageHash, type PanelTarget } from '../shared/panels';
 import type { PanelsApi } from '../shared/preload-api';
 import type { SettingsState } from '../shared/settings';
@@ -50,23 +56,33 @@ import {
   CHARACTER_PICKER_LABEL,
   CHARACTER_PICKER_PLACEHOLDER,
   characterEditView,
+  characterPreviewSync,
   createCharacterEditActions,
+  createCharacterPreviewActions,
+  createPreviewDraftSender,
   DISCARD_LABEL,
   editDraft,
   editParamDraft,
   FIXED_PARAMS_HEADING,
   IDLE_CHARACTER_EDIT_ACTIONS,
+  IDLE_CHARACTER_PREVIEW,
   leaveConfirm,
   PACK_PARAMS_HEADING,
   panelNavigation,
+  PREVIEW_LABEL,
+  PREVIEW_STATE_LABEL,
+  PREVIEWING_TEXT,
   RESET_LABEL,
   SCALE_PERCENT,
   scaleFromPercent,
+  STOP_PREVIEW_LABEL,
   toggledAreas,
   type AssetThumbnailView,
   type CharacterDraft,
   type CharacterEditActionState,
   type CharacterEditView,
+  type CharacterPreviewState,
+  type CharacterPreviewView,
   type DraftValue,
   type EditableParam,
   type FixedFieldView,
@@ -1517,10 +1533,107 @@ function CharacterEditForm({
 }
 
 /**
- * 角色編輯: the character picker, then that character's fixed and pack
- * parameters (CharacterEditForm); 找不到這個角色 for one the URL names that is not
- * there, 還沒有可編輯的角色 with none. What each shows is characterEditView,
- * from StageView's `packs`, `characters` and `settings` sections. Choosing
+ * 角色編輯's preview bar (Story 5.3), above the form: 在畫面上預覽 always;
+ * while demo mode plays this character, 預覽中, the state drop-down and
+ * 結束預覽 too. What it shows is characterEditView's `preview`, from
+ * StageView's `demo`; its requests are createCharacterPreviewActions (each
+ * control disabled while one is on its way). The draft is not sent here:
+ * App sends it (createPreviewDraftSender). Keyed by the character, so a
+ * failure does not carry over to another one.
+ */
+function CharacterPreviewBar({
+  awp,
+  characterKey,
+  view,
+  asking,
+}: {
+  awp: PanelsApi | undefined;
+  characterKey: CharacterKey;
+  view: CharacterPreviewView;
+  asking: boolean;
+}) {
+  const [state, setState] = useState<CharacterPreviewState>(
+    IDLE_CHARACTER_PREVIEW,
+  );
+  const actions = useMemo(
+    () =>
+      awp === undefined
+        ? undefined
+        : createCharacterPreviewActions(awp.demo, setState),
+    [awp],
+  );
+  const disabled = state.sending || actions === undefined || asking;
+
+  return (
+    <div className="character-preview">
+      <div className="character-preview-controls">
+        <button
+          type="button"
+          disabled={disabled}
+          aria-label={view.previewAriaLabel}
+          onClick={() => {
+            void actions?.preview(characterKey);
+          }}
+        >
+          {PREVIEW_LABEL}
+        </button>
+        {/* Always there, so a screen reader hears it turn 預覽中. */}
+        <span className="character-preview-status" role="status">
+          {view.kind === 'previewing' ? PREVIEWING_TEXT : ''}
+        </span>
+        {view.kind === 'previewing' ? (
+          <>
+            <label htmlFor="character-preview-state">
+              {PREVIEW_STATE_LABEL}
+            </label>
+            <select
+              id="character-preview-state"
+              value={view.state}
+              disabled={disabled}
+              aria-label={view.stateAriaLabel}
+              onChange={(event) => {
+                const option = view.states.find(
+                  (entry) => entry.code === event.target.value,
+                );
+                if (option !== undefined) {
+                  void actions?.pickState(option.code);
+                }
+              }}
+            >
+              {view.states.map((option) => (
+                <option key={option.code} value={option.code}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              disabled={disabled}
+              aria-label={view.stopAriaLabel}
+              onClick={() => {
+                void actions?.stop();
+              }}
+            >
+              {STOP_PREVIEW_LABEL}
+            </button>
+          </>
+        ) : null}
+      </div>
+      {state.error === null ? null : (
+        <p className="setting-error" role="alert">
+          {state.error}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/**
+ * 角色編輯: the character picker, then that character's preview bar
+ * (CharacterPreviewBar) and fixed and pack parameters (CharacterEditForm);
+ * 找不到這個角色 for one the URL names that is not there, 還沒有可編輯的角色
+ * with none. What each shows is characterEditView, from StageView's
+ * `packs`, `characters`, `demo` and `settings` sections. Choosing
  * a character sets the URL. While the page asks about unsaved changes
  * (`asking`, panelNavigation), the question is on top and the rest is
  * disabled until it is answered: 放棄 drops the draft, so the panel shows
@@ -1622,14 +1735,23 @@ function CharacterEdit({
           {view.text}
         </p>
       ) : (
-        <CharacterEditForm
-          key={view.key}
-          awp={awp}
-          view={view}
-          draft={draft}
-          onDraft={onDraft}
-          asking={asking}
-        />
+        <>
+          <CharacterPreviewBar
+            key={`preview-${view.key}`}
+            awp={awp}
+            characterKey={view.key}
+            view={view.preview}
+            asking={asking}
+          />
+          <CharacterEditForm
+            key={view.key}
+            awp={awp}
+            view={view}
+            draft={draft}
+            onDraft={onDraft}
+            asking={asking}
+          />
+        </>
       )}
     </div>
   );
@@ -1653,6 +1775,21 @@ export function App({ awp }: { awp: PanelsApi | undefined }) {
       setDraft(null);
     }
   }, [dropDraft]);
+  // The preview's draft (Story 5.3) is sent from here, whatever the page:
+  // leaving the editing page sends null.
+  const previewSender = useMemo(
+    () => (awp === undefined ? undefined : createPreviewDraftSender(awp.demo)),
+    [awp],
+  );
+  const previewSync = characterPreviewSync(
+    stageView.snapshot?.view ?? null,
+    navigation.shown,
+    draft,
+  );
+  // After every render: follow sends only what changed.
+  useEffect(() => {
+    previewSender?.follow(previewSync);
+  });
   const page = navigation.shown.page;
   const current = PANEL_PAGES.find((entry) => entry.id === page);
 

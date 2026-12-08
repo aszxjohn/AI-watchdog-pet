@@ -64,6 +64,7 @@ const state = vi.hoisted(() => {
             pick: (key: string) => void,
           ): void;
           batch(run: () => void): void;
+          preview(key: string, ops: readonly unknown[]): unknown;
         }
       | undefined,
     /** What main.ts passed to buildApplicationMenu. */
@@ -73,6 +74,7 @@ const state = vi.hoisted(() => {
       | {
           focusApp?: () => void;
           createWindow(options: unknown): unknown;
+          dock: { panelOpened(): void; panelClosed(): void };
         }
       | undefined,
     /** What main.ts passed to createPackImporter. */
@@ -418,6 +420,10 @@ vi.mock('../../src/main/settings/characters', () => ({
       watch: () => {
         state.order.push('characters.watch');
       },
+      previewOf: (key: string, ops: readonly unknown[]) => {
+        state.order.push(`characters.previewOf ${key} ${ops.length}`);
+        return { fake: 'preview' };
+      },
     };
   },
 }));
@@ -518,6 +524,12 @@ vi.mock('../../src/main/packs/protocol', () => ({
 vi.mock('../../src/main/pool/ipc', () => ({
   registerPoolHandlers: (store: { fake: string }) => {
     state.order.push(`registerPoolHandlers ${store.fake}`);
+  },
+}));
+
+vi.mock('../../src/main/pool/demo-ipc', () => ({
+  registerDemoHandlers: (demoMode: { fake: string }) => {
+    state.order.push(`registerDemoHandlers ${demoMode.fake}`);
   },
 }));
 
@@ -704,7 +716,11 @@ vi.mock('../../src/main/windows/security', () => ({
 vi.mock('../../src/main/windows/dock', () => ({
   createDockController: () => {
     state.order.push('createDockController');
-    return { hideAtStartup: record('dock.hideAtStartup') };
+    return {
+      hideAtStartup: record('dock.hideAtStartup'),
+      panelOpened: record('dock.panelOpened'),
+      panelClosed: record('dock.panelClosed'),
+    };
   },
 }));
 
@@ -798,6 +814,10 @@ vi.mock('../../src/main/pool/demo-mode', () => ({
       stop: () => {
         state.order.push('demoMode.stop');
       },
+      setDraft: (draft: unknown) => {
+        state.order.push(`demoMode.setDraft ${JSON.stringify(draft)}`);
+      },
+      section: { fake: 'demo-section' },
       watch: () => {
         state.order.push('demoMode.watch');
       },
@@ -929,14 +949,15 @@ describe('the primary instance', () => {
       'createPackImporter packs',
       'createPackExporter packs',
       'createCharacters settings=settings packs=packs',
-      'createStageView settings={"fake":"settings"} windows={"fake":"windows-source"} assigner={"fake":"assigner"} packs={"fake":"packs"} packImport={"fake":"importer"} packExport={"fake":"exporter"} characters={"fake":"characters"}',
+      'createDemoMode detection=detection assigner=assigner settings=settings packs=packs',
+      'createStageView settings={"fake":"settings"} windows={"fake":"windows-source"} assigner={"fake":"assigner"} packs={"fake":"packs"} packImport={"fake":"importer"} packExport={"fake":"exporter"} characters={"fake":"characters"} demo={"fake":"demo-section"}',
       'characters.watch',
       'assigner.watchPool',
-      'createDemoMode detection=detection assigner=assigner settings=settings packs=packs',
       'demoMode.watch',
       'registerIpcHandler app:get-version ["panels"]',
       'registerSettingsHandlers settings stage-view characters',
       'registerPoolHandlers pool',
+      'registerDemoHandlers demo-mode',
       'registerPackHandlers importer exporter',
       'createRuntimeFailures packs',
       'registerPackSandboxHandlers',
@@ -1208,6 +1229,24 @@ describe('the primary instance', () => {
       'stageView.batch begins',
       'a switch',
       'stageView.batch ends',
+    ]);
+  });
+
+  it("Story 5.3: demo mode works the editing page's draft out with the characters' previewOf, and closing the panel drops the draft before the Dock hears it", async () => {
+    await startMain();
+    state.order = [];
+
+    expect(
+      state.demoOptions?.preview('sample-pack/probe-a', [{ op: 'setFixed' }]),
+    ).toStrictEqual({ fake: 'preview' });
+    state.panelOptions?.dock.panelOpened();
+    state.panelOptions?.dock.panelClosed();
+
+    expect(state.order).toStrictEqual([
+      'characters.previewOf sample-pack/probe-a 1',
+      'dock.panelOpened',
+      'demoMode.setDraft null',
+      'dock.panelClosed',
     ]);
   });
 

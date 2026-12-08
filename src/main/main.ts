@@ -21,8 +21,10 @@
  *    effective parameters, from its pack's installed manifest), StageView
  *    (settings and characters, main/windows' displays, canvas and power
  *    sections, main/pool's assigner's sessions, adapters, pool and actors,
- *    main/packs' packs, packImport and packExport), main/pool's demo mode
- *    (the tray's 示範模式 goes through it) and the IPC handlers
+ *    main/packs' packs, packImport and packExport, main/pool's demo mode's
+ *    demo), main/pool's demo mode (the tray's 示範模式 and the character
+ *    editing page's 在畫面上預覽 go through it; created before StageView,
+ *    following settings and packs only after it) and the IPC handlers
  *    (a settings patch, an install and a removal each run in one StageView
  *    batch; removing a pack among them; the overlay's packs' entries and
  *    sandbox log lines, what it draws each pack with, and whether to
@@ -30,7 +32,9 @@
  *    every window webContents. The canvas's hover, right-click and WebGL
  *    context handlers come once the canvas windows exist; no right-click
  *    opens a menu yet (a character's menu is Story 4.3), and demo mode is
- *    switched from the tray's 示範模式 only, through main/pool's demo mode.
+ *    switched from the tray's 示範模式 and the panel's demo channels (Story
+ *    5.3) only, through main/pool's demo mode. Closing the panel drops the
+ *    editing page's draft (the preview goes back to the saved values).
  *    A GPU process that goes away is logged (Story 3.6).
  * 3. Once ready: the session guards, the application menu, the `app://`
  *    handler, the `pack://` handler (with the sandbox document the build
@@ -110,6 +114,7 @@ import { logPackEntry } from './packs/sandbox-log';
 import { loadPacks } from './packs/store';
 import { flushOnQuit } from './persist/quit';
 import { createAssigner } from './pool/assign';
+import { registerDemoHandlers } from './pool/demo-ipc';
 import { createDemoMode } from './pool/demo-mode';
 import { registerPoolHandlers } from './pool/ipc';
 import { loadPool } from './pool/store';
@@ -247,9 +252,10 @@ function startupStep(name: string, run: () => void): void {
 
 function startPrimaryInstance(): void {
   // Startup order: run log, settings, detection, pool, packs, the pool's
-  // assigner, the packs' importer and exporter, the characters, StageView,
-  // IPC handlers, window guards; the tray and windows once ready. userData
-  // is the same folder for `npm start` and the packaged app.
+  // assigner, the packs' importer and exporter, the characters, demo mode,
+  // StageView, IPC handlers, window guards; the tray and windows once
+  // ready. userData is the same folder for `npm start` and the packaged
+  // app.
   const userData = app.getPath('userData');
   initRunLog(path.join(userData, 'logs'));
   logEvent(
@@ -347,27 +353,13 @@ function startPrimaryInstance(): void {
       return read.ok ? read.spritesheets : {};
     },
   });
-  const stageView = createStageView({
-    settings,
-    windows: stageSources,
-    assigner,
-    packs,
-    packImport: importer,
-    packExport: exporter,
-    characters,
-  });
-  // Only now do the characters and the assigner follow settings and the
-  // installed packs: StageView hears a settings or packs change first, so
-  // what that change brings never reaches a renderer ahead of it. The
-  // characters first, so a new character's values come before an actor
-  // that plays it.
-  characters.watch();
-  assigner.watchPool();
   // main/pool's demo mode (FR21 as changed on 2026-11-24): the tray's
-  // 示範模式 goes through it. It has the stage to itself while on (the
-  // assigner parks every other session's actor), and each switch is one
-  // StageView batch. It follows the installed packs and settings from now
-  // on, after StageView, for the same reason as above.
+  // 示範模式 and the character editing page's 在畫面上預覽 (Story 5.3) go
+  // through it. It has the stage to itself while on (the assigner parks
+  // every other session's actor), and each switch is one StageView batch
+  // (StageView is created right below; no switch comes before it). It owns
+  // StageView's demo section, so it comes first; the editing page's draft
+  // is worked out by the characters (previewOf), never saved.
   const demoMode = createDemoMode({
     detection,
     assigner,
@@ -379,7 +371,27 @@ function startPrimaryInstance(): void {
     batch: (run) => {
       stageView.batch(run);
     },
+    preview: (key, ops) => characters.previewOf(key, ops),
   });
+  const stageView = createStageView({
+    settings,
+    windows: stageSources,
+    assigner,
+    packs,
+    packImport: importer,
+    packExport: exporter,
+    characters,
+    demo: demoMode.section,
+  });
+  // Only now do the characters and the assigner follow settings and the
+  // installed packs: StageView hears a settings or packs change first, so
+  // what that change brings never reaches a renderer ahead of it. The
+  // characters first, so a new character's values come before an actor
+  // that plays it.
+  characters.watch();
+  assigner.watchPool();
+  // Demo mode follows the installed packs and settings from now on, after
+  // StageView and the characters, for the same reason.
   demoMode.watch();
 
   registerIpcHandler(appGetVersion, ['panels'], () => app.getVersion());
@@ -387,6 +399,7 @@ function startPrimaryInstance(): void {
   // characters hold (Story 5.2) before a patch reaches settings.
   registerSettingsHandlers(settings, stageView, characters);
   registerPoolHandlers(pool);
+  registerDemoHandlers(demoMode);
   // A removal runs in one StageView batch too: its characters never leave
   // in a delta of their own.
   registerPackHandlers(importer, exporter, (packId) =>
@@ -438,7 +451,17 @@ function startPrimaryInstance(): void {
     },
     preload: panelsPreload,
     env,
-    dock,
+    // Closing the panel also drops the editing page's draft (Story 5.3):
+    // the demo character goes back to the saved values.
+    dock: {
+      panelOpened: () => {
+        dock.panelOpened();
+      },
+      panelClosed: () => {
+        demoMode.setDraft(null);
+        dock.panelClosed();
+      },
+    },
     focusApp:
       process.platform === 'darwin'
         ? () => {

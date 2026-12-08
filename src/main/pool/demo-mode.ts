@@ -32,9 +32,29 @@
  * characters to pick from, the remembered one first, then by pack id and
  * manifest order. onChange hears each change of it.
  *
+ * The character editing page's 在畫面上預覽 (Story 5.3) goes through the
+ * same calls (main/pool/demo-ipc.ts), and adds a draft: setDraft keeps the
+ * page's unsaved ops in memory, replaced whole by the next one. StageView's
+ * `demo` section (`section`) says whether demo mode is on, its state and
+ * character, and its `preview`: what saving the draft would make the
+ * character in use (worked out by the `preview` option, main/settings'
+ * characters' previewOf), only while on and only for a draft of that
+ * character, else null. Turning off drops the draft; a draft set while off
+ * is kept for when demo mode plays its character. The section is worked
+ * out again on each switch (in the switch's batch, so it comes with the
+ * actors it changes), each draft, and each change of the settings or the
+ * installed packs once watching; its listeners hear only a section that
+ * differs.
+ *
  * Nothing here is saved but the remembered character; demo mode is off
- * at every start. Log lines carry no character, pack or session key.
+ * at every start, and the draft is never written anywhere. Log lines carry
+ * no character, pack or session key.
  */
+import type {
+  DemoDraft,
+  DemoDraftOp,
+  DemoPreviewValues,
+} from '../../shared/demo';
 import {
   characterKey,
   type CharacterKey,
@@ -46,7 +66,11 @@ import type {
   SettingsPatchResult,
   SettingsState,
 } from '../../shared/settings';
-import type { StageViewPacksSections } from '../../shared/stage-view';
+import type {
+  StageDemo,
+  StageViewDemoSections,
+  StageViewPacksSections,
+} from '../../shared/stage-view';
 import type { StateCode } from '../../shared/states';
 import { errorCode, logEvent, type ConsoleLevel } from '../log/run-log';
 import type { DemoStage } from './assign';
@@ -103,7 +127,18 @@ export interface DemoModeOptions {
   ) => void;
   /** Runs `run` as one change (default: runs it). */
   readonly batch?: (run: () => void) => void;
+  /**
+   * main/settings' characters' previewOf (Story 5.3): what saving `ops`
+   * would make character `key`, or null when it is not installed. Left
+   * out, `demo.preview` is always null.
+   */
+  readonly preview?: (
+    key: CharacterKey,
+    ops: readonly DemoDraftOp[],
+  ) => DemoPreviewValues | null;
 }
+
+export type DemoSectionListener = (sections: StageViewDemoSections) => void;
 
 export interface DemoMode {
   view(): DemoModeView;
@@ -115,6 +150,21 @@ export interface DemoMode {
   pickState(state: StateCode): void;
   /** Turns demo mode off; nothing when it is off. */
   stop(): void;
+  /**
+   * Keeps the character editing page's draft (Story 5.3), or none (null),
+   * in memory only, in place of the one before, whether demo mode is on or
+   * not; `section` shows it while demo mode plays its character. Turning
+   * off drops it.
+   */
+  setDraft(draft: DemoDraft | null): void;
+  /**
+   * StageView's `demo` section (Story 5.3), as a StageView source: get()
+   * and onChange(), which hears only a section that differs.
+   */
+  readonly section: {
+    get(): StageViewDemoSections;
+    onChange(listener: DemoSectionListener): () => void;
+  };
   /**
    * Starts following the installed packs and settings. main.ts calls it
    * once StageView exists, so StageView hears such a change first. Only
@@ -183,13 +233,17 @@ export function createDemoMode({
   batch = (run) => {
     run();
   },
+  preview,
 }: DemoModeOptions): DemoMode {
   let on = false;
   let state: StateCode | null = null;
   /** The character in use while on; null: none installed. */
   let inUse: CharacterKey | null = null;
+  /** The editing page's draft (Story 5.3); memory only. */
+  let draft: DemoDraft | null = null;
   let watching = false;
   const listeners = new Set<DemoModeListener>();
+  const sectionListeners = new Set<DemoSectionListener>();
 
   function remembered(): CharacterKey | null {
     return settings.get().values.demoCharacter;
@@ -220,9 +274,69 @@ export function createDemoMode({
     };
   }
 
+  /**
+   * What saving the draft would make the character in use: only while on
+   * and for a draft of that character; null when `preview` is left out,
+   * answers null or throws (one line).
+   */
+  function previewNow(): StageDemo['preview'] {
+    if (
+      !on ||
+      inUse === null ||
+      draft === null ||
+      draft.characterKey !== inUse ||
+      preview === undefined
+    ) {
+      return null;
+    }
+    let values: DemoPreviewValues | null;
+    try {
+      values = preview(inUse, draft.ops);
+    } catch (error) {
+      log(`working out the demo preview failed (${errorCode(error)})`, 'error');
+      return null;
+    }
+    return values === null
+      ? null
+      : { characterKey: inUse, fixed: values.fixed, params: values.params };
+  }
+
+  function currentSection(): StageViewDemoSections {
+    return {
+      demo: {
+        on,
+        state: on ? state : null,
+        character: on ? inUse : null,
+        preview: previewNow(),
+      },
+    };
+  }
+
   let last = current();
+  let lastSection = currentSection();
+  let comparedSection = JSON.stringify(lastSection);
+
+  /** Works the `demo` section out again; tells its listeners when it changed. */
+  function publishSection(): void {
+    const next = currentSection();
+    const text = JSON.stringify(next);
+    if (text === comparedSection) {
+      return;
+    }
+    comparedSection = text;
+    lastSection = next;
+    // A Set's iteration skips a listener removed meanwhile, as notify()'s.
+    for (const listener of sectionListeners) {
+      try {
+        listener(next);
+      } catch (error) {
+        log(`a demo section listener failed (${errorCode(error)})`, 'error');
+      }
+    }
+  }
 
   function notify(): void {
+    publishSection();
     const next = current();
     if (sameView(next, last)) {
       return;
@@ -272,6 +386,7 @@ export function createDemoMode({
       if (key !== null) {
         remember(key);
       }
+      publishSection();
     });
     log(
       starting
@@ -288,9 +403,11 @@ export function createDemoMode({
     on = false;
     state = null;
     inUse = null;
+    draft = null;
     batch(() => {
       detection.setDemo(null);
       assigner.setDemo(null);
+      publishSection();
     });
     log(reason === undefined ? 'demo mode off' : `demo mode off: ${reason}`);
     notify();
@@ -319,6 +436,7 @@ export function createDemoMode({
         state = next;
         batch(() => {
           detection.setDemo(next);
+          publishSection();
         });
         notify();
         return;
@@ -345,6 +463,21 @@ export function createDemoMode({
 
     stop() {
       turnOff();
+    },
+
+    setDraft(next) {
+      draft = next;
+      publishSection();
+    },
+
+    section: {
+      get: () => lastSection,
+      onChange(listener) {
+        sectionListeners.add(listener);
+        return () => {
+          sectionListeners.delete(listener);
+        };
+      },
     },
 
     watch() {

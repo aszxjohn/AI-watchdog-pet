@@ -340,6 +340,24 @@ function applyOp(next: Record<string, unknown>, op: SettingsOp): void {
   }
 }
 
+/**
+ * `values` after `ops`, applied in order as a patch applies them (applyOp),
+ * to a copy: `values` is not changed. The answer is not checked against the
+ * schema (patch() does that before taking it), nor frozen. The character
+ * editing page's preview (Story 5.3) uses it to work out what saving a
+ * draft would give, without saving it.
+ */
+export function applySettingsOps(
+  values: SettingsValues,
+  ops: readonly SettingsOp[],
+): SettingsValues {
+  const next: Record<string, unknown> = { ...values };
+  for (const op of ops) {
+    applyOp(next, op);
+  }
+  return next as SettingsValues;
+}
+
 export function loadSettings({
   file,
   fs = nodeFs,
@@ -563,10 +581,7 @@ export function loadSettings({
           'warn',
         );
       }
-      const next: Record<string, unknown> = { ...values };
-      for (const op of ops) {
-        applyOp(next, op);
-      }
+      const next = applySettingsOps(values, ops);
       const parsed = settingsValuesSchema.safeParse(next);
       if (!parsed.success) {
         const fields = [

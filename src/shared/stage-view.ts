@@ -46,6 +46,10 @@ import { z } from './zod-setup';
  *   session plays. A change of a session and the change of `actors` it
  *   causes (a new actor, its state, its end), and a change of `pool` and
  *   the actors it adds or takes away, come in one delta;
+ * - `demo`: main/pool's demo mode (Story 5.3), whether it is on, its state
+ *   and character, and the character editing page's draft as that
+ *   character plays it (optional: left out reads as off). A switch of demo
+ *   mode and the change of `actors` it causes come in one delta;
  * - `packs`: main/packs (Story 3.2), the installed character packs;
  * - `packImport`: main/packs (Story 3.2), where the one import at a time
  *   is (reading, waiting for the user to confirm a replace, or its result);
@@ -399,6 +403,62 @@ export const stageCharactersSchema = z
 
 export type StageCharacters = z.infer<typeof stageCharactersSchema>;
 
+/**
+ * The character editing page's draft as the demo character plays it (Story
+ * 5.3): `characterKey`'s fixed parameters and parameters as saving the
+ * draft now would make them (the draft's ops applied to a copy of the
+ * settings, then effectiveFixed and effectiveParams). In the preview, a
+ * value that does not fit the declaration as it is now gives the declared
+ * default; the panel never sends such a draft (settings:patch refuses it
+ * whole). Never saved, never in `characters`.
+ */
+export const stageDemoPreviewSchema = z.strictObject({
+  characterKey: characterKeySchema,
+  fixed: stageFixedParamsSchema,
+  params: paramValuesSchema,
+});
+
+export type StageDemoPreview = z.infer<typeof stageDemoPreviewSchema>;
+
+/**
+ * `demo` (Story 5.3): demo mode as main/pool's demo mode runs it. `on`;
+ * `state`, the state the demo session shows (null while off); `character`,
+ * the character it plays (null while off, or on with no character
+ * installed); `preview`, the editing page's draft for that character, or
+ * null: off, no draft, or a draft of another character. Unlike the tray
+ * menu, it does not name the remembered character while off.
+ */
+export const stageDemoSchema = z
+  .strictObject({
+    on: z.boolean(),
+    state: stateCodeSchema.nullable(),
+    character: characterKeySchema.nullable(),
+    preview: stageDemoPreviewSchema.nullable(),
+  })
+  .refine(
+    (demo) =>
+      demo.on
+        ? demo.state !== null
+        : demo.state === null &&
+          demo.character === null &&
+          demo.preview === null,
+    {
+      message:
+        'demo mode on has a state; off, it has no state, character or preview',
+    },
+  )
+  .refine(
+    (demo) =>
+      demo.preview === null || demo.preview.characterKey === demo.character,
+    { message: 'the preview is of the character in use', path: ['preview'] },
+  );
+
+export type StageDemo = z.infer<typeof stageDemoSchema>;
+
+/**
+ * `demo` is optional (Story 5.3): a view without it (a renderer's test
+ * fixture, a source left out) reads as demo mode off.
+ */
 export const stageViewSchema = z.strictObject({
   settings: settingsStateSchema,
   displays: stageDisplaysSchema,
@@ -408,6 +468,7 @@ export const stageViewSchema = z.strictObject({
   adapters: stageAdaptersSchema,
   pool: stagePoolSchema,
   actors: stageActorsSchema,
+  demo: stageDemoSchema.exactOptional(),
   packs: stagePacksSchema,
   packImport: stagePackImportSchema,
   packExport: stagePackExportSchema,
@@ -459,6 +520,9 @@ export type StageViewPackExportSections = Pick<StageView, 'packExport'>;
 /** The section main/settings' characters source owns (Story 3.6). */
 export type StageViewCharactersSections = Pick<StageView, 'characters'>;
 
+/** The section main/pool's demo mode owns (Story 5.3); it always sends it. */
+export type StageViewDemoSections = Required<Pick<StageView, 'demo'>>;
+
 /** The answer to `stage-view:subscribe`: the whole view at `rev`. */
 export const stageViewSnapshotSchema = z.strictObject({
   rev: stageViewRevSchema,
@@ -482,6 +546,7 @@ export const stageViewSectionsSchema = z
     adapters: stageAdaptersSchema.exactOptional(),
     pool: stagePoolSchema.exactOptional(),
     actors: stageActorsSchema.exactOptional(),
+    demo: stageDemoSchema.exactOptional(),
     packs: stagePacksSchema.exactOptional(),
     packImport: stagePackImportSchema.exactOptional(),
     packExport: stagePackExportSchema.exactOptional(),

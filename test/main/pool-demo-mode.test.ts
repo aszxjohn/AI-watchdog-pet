@@ -1,6 +1,7 @@
 /**
  * main/pool's demo mode (FR21 as changed on 2026-11-24): the controller on
- * fakes, then wired as main.ts wires it (main/detection on a fake clock,
+ * fakes (with Story 5.3's draft and StageView `demo` section, in its I/O
+ * matrix), then wired as main.ts wires it (main/detection on a fake clock,
  * main/pool's assigner and store on a real assignments.json in a temp
  * folder, the tray's 示範模式 template clicked) through the case that
  * started it: a character on a real session, demo mode showing another.
@@ -17,6 +18,7 @@ import {
   DEMO_START_STATE,
   demoCharactersOf,
   type DemoCharacter,
+  type DemoModeOptions,
   type DemoModeView,
 } from '../../src/main/pool/demo-mode';
 import { loadPool } from '../../src/main/pool/store';
@@ -30,13 +32,18 @@ import {
   detectionEventSchema,
   type SessionKey,
 } from '../../src/shared/detection-events';
+import type { DemoDraft, DemoDraftOp } from '../../src/shared/demo';
 import type { CharacterKey, StagePack } from '../../src/shared/packs';
 import {
   SETTINGS_DEFAULTS,
   type SettingsPatch,
   type SettingsState,
 } from '../../src/shared/settings';
-import type { StageViewPacksSections } from '../../src/shared/stage-view';
+import {
+  stageDemoSchema,
+  type StageViewDemoSections,
+  type StageViewPacksSections,
+} from '../../src/shared/stage-view';
 import { STATE_CODES, type StateCode } from '../../src/shared/states';
 import { fakeClock } from '../helpers/fake-clock';
 
@@ -163,6 +170,7 @@ interface FakeOptions {
   readonly installed?: readonly StagePack[];
   readonly remembered?: CharacterKey | null;
   readonly watch?: boolean;
+  readonly preview?: DemoModeOptions['preview'];
 }
 
 /**
@@ -174,6 +182,7 @@ function onFakes({
   installed = [CONTRACT, DYNAMES_PACK],
   remembered = null,
   watch = true,
+  preview,
 }: FakeOptions = {}) {
   const calls: string[] = [];
   const settings = fakeSettings(remembered);
@@ -212,6 +221,7 @@ function onFakes({
         calls.push('batch ends');
       }
     },
+    ...(preview === undefined ? {} : { preview }),
   });
   if (watch) {
     demo.watch();
@@ -586,6 +596,280 @@ describe('demo mode', () => {
     demo.pickCharacter(DYNAMES);
 
     expect(heard).toStrictEqual([]);
+  });
+});
+
+/** The stage's fixed parameter defaults. */
+const FIXED = {
+  scale: 1,
+  inPool: true,
+  badges: true,
+  wander: {
+    enabled: true,
+    areas: [6, 7, 8],
+    activity: 'medium',
+    speed: 'medium',
+  },
+} as const;
+
+/**
+ * The character editing page's preview (Story 5.3) on fakes: `saved` is
+ * what main/settings holds for PROBE_ONE (scale and one parameter, `bob`);
+ * the stand-in for the characters' previewOf lays a draft's scale and
+ * `bob` ops over it, and answers null for any other character (as for one
+ * whose manifest cannot be read). Each section demo mode publishes goes
+ * into `calls`, after the fakes' own, as `section on|off <state>
+ * <character> <scale>/<bob>|-`.
+ */
+function previewFakes(options: FakeOptions = {}) {
+  const saved = { scale: 1, bob: 2 };
+  const previewed: string[] = [];
+  const fakes = onFakes({
+    ...options,
+    preview: (key: CharacterKey, ops: readonly DemoDraftOp[]) => {
+      previewed.push(key);
+      if (key !== PROBE_ONE) {
+        return null;
+      }
+      let { scale, bob } = saved;
+      for (const op of ops) {
+        if (op.op === 'setFixed' && op.param === 'scale') {
+          scale = op.value ?? saved.scale;
+        }
+        if (op.op === 'setParam' && op.key === 'bob') {
+          bob = typeof op.value === 'number' ? op.value : saved.bob;
+        }
+      }
+      return { fixed: { ...FIXED, scale }, params: { bob } };
+    },
+  });
+  const sections: StageViewDemoSections[] = [];
+  fakes.demo.section.onChange((section) => {
+    sections.push(section);
+    const { on, state, character, preview } = section.demo;
+    fakes.calls.push(
+      `section ${on ? 'on' : 'off'} ${String(state)} ${String(character)} ${
+        preview === null
+          ? '-'
+          : `${preview.fixed.scale}/${String(preview.params.bob)}`
+      }`,
+    );
+  });
+  return { ...fakes, saved, previewed, sections };
+}
+
+/** A draft of `key` with scale `scale` and, when given, `bob`. */
+function draftOf(key: CharacterKey, scale: number, bob?: number): DemoDraft {
+  return {
+    characterKey: key,
+    ops: [
+      { op: 'setFixed', characterKey: key, param: 'scale', value: scale },
+      ...(bob === undefined
+        ? []
+        : [
+            {
+              op: 'setParam' as const,
+              characterKey: key,
+              key: 'bob',
+              value: bob,
+            },
+          ]),
+    ],
+  };
+}
+
+describe('I/O matrix', () => {
+  it('開始預覽: picking a character while off turns the demo section on, 休息中, that character, no preview yet, in the batch that clears the stage', () => {
+    const { demo, calls } = previewFakes();
+    expect(demo.section.get()).toStrictEqual({
+      demo: { on: false, state: null, character: null, preview: null },
+    });
+
+    demo.pickCharacter(PROBE_ONE);
+
+    expect(calls).toStrictEqual([
+      'batch begins',
+      `assigner ${PROBE_ONE}`,
+      'detection idle',
+      `remember ${PROBE_ONE}`,
+      `section on idle ${PROBE_ONE} -`,
+      'batch ends',
+    ]);
+    expect(demo.section.get()).toStrictEqual({
+      demo: { on: true, state: 'idle', character: PROBE_ONE, preview: null },
+    });
+    expect(stageDemoSchema.safeParse(demo.section.get().demo).success).toBe(
+      true,
+    );
+  });
+
+  it('即時反映: each draft of the character in use shows as its preview at once, in place of the one before; the same draft again tells nothing; nothing is saved', () => {
+    const { demo, calls, settings } = previewFakes();
+    demo.pickCharacter(PROBE_ONE);
+    calls.length = 0;
+
+    demo.setDraft(draftOf(PROBE_ONE, 1.2, 4));
+    demo.setDraft(draftOf(PROBE_ONE, 1.5));
+    demo.setDraft(draftOf(PROBE_ONE, 1.5));
+
+    expect(calls).toStrictEqual([
+      `section on idle ${PROBE_ONE} 1.2/4`,
+      `section on idle ${PROBE_ONE} 1.5/2`,
+    ]);
+    expect(demo.section.get().demo.preview).toStrictEqual({
+      characterKey: PROBE_ONE,
+      fixed: { ...FIXED, scale: 1.5 },
+      params: { bob: 2 },
+    });
+    expect(stageDemoSchema.safeParse(demo.section.get().demo).success).toBe(
+      true,
+    );
+    // The one patch is the remembered character's.
+    expect(settings.patches.map((patch) => patch.ops)).toStrictEqual([
+      [{ op: 'set', field: 'demoCharacter', value: PROBE_ONE }],
+    ]);
+  });
+
+  it('回到已存值: a null draft takes the preview away', () => {
+    const { demo, calls } = previewFakes();
+    demo.pickCharacter(PROBE_ONE);
+    demo.setDraft(draftOf(PROBE_ONE, 1.2));
+    calls.length = 0;
+
+    demo.setDraft(null);
+
+    expect(calls).toStrictEqual([`section on idle ${PROBE_ONE} -`]);
+    expect(demo.section.get().demo.preview).toBeNull();
+  });
+
+  it('草稿不屬於演出角色: a draft of another character than the one in use has no preview; switching to its character shows it, switching away hides it', () => {
+    const { demo, calls, previewed } = previewFakes();
+    demo.pickCharacter(PROBE_TWO);
+    calls.length = 0;
+
+    demo.setDraft(draftOf(PROBE_ONE, 1.2));
+    expect(calls).toStrictEqual([]);
+    expect(previewed).toStrictEqual([]);
+    expect(demo.section.get().demo.preview).toBeNull();
+
+    demo.pickCharacter(PROBE_ONE);
+    expect(demo.section.get().demo).toMatchObject({
+      character: PROBE_ONE,
+      preview: { characterKey: PROBE_ONE, fixed: { scale: 1.2 } },
+    });
+
+    demo.pickCharacter(PROBE_TWO);
+    expect(demo.section.get().demo).toMatchObject({
+      character: PROBE_TWO,
+      preview: null,
+    });
+  });
+
+  it('切狀態: a state picked while previewing reaches the section in the batch that shows it; the preview stays', () => {
+    const { demo, calls } = previewFakes();
+    demo.pickCharacter(PROBE_ONE);
+    demo.setDraft(draftOf(PROBE_ONE, 1.2, 4));
+    calls.length = 0;
+
+    demo.pickState('working');
+
+    expect(calls).toStrictEqual([
+      'batch begins',
+      'detection working',
+      `section on working ${PROBE_ONE} 1.2/4`,
+      'batch ends',
+    ]);
+  });
+
+  it('儲存: a settings change works the preview out again, telling only a section that differs; the page then sends null and the saved values stand', () => {
+    const { demo, calls, settings, saved } = previewFakes();
+    demo.pickCharacter(PROBE_ONE);
+    demo.setDraft(draftOf(PROBE_ONE, 1.2));
+    calls.length = 0;
+
+    // Saving the draft: the scale is saved, settings change.
+    saved.scale = 1.2;
+    settings.patch({
+      baseRev: settings.get().rev,
+      ops: [{ op: 'set', field: 'canvasDisplayId', value: 2 }],
+    });
+    expect(calls).toStrictEqual(['remember ' + PROBE_ONE]);
+
+    // A settings change the preview reads.
+    saved.bob = 6;
+    settings.patch({
+      baseRev: settings.get().rev,
+      ops: [{ op: 'set', field: 'canvasDisplayId', value: 3 }],
+    });
+    expect(calls.at(-1)).toBe(`section on idle ${PROBE_ONE} 1.2/6`);
+
+    demo.setDraft(null);
+    expect(calls.at(-1)).toBe(`section on idle ${PROBE_ONE} -`);
+  });
+
+  it('結束: turning demo mode off ends the section in the batch that gives the stage back, and drops the draft: on again, the character has no preview', () => {
+    const { demo, calls } = previewFakes();
+    demo.pickCharacter(PROBE_ONE);
+    demo.setDraft(draftOf(PROBE_ONE, 1.2));
+    calls.length = 0;
+
+    demo.stop();
+
+    expect(calls).toStrictEqual([
+      'batch begins',
+      'detection null',
+      'assigner off',
+      'section off null null -',
+      'batch ends',
+    ]);
+    expect(demo.section.get()).toStrictEqual({
+      demo: { on: false, state: null, character: null, preview: null },
+    });
+
+    demo.pickCharacter(PROBE_ONE);
+    expect(demo.section.get().demo.preview).toBeNull();
+  });
+
+  it('結束: the character in use leaving turns the section off too', () => {
+    const { demo, packs } = previewFakes();
+    demo.pickCharacter(PROBE_ONE);
+    demo.setDraft(draftOf(PROBE_ONE, 1.2));
+
+    packs.update([{ ...CONTRACT, characters: [CONTRACT.characters[1]!] }]);
+
+    expect(demo.section.get().demo).toStrictEqual({
+      on: false,
+      state: null,
+      character: null,
+      preview: null,
+    });
+  });
+
+  it('a preview that cannot be worked out (character not installed, or previewOf throws, logged) leaves no preview; demo mode goes on', () => {
+    const throwing = onFakes({
+      preview: () => {
+        throw new Error('manifest gone');
+      },
+    });
+    throwing.demo.pickCharacter(PROBE_ONE);
+    throwing.demo.setDraft(draftOf(PROBE_ONE, 1.2));
+    expect(throwing.demo.section.get().demo).toMatchObject({
+      on: true,
+      preview: null,
+    });
+    expect(poolLines()).toContain(
+      '[pool] working out the demo preview failed (Error)',
+    );
+
+    const { demo, previewed } = previewFakes();
+    demo.pickCharacter(PROBE_TWO);
+    demo.setDraft(draftOf(PROBE_TWO, 1.2));
+    expect(previewed).toStrictEqual([PROBE_TWO]);
+    expect(demo.section.get().demo).toMatchObject({
+      on: true,
+      character: PROBE_TWO,
+      preview: null,
+    });
   });
 });
 

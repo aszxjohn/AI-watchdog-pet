@@ -2,13 +2,18 @@
  * The 角色編輯 page (Story 5.1, and its 角色包參數 of Story 5.2), in real
  * Electron: the production build (`.vite/`, from scripts/e2e-build.mjs)
  * launched by Playwright's `_electron` with a temporary HOME and userData,
- * the probe pack (the contract test pack under the probe's id) handed over
- * as a launch argument and imported once ready. It covers what only
+ * the probe pack (the contract test pack under the probe's id, with its own
+ * entry: the canvas draws its actor) handed over as a launch argument and
+ * imported once ready. It covers what only
  * App.tsx's wiring does: 儲存 reaching main/settings (the fixed parameters,
  * then the pack's: a checkbox, a slider, a drop-down and asset radio
  * buttons whose thumbnails load from `pack://`, and a pack parameter's
- * 還原預設), and a URL change held back while the page has unsaved changes
- * (留下 puts the URL back, 放棄 goes).
+ * 還原預設), a URL change held back while the page has unsaved changes
+ * (留下 puts the URL back, 放棄 goes), and 在畫面上預覽 (Story 5.3): demo
+ * mode playing the character, an unsaved 大小 reaching StageView's
+ * `demo.preview` and an unsaved 名牌與標記 the canvas (the overlay's
+ * `drawnBadges`) while the saved values stay, 放棄修改 bringing the canvas
+ * back to them, and 結束預覽.
  *
  * The URL fragment is set from the page, as the navigation links and the
  * tray menu do. Panel controls get a dispatched click (see crash.spec.ts:
@@ -27,12 +32,16 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {
   BADGES_LABEL,
+  DISCARD_LABEL,
   LEAVE_DISCARD_LABEL,
   LEAVE_QUESTION,
   LEAVE_STAY_LABEL,
   PACK_PARAMS_HEADING,
+  PREVIEW_LABEL,
+  PREVIEWING_TEXT,
   RESET_LABEL,
   SCALE_LABEL,
+  STOP_PREVIEW_LABEL,
   WANDER_ACTIVITY_LABEL,
   WANDER_ACTIVITY_TEXTS,
   WANDER_AREA_NAMES,
@@ -44,14 +53,14 @@ import {
 import { SAVE_LABEL } from '../../src/panels/timing-fields';
 import { characterKey, packFileUrl } from '../../src/shared/packs';
 import { characterPageHash, panelPageHash } from '../../src/shared/panels';
+import { contractPackFiles } from '../helpers/awpet';
 import {
   closeStage,
-  HEALTHY_FRAME,
   LAUNCH_TIMEOUT_MS,
   launchStage,
   makeDirs,
   PROBE_PACK_ID,
-  probeEntryWithFrame,
+  readOverlayData,
   readStageView,
   removeDirs,
   WINDOW_TIMEOUT_MS,
@@ -65,6 +74,9 @@ const KEY = characterKey(PROBE_PACK_ID, 'probe-one');
 
 /** How long the import of the launch argument may take. */
 const INSTALL_TIMEOUT_MS = 30_000;
+
+/** How long the canvas may take to draw a change (stage.spec.ts's too). */
+const DRAWN_TIMEOUT_MS = 20_000;
 
 test.describe.configure({ mode: 'serial' });
 
@@ -110,7 +122,8 @@ test.beforeAll(async () => {
   dirs = makeDirs();
   const awpet = await writeProbePack(
     dirs.root,
-    probeEntryWithFrame(HEALTHY_FRAME),
+    // The contract pack's entry, which draws: 在畫面上預覽 reads the canvas.
+    String(contractPackFiles().get('entry.js')),
   );
   app = await launchStage(dirs, awpet);
   panels = await windowAt(app, 'app://panels/');
@@ -335,4 +348,86 @@ test('改包參數後儲存（下拉）: 心情 set to busy on probe-two, then �
       };
     })
     .toStrictEqual({ mood: 'busy', source: 'user' });
+});
+
+test('在畫面上預覽: 在畫面上預覽 plays the character with demo mode; 大小 moved to 110% shows in StageView’s demo.preview and 名牌與標記 turned on on the canvas at once, while `characters` and the settings stay as saved; 放棄修改 brings the canvas back to the saved values; 結束預覽 turns demo mode off', async () => {
+  await goTo(characterPageHash(KEY));
+  await expect(shownPage()).toHaveAttribute('data-page', 'character');
+  await expect(leaveQuestion()).toHaveCount(0);
+  expect((await readStageView(panels)).view.demo?.on).toBe(false);
+
+  await press(panels.getByRole('button', { name: PREVIEW_LABEL }));
+  await expect
+    .poll(async () => {
+      const { demo } = (await readStageView(panels)).view;
+      return { on: demo?.on, character: demo?.character, state: demo?.state };
+    })
+    .toStrictEqual({ on: true, character: KEY, state: 'idle' });
+  const previewing = panels.getByText(PREVIEWING_TEXT, { exact: true });
+  await expect(previewing).toBeVisible();
+  // Read after the pick, which remembers the character (settings rev + 1).
+  const playing = (await readStageView(panels)).view;
+  expect(playing.characters[KEY]?.fixed.scale).toBe(1);
+
+  const slider = panels.getByRole('slider', { name: SCALE_LABEL });
+  await expect(slider).toHaveAttribute('aria-valuetext', '100%');
+  await slider.press('ArrowRight');
+  await expect(slider).toHaveAttribute('aria-valuetext', '110%');
+  await expect
+    .poll(async () => {
+      const { view } = await readStageView(panels);
+      return {
+        preview: view.demo?.preview?.fixed.scale,
+        saved: view.characters[KEY]?.fixed.scale,
+        rev: view.settings.rev,
+      };
+    })
+    .toStrictEqual({ preview: 1.1, saved: 1, rev: playing.settings.rev });
+
+  // The canvas draws the draft: 名牌與標記, saved off by the first test,
+  // turned on unsaved shows the preview actor's name tag at once.
+  const overlay = await windowAt(app, 'app://overlay/');
+  /** What the canvas draws, and the saved 名牌與標記 and preview. */
+  const drawnNow = async () => {
+    const data = await readOverlayData(overlay);
+    const { view } = await readStageView(panels);
+    return {
+      actors: data.drawnActors,
+      badges: data.drawnBadges,
+      saved: view.characters[KEY]?.fixed.badges,
+      preview: view.demo?.preview?.fixed.badges ?? null,
+    };
+  };
+  await expect
+    .poll(drawnNow, { timeout: DRAWN_TIMEOUT_MS })
+    .toStrictEqual({ actors: '1', badges: '0', saved: false, preview: false });
+  const badges = panels.getByRole('checkbox', { name: BADGES_LABEL });
+  await expect(badges).not.toBeChecked();
+  await press(badges);
+  await expect(badges).toBeChecked();
+  await expect
+    .poll(drawnNow, { timeout: DRAWN_TIMEOUT_MS })
+    .toStrictEqual({ actors: '1', badges: '1', saved: false, preview: true });
+
+  // 放棄修改: the preview goes, the canvas draws the saved values again.
+  const discard = panels.getByRole('button', {
+    name: DISCARD_LABEL,
+    exact: true,
+  });
+  await press(discard);
+  await expect
+    .poll(drawnNow, { timeout: DRAWN_TIMEOUT_MS })
+    .toStrictEqual({ actors: '1', badges: '0', saved: false, preview: null });
+  await expect(slider).toHaveAttribute('aria-valuetext', '100%');
+
+  await press(panels.getByRole('button', { name: STOP_PREVIEW_LABEL }));
+  await expect
+    .poll(async () => (await readStageView(panels)).view.demo)
+    .toStrictEqual({ on: false, state: null, character: null, preview: null });
+  await expect(
+    panels.getByRole('button', { name: STOP_PREVIEW_LABEL }),
+  ).toHaveCount(0);
+  await expect(
+    panels.getByRole('button', { name: PREVIEW_LABEL }),
+  ).toBeEnabled();
 });

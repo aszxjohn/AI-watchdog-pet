@@ -536,6 +536,30 @@ body {
   font: inherit;
 }
 
+/*
+ * 角色編輯 › the preview bar (Story 5.3), between the picker and the
+ * fields: 在畫面上預覽, then 預覽中, 狀態 and 結束預覽 while previewing.
+ */
+.character-preview {
+  margin-bottom: 16px;
+}
+
+.character-preview-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.character-preview-controls select {
+  font: inherit;
+}
+
+/* Kept while empty: a live region must exist before it speaks. */
+.character-preview-status {
+  color: var(--accent);
+}
+
 .character-field {
   display: grid;
   grid-template-columns: 9em minmax(12em, auto) 1fr auto;

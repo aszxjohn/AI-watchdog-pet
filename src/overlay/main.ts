@@ -59,6 +59,7 @@ import 'pixi.js/unsafe-eval';
 import './index.css';
 import { Application, Assets, Container, type Ticker } from 'pixi.js';
 import { PRELOAD_API_KEY } from '../shared/constants';
+import { withDemoPreview } from '../shared/demo';
 import type { OverlayApi, PreloadHost } from '../shared/preload-api';
 import type { StageView } from '../shared/stage-view';
 import { createCanvasInput } from './canvas-input';
@@ -387,7 +388,7 @@ void startOverlay({
       canvas === null
         ? 'none'
         : `${canvas.bounds.width}x${canvas.bounds.height}`;
-    view = snapshot.view;
+    view = withDemoPreview(snapshot.view);
     looks?.onView(view);
     packHost?.onView(view);
     context.onView(view);

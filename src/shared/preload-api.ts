@@ -1,4 +1,5 @@
 import type { PRELOAD_API_KEY } from './constants';
+import type { DemoDraft } from './demo';
 import type { SessionKey } from './detection-events';
 import type {
   CanvasGpuState,
@@ -12,6 +13,10 @@ import type {
   canvasGpu,
   canvasReady,
   canvasSetHover,
+  demoPickCharacter,
+  demoPickState,
+  demoSetDraft,
+  demoStop,
   packsChoose,
   packsConfirm,
   packsExport,
@@ -27,9 +32,11 @@ import type {
   settingsGet,
   settingsPatch,
 } from './ipc';
+import type { CharacterKey } from './packs';
 import type { PackLogEntry, PackRuntimeFailure } from './sandbox';
 import type { SettingsPatch } from './settings';
 import type { StageViewSnapshot } from './stage-view';
+import type { StateCode } from './states';
 
 /** StageView as both renderers see it (src/preload/stage-view.ts). */
 export interface StageViewApi {
@@ -92,6 +99,33 @@ export interface PanelsApi {
      * through StageView's `pool` section.
      */
     setLockOn(on: boolean): Promise<IpcResult<IpcData<typeof poolSetLockOn>>>;
+  };
+  /**
+   * Demo mode, for the character editing page's 在畫面上預覽 (Story 5.3).
+   * Each answers null; the outcome comes back through StageView's `demo`
+   * section; do not update local state from the reply.
+   */
+  readonly demo: {
+    /**
+     * Shows the character at `characterKey` from 休息中, turning demo mode
+     * on (clearing the stage) if it is off, and remembers it.
+     */
+    pickCharacter(
+      characterKey: CharacterKey,
+    ): Promise<IpcResult<IpcData<typeof demoPickCharacter>>>;
+    /** Shows `state` on the demo session; nothing while demo mode is off. */
+    pickState(
+      state: StateCode,
+    ): Promise<IpcResult<IpcData<typeof demoPickState>>>;
+    /** Turns demo mode off, as the tray's 關閉 does. */
+    stop(): Promise<IpcResult<IpcData<typeof demoStop>>>;
+    /**
+     * The page's unsaved draft, or null for none: kept in main's memory
+     * only, shown as `demo.preview` while demo mode plays its character.
+     */
+    setDraft(
+      draft: DemoDraft | null,
+    ): Promise<IpcResult<IpcData<typeof demoSetDraft>>>;
   };
   readonly packs: {
     /**

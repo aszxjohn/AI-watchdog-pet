@@ -42,6 +42,14 @@
  *   editing page.
  * - Worked out again only when the settings values or the installed packs
  *   change; listeners hear only a result that differs.
+ * - previewOf (Story 5.3): one character's fixed parameters and parameters
+ *   as saving the character editing page's draft would make them, for
+ *   main/pool's demo mode (StageView `demo.preview`): the draft's ops
+ *   applied to a copy of the settings values (main/settings' store's
+ *   applySettingsOps), then the same rules as above. In the preview, a
+ *   value that does not fit the declaration as it is now gives the
+ *   declared default; the panel never sends such a draft (settings:patch
+ *   refuses it whole). Nothing is saved and the section does not change.
  * - It follows settings and packs through watch(), which main.ts calls
  *   right after createStageView, as main/pool's assigner does with
  *   watchPool(): StageView hears a packs change first, so a new character
@@ -51,6 +59,7 @@
  *
  * Log lines carry pack ids, codes and counts, never a character's values.
  */
+import type { DemoDraftOp, DemoPreviewValues } from '../../shared/demo';
 import {
   isValidParamValue,
   type PackCharacter,
@@ -82,6 +91,7 @@ import type {
   StageViewPacksSections,
 } from '../../shared/stage-view';
 import { errorCode, logEvent, type ConsoleLevel } from '../log/run-log';
+import { applySettingsOps } from './store';
 
 export type CharactersListener = (
   sections: StageViewCharactersSections,
@@ -139,6 +149,20 @@ export interface CharactersSource {
    * handler asks it before a `setParam` reaches the store.
    */
   isValidParam(characterKey: string, key: string, value: unknown): boolean;
+  /**
+   * Character `characterKey`'s fixed parameters and parameters as saving
+   * `ops` would make them (Story 5.3): `ops` applied to a copy of the
+   * current settings values, then effectiveFixed and effectiveParams by its
+   * manifest as it is now; null when it is not installed or its pack does
+   * not fit this stage. A value that does not fit the declaration gives the
+   * declared default here, where settings:patch would refuse it whole (the
+   * panel never sends such a draft). Ops for other characters change
+   * nothing here. Nothing is saved, and the section does not change.
+   */
+  previewOf(
+    characterKey: string,
+    ops: readonly DemoDraftOp[],
+  ): DemoPreviewValues | null;
 }
 
 function log(message: string, level: ConsoleLevel = 'info'): void {
@@ -387,6 +411,22 @@ function charactersOf(
   return Object.freeze(Object.fromEntries(entries)) as StageCharacters;
 }
 
+/** The manifest character at `key` in `manifests`, or undefined. */
+function characterAt(
+  manifests: ReadonlyMap<string, ReadPack>,
+  key: string,
+): PackCharacter | undefined {
+  for (const [packId, { manifest }] of manifests) {
+    const found = manifest.characters.find(
+      (character) => characterKey(packId, character.id) === key,
+    );
+    if (found !== undefined) {
+      return found;
+    }
+  }
+  return undefined;
+}
+
 /** Each character of `manifests`' declarations, by character key. */
 function declsOf(
   manifests: ReadonlyMap<string, ReadPack>,
@@ -483,6 +523,24 @@ export function createCharacters({
     isValidParam(character, key, value) {
       const decl = decls.get(character)?.find((each) => each.key === key);
       return decl !== undefined && isValidParamValue(decl, value);
+    },
+
+    previewOf(key, ops) {
+      const character = characterAt(manifests, key);
+      if (character === undefined) {
+        return null;
+      }
+      const next = applySettingsOps(settings.get().values, ops);
+      return {
+        fixed: effectiveFixed(
+          character.defaults,
+          ownEntry(next.fixedOverrides, key),
+        ),
+        params: effectiveParams(
+          character.params,
+          ownEntry(next.paramOverrides, key),
+        ),
+      };
     },
   };
 }
