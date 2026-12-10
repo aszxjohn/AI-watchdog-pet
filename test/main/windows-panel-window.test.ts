@@ -13,6 +13,7 @@ import {
 import type { WindowsEnvironment } from '../../src/main/windows/environment';
 import {
   createPanelWindows,
+  panelTargetUrl,
   panelUrl,
   panelWindowOptions,
   PRELOAD_BUNDLES,
@@ -290,6 +291,87 @@ describe('opening the panel', () => {
     }
     expect(win().loaded).toHaveLength(2);
     expect(unhandled).not.toHaveBeenCalled();
+  });
+});
+
+// Story 4.3: a character's menu opens its editing page or its session.
+describe("openTarget (a character's menu)", () => {
+  it.each([
+    [
+      { page: 'character', character: 'sample-pack/unit-a' },
+      'app://panels/index.html#/character/sample-pack/unit-a',
+    ],
+    [
+      { page: 'sessions', session: 'codex:s1' },
+      'app://panels/index.html#/sessions/codex%3As1',
+    ],
+    [{ page: 'sessions' }, 'app://panels/index.html#/sessions'],
+  ] as const)('packaged: %j -> %s', (target, url) => {
+    expect(panelTargetUrl(target, PACKAGED)).toBe(url);
+  });
+
+  it("dev: a session is encoded in the dev server URL's fragment", () => {
+    expect(
+      panelTargetUrl({ page: 'sessions', session: 'cursor:a/b#c' }, DEV),
+    ).toBe(`${DEV_URL}/#/sessions/cursor%3Aa%2Fb%23c`);
+  });
+
+  it('opens a new panel on the target, logging the page only', () => {
+    const { panels, dock, win } = setup();
+    panels.openTarget({ page: 'sessions', session: 'codex:s1' });
+    expect(FakeWindow.created).toHaveLength(1);
+    expect(win().loaded).toStrictEqual([
+      'app://panels/index.html#/sessions/codex%3As1',
+    ]);
+    expect(dock.panelOpened).toHaveBeenCalledOnce();
+    expect(lines(info)).toStrictEqual(['[windows] panel opened on sessions']);
+  });
+
+  it('switches the open panel to the target and brings it to the front', () => {
+    const { panels, win } = setup();
+    panels.open('sessions');
+    const first = win();
+    info.mockClear();
+
+    panels.openTarget({ page: 'character', character: 'sample-pack/unit-a' });
+
+    expect(FakeWindow.created).toHaveLength(1);
+    expect(first.loaded).toStrictEqual([
+      'app://panels/index.html#/sessions',
+      'app://panels/index.html#/character/sample-pack/unit-a',
+    ]);
+    expect(first.calls).toStrictEqual(['show', 'focus']);
+    expect(lines(info)).toStrictEqual([
+      '[windows] panel switched to character',
+    ]);
+  });
+
+  it('marks another session on the same page by loading its URL', () => {
+    const { panels, win } = setup();
+    panels.openTarget({ page: 'sessions', session: 'codex:s1' });
+    panels.openTarget({ page: 'sessions', session: 'codex:s2' });
+    expect(win().loaded).toStrictEqual([
+      'app://panels/index.html#/sessions/codex%3As1',
+      'app://panels/index.html#/sessions/codex%3As2',
+    ]);
+  });
+
+  it('only brings it to the front when it already shows that URL', () => {
+    const { panels, win } = setup();
+    panels.openTarget({ page: 'sessions', session: 'codex:s1' });
+    panels.openTarget({ page: 'sessions', session: 'codex:s1' });
+    expect(win().loaded).toHaveLength(1);
+    expect(win().calls).toStrictEqual(['show', 'focus']);
+  });
+
+  it('open(page) is openTarget({ page })', () => {
+    const { panels, win } = setup();
+    panels.openTarget({ page: 'packs' });
+    panels.open('packs');
+    expect(win().loaded).toStrictEqual(['app://panels/index.html#/packs']);
+    expect(panelUrl('packs', PACKAGED)).toBe(
+      panelTargetUrl({ page: 'packs' }, PACKAGED),
+    );
   });
 });
 

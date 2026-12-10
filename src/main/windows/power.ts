@@ -1,8 +1,10 @@
 /**
  * Sleep and screen lock (AD-14): main/windows follows Electron's
  * powerMonitor and keeps the StageView `power` section up to date, logging
- * one line per event. Nothing pauses yet: there is no world tick until
- * Story 3.6, which reads this section.
+ * one line per event. overlay/world reads the section and does not tick
+ * while the system is asleep or the screen locked (Story 3.6). Each update
+ * spreads the section as it is, so its `paused` (暫停, Story 4.3, set by
+ * main.ts) stays as it was.
  *
  * `lock-screen` and `unlock-screen` come on macOS and Windows only; on Linux
  * `locked` stays false. An app started while the screen is locked hears no

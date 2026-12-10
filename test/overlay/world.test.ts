@@ -1,7 +1,7 @@
 /**
- * overlay/world (Story 3.6): the tick (with a fake clock), its pause, its
- * time and events; the row the actors stand in; which state a pack gets;
- * the canvas resolution.
+ * overlay/world (Story 3.6): the tick (with a fake clock), its pause (暫停
+ * too, Story 4.3), its time and events; the row the actors stand in;
+ * which state a pack gets; the canvas resolution.
  */
 import { describe, expect, it, vi } from 'vitest';
 import { rowLayout } from '../../src/overlay/world/layout';
@@ -24,6 +24,9 @@ import type { StageView } from '../../src/shared/stage-view';
 import { fakeClock } from '../helpers/fake-clock';
 
 const AWAKE = { suspended: false, locked: false };
+
+/** 暫停 (Story 4.3): awake and unlocked, the characters paused. */
+const PAUSED = { suspended: false, locked: false, paused: true };
 
 function view(
   actorIds: readonly string[],
@@ -135,6 +138,40 @@ describe('I/O matrix', () => {
       { type: 'enter', actorId: 'b1' },
     ]);
   });
+
+  it('選暫停: power.paused stops the world at once, awake and unlocked: no tick (so no frame), t standing still', () => {
+    const t = setup();
+    t.world.onView(view(['a1']));
+    t.clock.advance(TICK_MS * 3);
+    const before = t.ticks.length;
+    const stoodAt = t.world.time();
+    expect(t.world.running()).toBe(true);
+
+    t.world.onView(view(['a1'], PAUSED));
+    t.clock.advance(60_000);
+
+    expect(t.ticks).toHaveLength(before);
+    expect(t.world.running()).toBe(false);
+    expect(t.world.time()).toBe(stoodAt);
+  });
+
+  it('選顯示: paused false (as main sets it) ticks again, t taking up where it stood', () => {
+    const t = setup();
+    t.world.onView(view(['a1']));
+    t.clock.advance(TICK_MS * 3);
+    t.world.onView(view(['a1'], PAUSED));
+    t.clock.advance(60_000);
+    const before = t.ticks.length;
+    const stoodAt = t.world.time();
+
+    t.world.onView(view(['a1'], { ...PAUSED, paused: false }));
+    t.clock.advance(0);
+
+    expect(t.ticks).toHaveLength(before + 1);
+    expect(t.ticks.at(-1)?.t).toBe(stoodAt);
+    t.clock.advance(TICK_MS);
+    expect(t.ticks.at(-1)?.t).toBeCloseTo(stoodAt + TICK_MS, 6);
+  });
 });
 
 describe('createWorld', () => {
@@ -233,10 +270,12 @@ describe('createWorld', () => {
     expect(logError).toHaveBeenCalledTimes(3);
   });
 
-  it('isPaused: asleep or locked', () => {
+  it('isPaused: asleep, locked or paused (暫停, Story 4.3)', () => {
     expect(isPaused(AWAKE)).toBe(false);
     expect(isPaused({ suspended: true, locked: false })).toBe(true);
     expect(isPaused({ suspended: false, locked: true })).toBe(true);
+    expect(isPaused(PAUSED)).toBe(true);
+    expect(isPaused({ ...PAUSED, paused: false })).toBe(false);
   });
 
   it('tickEvents: enters in the order given, then leaves in the order they were', () => {

@@ -2,8 +2,8 @@
  * overlay/renderer (Stories 3.6 to 3.9): what is drawn each display
  * frame (buildScene: placing, mapping, the latest draws, the placeholder,
  * a pack in trouble, the badges, clipping, order, the areas that take the
- * mouse), the missing-character log, and the texture store with a fake
- * backend.
+ * mouse, nothing while paused), the missing-character log, and the
+ * texture store with a fake backend.
  */
 import { describe, expect, it, vi } from 'vitest';
 import { packLook, type PackLook } from '../../src/overlay/looks';
@@ -143,6 +143,8 @@ interface Setup {
   looks?: Record<string, PackLook>;
   draws?: Record<string, PackDraw>;
   canvas?: StageView['canvas'];
+  /** Awake, unlocked and not paused by default. */
+  power?: StageView['power'];
   /** Whether a texture is there; all are, by default. */
   ready?: SceneInput['ready'];
   /** The packs in trouble (Story 3.9); none by default. */
@@ -165,11 +167,12 @@ function input({
     scaleFactor: 2,
     fallback: false,
   },
+  power = { suspended: false, locked: false },
   ready = () => true,
   troubled = [],
 }: Setup): SceneInput {
   return {
-    view: { actors, characters, packs: { installed }, canvas },
+    view: { actors, characters, packs: { installed }, canvas, power },
     look: (packId) => looks[packId],
     draw: (packId) => draws[packId],
     ready,
@@ -768,6 +771,40 @@ describe('I/O matrix', () => {
         }),
       ).actors,
     ).toStrictEqual([]);
+  });
+});
+
+// Story 4.3: 暫停 (StageView's power.paused).
+describe('I/O matrix', () => {
+  it('選暫停: power.paused draws nothing and nothing takes the mouse, a placeholder (always on screen otherwise) and the badges included; paused false is as without it', () => {
+    const setup: Setup = {
+      actors: [
+        actor('a1', `${ALPHA}/probe-one`, 'working'),
+        actor('b1', `${BRAVO}/probe-one`, 'approval'),
+      ],
+      draws: { [ALPHA]: drawOf({ a1: [SPRITE] }) },
+    };
+    const awake = { suspended: false, locked: false };
+    const scene = buildScene(input(setup));
+    // What 暫停 is to take away: both drawn, one in the placeholder, each
+    // with its badge, both taking the mouse.
+    expect(scene.actors.map((each) => each.actorId)).toStrictEqual([
+      'a1',
+      'b1',
+    ]);
+    expect(scene.actors.some(hasPlaceholder)).toBe(true);
+    expect(scene.actors.every((each) => each.badge !== undefined)).toBe(true);
+    expect(scene.areas).toHaveLength(2);
+
+    const paused = buildScene(
+      input({ ...setup, power: { ...awake, paused: true } }),
+    );
+    expect(paused.actors).toStrictEqual([]);
+    expect(paused.areas).toStrictEqual([]);
+
+    expect(
+      buildScene(input({ ...setup, power: { ...awake, paused: false } })),
+    ).toStrictEqual(scene);
   });
 });
 

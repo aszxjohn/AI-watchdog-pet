@@ -21,6 +21,7 @@ import {
   RELEASED_LABEL,
   SESSION_COLUMNS,
   sessionActionErrorText,
+  sessionRowClass,
   sessionRows,
   SESSIONS_HEADING,
   sessionToolbar,
@@ -1032,5 +1033,41 @@ describe('adapterRows', () => {
     expect(adapterRows({ adapters: [] })).toStrictEqual([]);
     expect(NO_ADAPTERS_TEXT).toBe('目前沒有執行中的轉接器');
     expect(ADAPTERS_HEADING).toBe('轉接器');
+  });
+});
+
+describe('I/O matrix', () => {
+  const sessions = [
+    session({ sessionKey: 'codex:a', source: 'codex', displayName: 'a' }),
+    session({ sessionKey: 'codex:b', source: 'codex', displayName: 'b' }),
+  ];
+
+  /** Each row's classes with `selected` named by the URL fragment. */
+  function classes(selected: SessionKey | undefined) {
+    return sessionRows({
+      ...NO_CHARACTERS,
+      sessions,
+      pool: { ...NOTHING_RELEASED, released: ['codex:b'] },
+    }).map((row) => [row.key, sessionRowClass(row, selected)]);
+  }
+
+  it('選管理 session: the row of the named session is marked, a held-back row still faded', () => {
+    expect(classes('codex:a')).toEqual([
+      ['codex:a', 'is-selected'],
+      ['codex:b', 'is-held-back'],
+    ]);
+    expect(classes('codex:b')).toEqual([
+      ['codex:a', undefined],
+      ['codex:b', 'is-held-back is-selected'],
+    ]);
+  });
+
+  it('選管理 session: a session no longer listed (or none named) marks no row', () => {
+    const unmarked = [
+      ['codex:a', undefined],
+      ['codex:b', 'is-held-back'],
+    ];
+    expect(classes('codex:gone')).toEqual(unmarked);
+    expect(classes(undefined)).toEqual(unmarked);
   });
 });

@@ -3,7 +3,8 @@
  * cannot add to them.
  *
  * - The tray menu: one item per panel page (labels from
- *   src/shared/panels.ts), the 示範模式 submenu, a separator, then 結束.
+ *   src/shared/panels.ts), the 示範模式 submenu, 暫停 (顯示 while paused),
+ *   a separator, then 結束.
  *   示範模式 (FR21 as changed on 2026-11-24) is built from what main/pool's
  *   demo mode shows (DemoMenuState), in three radio groups split by
  *   separators: 關閉 (checked while demo mode is off; off at every start);
@@ -13,14 +14,19 @@
  *   Chinese names (src/shared/states.ts), the one shown checked while on.
  *   Each item calls its action, which main.ts wires to main/pool's demo
  *   mode. The tray builds the menu again on each change of demo mode
- *   (tray.ts), so every check mark is what demo mode says.
+ *   (tray.ts), so every check mark is what demo mode says, and on each
+ *   change of 暫停, so the item says what clicking it does.
  * - The 示範角色 menu: the characters alone, popped up from the tray when
  *   demo mode asks which one to show (the remembered one is not
  *   installed).
- * - The canvas menu: none yet. A right-click on a character opens nothing
- *   and logs a `windows` line; a character's menu is Story 4.3 (the demo
- *   session's menu on its square, Epic 2 acceptance, went with the square
- *   in Story 3.6).
+ * - The canvas menu (Story 4.3, FR7): a right-click on a character pops up
+ *   its three items on the canvas window: 這個角色的編輯頁 (the panel on
+ *   that character's editing page), 管理 session (the panel on 管理
+ *   session, that session's row marked), a separator, then 暫停 (顯示
+ *   while paused), the same item as the tray's. 暫停 hides every character and stops
+ *   the beat until 顯示 (StageView `power.paused`, wired in main.ts). A
+ *   right-click on a session with no character any more (it just left)
+ *   opens nothing and logs a `windows` line naming only the source.
  * - The application menu: on macOS only the app menu (關閉面板 ⌘H, 結束),
  *   Edit (copy and paste in the panel) and Window (minimize, zoom, close ⌘W,
  *   bring all to front); no View menu, so no reload or DevTools items,
@@ -43,14 +49,19 @@ import {
   splitSessionKey,
 } from '../../shared/detection-events';
 import type { CharacterKey } from '../../shared/packs';
-import { PANEL_PAGES, type PanelPageId } from '../../shared/panels';
+import {
+  PANEL_PAGES,
+  type PanelPageId,
+  type PanelTarget,
+} from '../../shared/panels';
+import type { StageActor } from '../../shared/pool';
 import { DEMO_MODE_LABEL } from '../../shared/sources';
 import {
   STATE_CODES,
   STATE_DISPLAY_NAMES,
   type StateCode,
 } from '../../shared/states';
-import { logEvent } from '../log/run-log';
+import { errorCode, logEvent } from '../log/run-log';
 
 /** Label of the quit item. */
 export const QUIT_LABEL = '結束';
@@ -72,6 +83,15 @@ export const DEMO_STATES_LABEL = '狀態';
 
 /** Heading of the menu that asks which character demo mode shows. */
 export const DEMO_CHOOSE_LABEL = '選擇示範角色';
+
+/** Label of the canvas menu item that opens the character's editing page. */
+export const EDIT_CHARACTER_LABEL = '這個角色的編輯頁';
+
+/** Label of the item that hides every character and stops the beat. */
+export const PAUSE_LABEL = '暫停';
+
+/** Label of the same item while they are paused: shows them again. */
+export const SHOW_LABEL = '顯示';
 
 /** One character of the 示範模式 menus. */
 export interface DemoMenuCharacter {
@@ -108,11 +128,51 @@ export interface DemoMenuActions {
   stopDemo(): void;
 }
 
-export interface TrayMenuActions extends DemoMenuActions {
+/** What 暫停／顯示 does. */
+export interface PauseMenuActions {
+  /**
+   * True hides every character and stops the beat (暫停); false shows them
+   * again (顯示).
+   */
+  setPaused(paused: boolean): void;
+}
+
+export interface TrayMenuActions extends DemoMenuActions, PauseMenuActions {
   /** Opens the panel on `page` (or switches the open panel to it). */
   openPage(page: PanelPageId): void;
   /** Quits the app. */
   quit(): void;
+}
+
+/** What the canvas menu does. */
+export interface CanvasMenuActions extends PauseMenuActions {
+  /** Opens the panel on `target` (or switches the open panel to it). */
+  openTarget(target: PanelTarget): void;
+}
+
+/** The character a canvas menu is for: the actor right-clicked. */
+export type CanvasMenuActor = Pick<StageActor, 'sessionKey' | 'characterKey'>;
+
+/** The label of the panel page `id`, from src/shared/panels.ts. */
+function pageLabel(id: PanelPageId): string {
+  return PANEL_PAGES.find((page) => page.id === id)?.label ?? id;
+}
+
+/**
+ * 暫停, or 顯示 while `paused`: clicking it asks for the other. Both menus
+ * have it, with the id `pause`.
+ */
+function pauseItem(
+  actions: PauseMenuActions,
+  paused: boolean,
+): MenuItemConstructorOptions {
+  return {
+    id: 'pause',
+    label: paused ? SHOW_LABEL : PAUSE_LABEL,
+    click: () => {
+      actions.setPaused(!paused);
+    },
+  };
 }
 
 /**
@@ -205,24 +265,91 @@ export function demoCharacterMenuTemplate(
 }
 
 /**
- * A right-click on the canvas at `sessionKey`, on `window` (the canvas). No
- * character has a canvas menu yet (Story 4.3): it opens none, logs a
- * `windows` line (with the session's source only) and returns false.
+ * The canvas menu of `actor` (Story 4.3): 這個角色的編輯頁, 管理 session, a
+ * separator and 暫停 (顯示 while `paused`). The first two open the panel on
+ * the actor's character's editing page and on 管理 session with its
+ * session's row marked.
+ */
+export function canvasMenuTemplate(
+  actor: CanvasMenuActor,
+  actions: CanvasMenuActions,
+  paused = false,
+): MenuItemConstructorOptions[] {
+  return [
+    {
+      id: 'edit-character',
+      label: EDIT_CHARACTER_LABEL,
+      click: () => {
+        actions.openTarget({
+          page: 'character',
+          character: actor.characterKey,
+        });
+      },
+    },
+    {
+      id: 'show-session',
+      label: pageLabel('sessions'),
+      click: () => {
+        actions.openTarget({ page: 'sessions', session: actor.sessionKey });
+      },
+    },
+    { type: 'separator' },
+    pauseItem(actions, paused),
+  ];
+}
+
+export interface CanvasMenuOptions {
+  /** StageView's actors now: the one at the session right-clicked. */
+  readonly actors: readonly CanvasMenuActor[];
+  /** Whether the characters are paused now (StageView `power.paused`). */
+  readonly paused: boolean;
+  readonly actions: CanvasMenuActions;
+}
+
+/**
+ * A right-click on the canvas at `sessionKey`, on `canvas` (its window):
+ * pops the canvas menu of that session's actor up on `canvas` and returns
+ * true. When no actor has that session any more (it just left), or the
+ * menu cannot be shown, it opens none, logs a `windows` line (with the
+ * session's source only, or the error's code) and returns false.
  */
 export function openCanvasMenu(
   sessionKey: SessionKey,
-  _window: BaseWindow,
+  canvas: BaseWindow,
+  { actors, paused, actions }: CanvasMenuOptions,
 ): boolean {
-  logEvent(
-    'windows',
-    `canvas right-click on a character (source ${splitSessionKey(sessionKey).source}); no canvas menu yet`,
-  );
-  return false;
+  const actor = actors.find((entry) => entry.sessionKey === sessionKey);
+  if (actor === undefined) {
+    logEvent(
+      'windows',
+      `canvas right-click on a session with no character now (source ${splitSessionKey(sessionKey).source}); no menu`,
+    );
+    return false;
+  }
+  try {
+    const menu = Menu.buildFromTemplate(
+      canvasMenuTemplate(actor, actions, paused),
+    );
+    menu.popup({ window: canvas });
+    return true;
+  } catch (error) {
+    logEvent(
+      'windows',
+      `the canvas menu could not be shown (${errorCode(error)})`,
+      'error',
+    );
+    return false;
+  }
 }
 
+/**
+ * The tray menu: the panel pages, 示範模式 showing `demo`, 暫停 (顯示 while
+ * `paused`), a separator and 結束.
+ */
 export function trayMenuTemplate(
   actions: TrayMenuActions,
   demo: DemoMenuState,
+  paused = false,
 ): MenuItemConstructorOptions[] {
   return [
     ...PANEL_PAGES.map(
@@ -239,6 +366,7 @@ export function trayMenuTemplate(
       label: DEMO_MODE_LABEL,
       submenu: demoSubmenu(actions, demo),
     },
+    pauseItem(actions, paused),
     { type: 'separator' },
     {
       id: 'quit',
@@ -253,8 +381,9 @@ export function trayMenuTemplate(
 export function buildTrayMenu(
   actions: TrayMenuActions,
   demo: DemoMenuState,
+  paused = false,
 ): Menu {
-  return Menu.buildFromTemplate(trayMenuTemplate(actions, demo));
+  return Menu.buildFromTemplate(trayMenuTemplate(actions, demo, paused));
 }
 
 export interface ApplicationMenuActions {

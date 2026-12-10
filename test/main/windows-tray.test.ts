@@ -4,6 +4,7 @@ import {
   applicationMenuTemplate,
   buildApplicationMenu,
   buildTrayMenu,
+  canvasMenuTemplate,
   CLOSE_PANEL_LABEL,
   DEMO_CHARACTERS_LABEL,
   DEMO_CHOOSE_LABEL,
@@ -14,10 +15,14 @@ import {
   demoCharacterItemId,
   demoCharacterMenuTemplate,
   demoItemId,
+  EDIT_CHARACTER_LABEL,
   openCanvasMenu,
+  PAUSE_LABEL,
   QUIT_LABEL,
+  SHOW_LABEL,
   trayMenuTemplate,
   type ApplicationMenuActions,
+  type CanvasMenuActor,
   type DemoMenuState,
 } from '../../src/main/windows/menu';
 import {
@@ -25,6 +30,7 @@ import {
   currentTray,
   popUpDemoCharacters,
   showTrayDemo,
+  showTrayPause,
   TRAY_TOOLTIP,
 } from '../../src/main/windows/tray';
 import {
@@ -34,8 +40,9 @@ import {
   TRAY_ICON_REPRESENTATIONS,
   trayIconStyle,
 } from '../../src/main/windows/tray-icon';
+import type { SessionKey } from '../../src/shared/detection-events';
 import type { CharacterKey } from '../../src/shared/packs';
-import type { PanelPageId } from '../../src/shared/panels';
+import type { PanelPageId, PanelTarget } from '../../src/shared/panels';
 import { DEMO_MODE_LABEL } from '../../src/shared/sources';
 import { STATE_CODES, type StateCode } from '../../src/shared/states';
 
@@ -70,6 +77,7 @@ const fake = vi.hoisted(() => {
   interface TemplateItem {
     id?: string;
     type?: string;
+    label?: string;
     checked?: boolean;
     click?: () => void;
     submenu?: unknown;
@@ -212,6 +220,8 @@ let error: ReturnType<typeof vi.spyOn>;
 beforeEach(() => {
   fake.FakeTray.instances.length = 0;
   fake.FakeTray.failSetContextMenu = false;
+  // tray.ts remembers 暫停 for the life of the app: start each test unpaused.
+  showTrayPause(false);
   fake.FakeMenu.popUps.length = 0;
   info = vi.spyOn(console, 'info').mockImplementation(() => {});
   warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
@@ -237,6 +247,7 @@ function actions() {
     pickDemoCharacter: vi.fn<(key: CharacterKey) => void>(),
     pickDemoState: vi.fn<(state: StateCode) => void>(),
     stopDemo: vi.fn<() => void>(),
+    setPaused: vi.fn<(paused: boolean) => void>(),
     quit: vi.fn<() => void>(),
   };
 }
@@ -284,7 +295,7 @@ function demoItem(id: string, handlers = actions(), demo = OFF) {
 }
 
 describe('tray menu template', () => {
-  it('lists 管理 session, 角色包, 舞台設定, 角色編輯, 示範模式, a separator and 結束', () => {
+  it('lists 管理 session, 角色包, 舞台設定, 角色編輯, 示範模式, 暫停, a separator and 結束', () => {
     const template = trayMenuTemplate(actions(), DEMO_MENU_OFF);
     expect(template.map((item) => item.type ?? item.label)).toStrictEqual([
       '管理 session',
@@ -292,11 +303,33 @@ describe('tray menu template', () => {
       '舞台設定',
       '角色編輯',
       '示範模式',
+      '暫停',
       'separator',
       '結束',
     ]);
     expect(QUIT_LABEL).toBe('結束');
     expect(DEMO_MODE_LABEL).toBe('示範模式');
+    expect(PAUSE_LABEL).toBe('暫停');
+    expect(SHOW_LABEL).toBe('顯示');
+  });
+
+  it('暫停 (Story 4.3): hides the characters; while paused it is 顯示, which shows them again', () => {
+    const handlers = actions();
+    const pause = trayMenuTemplate(handlers, OFF).find(
+      (item) => item.id === 'pause',
+    );
+    expect(pause?.label).toBe('暫停');
+    click(pause);
+    expect(handlers.setPaused.mock.calls).toStrictEqual([[true]]);
+
+    const show = trayMenuTemplate(handlers, OFF, true).find(
+      (item) => item.id === 'pause',
+    );
+    expect(show?.label).toBe('顯示');
+    click(show);
+    expect(handlers.setPaused.mock.calls).toStrictEqual([[true], [false]]);
+    expect(handlers.quit).not.toHaveBeenCalled();
+    expect(handlers.stopDemo).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -333,7 +366,7 @@ describe('tray menu template', () => {
     );
   });
 
-  it('sits 示範模式 after the pages and before the separator and 結束', () => {
+  it('sits 示範模式 and 暫停 after the pages and before the separator and 結束', () => {
     const ids = trayMenuTemplate(actions(), OFF).map(
       (item) => item.id ?? item.type,
     );
@@ -343,6 +376,7 @@ describe('tray menu template', () => {
       'open-settings',
       'open-character',
       'demo',
+      'pause',
       'separator',
       'quit',
     ]);
@@ -463,33 +497,148 @@ describe('the 選擇示範角色 menu', () => {
   });
 });
 
-// openCanvasMenu. Story 3.6: the demo session's menu went with the demo
-// square; a character's menu is Story 4.3.
+// The character's menu on the canvas (Story 4.3): openCanvasMenu and its
+// template.
 describe('I/O matrix', () => {
   const CANVAS_WINDOW = { fake: 'canvas window' } as unknown as BaseWindow;
+  const SESSION: SessionKey = 'codex:s1';
+  const ACTOR: CanvasMenuActor = { sessionKey: SESSION, characterKey: PROBE };
+  const OTHER: CanvasMenuActor = {
+    sessionKey: 'claude-code:0b9a7c2e',
+    characterKey: 'sample-pack/unit-a',
+  };
+
+  function canvasActions() {
+    return {
+      openTarget: vi.fn<(target: PanelTarget) => void>(),
+      setPaused: vi.fn<(paused: boolean) => void>(),
+    };
+  }
 
   function lines(spy: ReturnType<typeof vi.spyOn>): string[] {
     return spy.mock.calls.map((call: unknown[]) => String(call[0]));
   }
 
+  /** The canvas menu item `id` of ACTOR's menu. */
+  function canvasItem(
+    id: string,
+    handlers: ReturnType<typeof canvasActions>,
+    paused = false,
+  ) {
+    const item = canvasMenuTemplate(ACTOR, handlers, paused).find(
+      (entry) => entry.id === id,
+    );
+    if (item === undefined) {
+      throw new Error(`no item ${id}`);
+    }
+    return item;
+  }
+
+  it('右鍵角色: pops up its menu on the canvas window: 這個角色的編輯頁, 管理 session, a separator and 暫停', () => {
+    const handlers = canvasActions();
+
+    expect(
+      openCanvasMenu(SESSION, CANVAS_WINDOW, {
+        actors: [OTHER, ACTOR],
+        paused: false,
+        actions: handlers,
+      }),
+    ).toBe(true);
+
+    expect(fake.FakeMenu.popUps).toHaveLength(1);
+    const [popUp] = fake.FakeMenu.popUps;
+    expect(popUp?.options).toStrictEqual({ window: CANVAS_WINDOW });
+    expect(
+      popUp?.menu.built.map((item) => [item.id ?? item.type, item.label]),
+    ).toStrictEqual([
+      ['edit-character', '這個角色的編輯頁'],
+      ['show-session', '管理 session'],
+      ['separator', undefined],
+      ['pause', '暫停'],
+    ]);
+    expect(EDIT_CHARACTER_LABEL).toBe('這個角色的編輯頁');
+    expect(handlers.openTarget).not.toHaveBeenCalled();
+    expect(handlers.setPaused).not.toHaveBeenCalled();
+    expect(lines(info)).toStrictEqual([]);
+  });
+
   it.each([
     ['demo:1', 'demo'],
-    ['codex:s1', 'codex'],
+    ['codex:s2', 'codex'],
     ['claude-code:0b9a7c2e', 'claude-code'],
   ] as const)(
-    '滑鼠: a right-click on %s opens no menu (右鍵沒有選單) and logs one windows line naming only the source',
+    '角色剛離場: a right-click on %s, which no actor has now, opens no menu and logs one windows line naming only the source',
     (sessionKey, source) => {
-      info.mockClear();
+      const handlers = canvasActions();
 
-      expect(openCanvasMenu(sessionKey, CANVAS_WINDOW)).toBe(false);
+      expect(
+        openCanvasMenu(sessionKey, CANVAS_WINDOW, {
+          actors: [ACTOR],
+          paused: false,
+          actions: handlers,
+        }),
+      ).toBe(false);
 
       expect(fake.FakeMenu.popUps).toStrictEqual([]);
       expect(lines(info)).toStrictEqual([
-        `[windows] canvas right-click on a character (source ${source}); no canvas menu yet`,
+        `[windows] canvas right-click on a session with no character now (source ${source}); no menu`,
       ]);
       expect(lines(warn)).toStrictEqual([]);
     },
   );
+
+  it("選編輯頁: opens the panel on the character editing page of the actor's character", () => {
+    const handlers = canvasActions();
+    click(canvasItem('edit-character', handlers));
+    expect(handlers.openTarget.mock.calls).toStrictEqual([
+      [{ page: 'character', character: PROBE }],
+    ]);
+    expect(handlers.setPaused).not.toHaveBeenCalled();
+  });
+
+  it("選管理 session: opens the panel on 管理 session with the actor's session", () => {
+    const handlers = canvasActions();
+    click(canvasItem('show-session', handlers));
+    expect(handlers.openTarget.mock.calls).toStrictEqual([
+      [{ page: 'sessions', session: SESSION }],
+    ]);
+    expect(handlers.setPaused).not.toHaveBeenCalled();
+  });
+
+  it('選暫停: 暫停 pauses; while paused the same item is 顯示 and shows them again', () => {
+    const handlers = canvasActions();
+    const pause = canvasItem('pause', handlers);
+    expect(pause.label).toBe('暫停');
+    click(pause);
+    expect(handlers.setPaused.mock.calls).toStrictEqual([[true]]);
+
+    const show = canvasItem('pause', handlers, true);
+    expect(show.label).toBe('顯示');
+    click(show);
+    expect(handlers.setPaused.mock.calls).toStrictEqual([[true], [false]]);
+    expect(handlers.openTarget).not.toHaveBeenCalled();
+  });
+
+  it('右鍵角色: a menu that cannot be shown is a windows error line; nothing is thrown', () => {
+    const popup = vi
+      .spyOn(fake.FakeMenu.prototype, 'popup')
+      .mockImplementation(() => {
+        throw new Error('no window');
+      });
+
+    expect(
+      openCanvasMenu(SESSION, CANVAS_WINDOW, {
+        actors: [ACTOR],
+        paused: false,
+        actions: canvasActions(),
+      }),
+    ).toBe(false);
+
+    expect(popup).toHaveBeenCalledOnce();
+    expect(lines(error)).toStrictEqual([
+      '[windows] the canvas menu could not be shown (Error)',
+    ]);
+  });
 });
 
 describe('the tray menu follows demo mode', () => {
@@ -584,6 +733,76 @@ describe('the tray menu follows demo mode', () => {
   });
 });
 
+// Story 4.3: the tray's 暫停 says 顯示 while the characters are paused.
+describe('the tray menu follows 暫停', () => {
+  type Built = InstanceType<typeof fake.FakeMenu>;
+
+  function trayOf(tray: unknown) {
+    return tray as InstanceType<typeof fake.FakeTray>;
+  }
+
+  function pauseLabel(menu: unknown): unknown {
+    return (menu as Built).getMenuItemById('pause')?.entry.label;
+  }
+
+  it('showTrayPause builds the menu again with 顯示 while paused, and 暫停 once shown again', () => {
+    const handlers = actions();
+    const tray = trayOf(createTray('darwin', handlers, OFF));
+    expect(pauseLabel(tray.contextMenu)).toBe('暫停');
+
+    showTrayPause(true);
+    expect(tray.contextMenus).toHaveLength(2);
+    expect(pauseLabel(tray.contextMenu)).toBe('顯示');
+    (tray.contextMenu as Built).getMenuItemById('pause')?.click();
+    expect(handlers.setPaused.mock.calls).toStrictEqual([[false]]);
+
+    showTrayPause(false);
+    expect(tray.contextMenus).toHaveLength(3);
+    expect(pauseLabel(tray.contextMenu)).toBe('暫停');
+  });
+
+  it('builds nothing when it already says so (a lock or sleep changes power too)', () => {
+    const tray = trayOf(createTray('darwin', actions(), OFF));
+    showTrayPause(false);
+    showTrayPause(true);
+    showTrayPause(true);
+    expect(tray.contextMenus).toHaveLength(2);
+  });
+
+  it('a 示範模式 rebuild keeps 顯示, and a 暫停 rebuild keeps what 示範模式 shows', () => {
+    const tray = trayOf(createTray('darwin', actions(), OFF));
+    showTrayPause(true);
+    showTrayDemo(ON);
+    expect(pauseLabel(tray.contextMenu)).toBe('顯示');
+    expect((tray.contextMenu as Built).checkedIds()).toStrictEqual([
+      `demo-character-${PROBE}`,
+      'demo-thinking',
+    ]);
+
+    showTrayPause(false);
+    expect(pauseLabel(tray.contextMenu)).toBe('暫停');
+    expect((tray.contextMenu as Built).checkedIds()).toStrictEqual([
+      `demo-character-${PROBE}`,
+      'demo-thinking',
+    ]);
+  });
+
+  it('logs a menu that cannot be set again as a windows error and keeps the one before', () => {
+    const tray = trayOf(createTray('darwin', actions(), OFF));
+    const first = tray.contextMenu;
+    fake.FakeTray.failSetContextMenu = true;
+
+    expect(() => {
+      showTrayPause(true);
+    }).not.toThrow();
+
+    expect(tray.contextMenu).toBe(first);
+    expect(error).toHaveBeenCalledWith(
+      '[windows] tray pause item could not be built again (Error)',
+    );
+  });
+});
+
 describe('createTray', () => {
   it('creates the tray with its tooltip and menu, and logs it', () => {
     const tray = createTray(
@@ -604,6 +823,7 @@ describe('createTray', () => {
       '舞台設定',
       '角色編輯',
       '示範模式',
+      '暫停',
       undefined,
       '結束',
     ]);

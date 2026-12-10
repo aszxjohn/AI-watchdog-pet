@@ -70,6 +70,9 @@
  * - The scene's `resolution` is the canvas display's scaleFactor: what
  *   pixi-stage.ts paints the badges' text at; its `canvasWidth` is the
  *   world's width, which pixi-stage.ts keeps the badges within.
+ * - While StageView's `power.paused` (Story 4.3: 暫停), the scene is empty,
+ *   as with no actor: nothing drawn (no placeholder, particle or badge
+ *   either) and nothing takes the mouse, so every click goes through.
  */
 import {
   type SessionKey,
@@ -206,7 +209,10 @@ export interface Scene {
 }
 
 export interface SceneInput {
-  readonly view: Pick<StageView, 'actors' | 'characters' | 'packs' | 'canvas'>;
+  readonly view: Pick<
+    StageView,
+    'actors' | 'characters' | 'packs' | 'canvas' | 'power'
+  >;
   /** The look of the version of a pack installed now, once it came. */
   readonly look: (packId: string) => PackLook | undefined;
   /** A pack's latest valid draw. */
@@ -442,7 +448,12 @@ export function buildScene({
   facing = () => 'left',
 }: SceneInput): Scene {
   const { canvas } = view;
-  if (canvas === null || view.actors.length === 0) {
+  // 暫停 (Story 4.3): nothing drawn, nothing takes the mouse.
+  if (
+    view.power.paused === true ||
+    canvas === null ||
+    view.actors.length === 0
+  ) {
     return EMPTY;
   }
   const { members, missing } = sceneMembers(view, look);

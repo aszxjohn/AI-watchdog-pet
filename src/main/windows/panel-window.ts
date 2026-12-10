@@ -5,8 +5,12 @@
  *
  * - open(page) while the panel is open switches it to that page and
  *   brings it to the front; otherwise a new window is created, hidden until
- *   `ready-to-show`. openOrFocus(page) only brings an open panel to the
- *   front, on whatever page it shows (a second launch, macOS `activate`).
+ *   `ready-to-show`. openTarget(target) does the same for a page that may
+ *   also name a character or a session (a character's menu, Story 4.3):
+ *   open(page) is openTarget({ page }). Either only brings the panel to the
+ *   front when it already shows that URL. openOrFocus(page) only brings an
+ *   open panel to the front, on whatever page it shows (a second launch,
+ *   macOS `activate`).
  * - close() closes the panel the way ⌘W does (the application menu's
  *   關閉面板, ⌘H); it does nothing when no panel is open.
  * - The Dock controller hears about every panel that opens and closes.
@@ -23,7 +27,11 @@ import type {
   RenderProcessGoneDetails,
 } from 'electron';
 import { APP_SCHEME, PRODUCT_NAME } from '../../shared/constants';
-import { panelPageHash, type PanelPageId } from '../../shared/panels';
+import {
+  panelTargetHash,
+  type PanelPageId,
+  type PanelTarget,
+} from '../../shared/panels';
 import { logEvent } from '../log/run-log';
 import type { DockController } from './dock';
 import { isDevelopment, type WindowsEnvironment } from './environment';
@@ -61,15 +69,27 @@ export function panelWindowOptions(
 }
 
 /**
+ * Where the panel loads `target` from: `app://panels/index.html` once
+ * packaged, `<dev server>/` under `npm start`, with the fragment that
+ * selects it (panelTargetHash).
+ */
+export function panelTargetUrl(
+  target: PanelTarget,
+  env: WindowsEnvironment,
+): string {
+  const url = new URL(
+    env.devServers.panels?.url ?? `${APP_SCHEME}://${PANELS_HOST}/index.html`,
+  );
+  url.hash = panelTargetHash(target);
+  return url.toString();
+}
+
+/**
  * Where the panel loads `page` from: `app://panels/index.html#/<page>` once
  * packaged, `<dev server>/#/<page>` under `npm start`.
  */
 export function panelUrl(page: PanelPageId, env: WindowsEnvironment): string {
-  const url = new URL(
-    env.devServers.panels?.url ?? `${APP_SCHEME}://${PANELS_HOST}/index.html`,
-  );
-  url.hash = panelPageHash(page);
-  return url.toString();
+  return panelTargetUrl({ page }, env);
 }
 
 /** The parts of a BrowserWindow the panel uses. */
@@ -127,6 +147,12 @@ export interface PanelWindows {
   /** Opens the panel on `page`, or switches the open panel to it. */
   open(page: PanelPageId): void;
   /**
+   * Opens the panel on `target` (a page, maybe naming a character or a
+   * session), or switches the open panel to it; open(page) is
+   * openTarget({ page }).
+   */
+  openTarget(target: PanelTarget): void;
+  /**
    * Brings the open panel to the front without changing its page, or, when
    * no panel is open, opens one on `page`.
    */
@@ -165,9 +191,9 @@ export function createPanelWindows({
     focusApp?.();
   }
 
-  function load(win: PanelWindowHandle, page: PanelPageId): void {
+  function load(win: PanelWindowHandle, target: PanelTarget): void {
     // A rejected load is logged by did-fail-load; nothing more to do here.
-    win.webContents.loadURL(panelUrl(page, env)).catch(() => {});
+    win.webContents.loadURL(panelTargetUrl(target, env)).catch(() => {});
   }
 
   /**
@@ -188,11 +214,12 @@ export function createPanelWindows({
     });
   }
 
-  function create(page: PanelPageId): void {
+  /** Logged by page only: a session key is not written to the run log. */
+  function create(target: PanelTarget): void {
     const win = createWindow(panelWindowOptions(preload));
     current = win;
     dock.panelOpened();
-    logEvent('windows', `panel opened on ${page}`);
+    logEvent('windows', `panel opened on ${target.page}`);
 
     win.once('ready-to-show', () => {
       // Not a window closed after an error and waiting to be destroyed.
@@ -223,7 +250,7 @@ export function createPanelWindows({
       );
     });
 
-    load(win, page);
+    load(win, target);
     // Only in development: without a dev server DevTools may not load
     // (environment.ts isAllowedRequestUrl).
     if (isDevelopment(env)) {
@@ -231,24 +258,30 @@ export function createPanelWindows({
     }
   }
 
+  function openTarget(target: PanelTarget): void {
+    const win = live();
+    if (win === undefined) {
+      create(target);
+      return;
+    }
+    if (win.webContents.getURL() !== panelTargetUrl(target, env)) {
+      logEvent('windows', `panel switched to ${target.page}`);
+      load(win, target);
+    }
+    bringToFront(win);
+  }
+
   return {
     open(page) {
-      const win = live();
-      if (win === undefined) {
-        create(page);
-        return;
-      }
-      if (win.webContents.getURL() !== panelUrl(page, env)) {
-        logEvent('windows', `panel switched to ${page}`);
-        load(win, page);
-      }
-      bringToFront(win);
+      openTarget({ page });
     },
+
+    openTarget,
 
     openOrFocus(page) {
       const win = live();
       if (win === undefined) {
-        create(page);
+        create({ page });
         return;
       }
       bringToFront(win);

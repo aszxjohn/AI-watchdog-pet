@@ -17,9 +17,12 @@
  * - A right-click on an actor goes to main on `canvas:context-menu`, named
  *   by the session key of the actor under the cursor (the one on top);
  *   onContextMenu says whether it was on one, to be preventDefault-ed.
- *   main opens no menu yet (a character's menu is Story 4.3; the demo
- *   session's menu went with the demo square), so nothing takes the mouse
- *   away from the page and click-through stays as it is.
+ *   main pops that character's menu up on the canvas window (Story 4.3,
+ *   main/windows/menu.ts); nothing here changes for it: the cursor was
+ *   over the actor, so the canvas takes the mouse already, and once the
+ *   menu closes, the next mouse move or change of areas decides
+ *   click-through as ever. Its 暫停 empties the areas (nothing is drawn),
+ *   which sends `over: false` if the canvas took the mouse.
  */
 import type { SessionKey } from '../shared/detection-events';
 import type { IpcError, IpcResult } from '../shared/ipc';

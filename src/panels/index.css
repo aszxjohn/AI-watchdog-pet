@@ -251,6 +251,19 @@ body {
   opacity: 0.5;
 }
 
+/*
+ * The session a character's 管理 session menu item opened the page on
+ * (Story 4.3): framed above and below in the accent (at least 5:1 against
+ * the page, light or dark), drawn inside its cells so the row keeps its
+ * height and the rows below do not move. No tint: the row's text, the
+ * muted and 推測 colors included, keeps its contrast.
+ */
+.session-table tr.is-selected > td {
+  box-shadow:
+    inset 0 2px 0 var(--accent),
+    inset 0 -2px 0 var(--accent);
+}
+
 .held-back-mark {
   margin-left: 8px;
   padding: 1px 6px;

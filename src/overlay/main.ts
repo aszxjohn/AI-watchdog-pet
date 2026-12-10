@@ -13,7 +13,9 @@ import 'pixi.js/unsafe-eval';
 //   sandbox iframe per pack with an actor, sends each its stage messages
 //   at every world tick and keeps its latest valid draw;
 // - world/world.ts ticks TICK_HZ times a second while there is an actor
-//   and the system is neither asleep nor locked;
+//   and the system is neither asleep nor locked, nor the characters paused
+//   (暫停, Story 4.3: StageView's `power.paused`, from the character menu
+//   or the tray);
 // - world/wander.ts moves the actors (Story 4.1), wired by
 //   world/wander-stage.ts: at each tick, before the packs hear it (so a
 //   `frame`'s `motion` is this tick's), within the canvas display's work
@@ -31,9 +33,13 @@ import 'pixi.js/unsafe-eval';
 //   ticker's deltaMS); pixi-stage.ts draws them with textures painted on
 //   canvases made here. With no actor, or paused, the render loop stops
 //   after one last frame, which moves no particle: they stand still until
-//   it runs again. The packs' bitmaps (Story 3.6's last part) are drawn
-//   from their ImageBitmaps as they come, and an actor with a bitmap
-//   texture up takes the mouse. An actor whose state its character neither
+//   it runs again. Paused by 暫停, that last frame (and any frame until
+//   顯示) is empty: no character, particle or badge, and nothing takes the
+//   mouse, so the canvas lets every click through; with 顯示 they are
+//   drawn again where the world has them, as StageView has them now. The
+//   packs' bitmaps (Story 3.6's last part) are drawn from their
+//   ImageBitmaps as they come, and an actor with a bitmap texture up
+//   takes the mouse. An actor whose state its character neither
 //   draws nor maps through `fallback` is drawn as the stage's placeholder
 //   (Story 3.7, renderer/placeholder.ts) instead of its pack's draw, takes
 //   the mouse, and its opacity moves on by the render loop's time too; so

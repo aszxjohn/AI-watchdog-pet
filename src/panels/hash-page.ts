@@ -1,10 +1,13 @@
 /**
  * What the URL fragment selects, following later changes: a panel page
- * and, on the character editing page (Story 5.1), the character
- * (panelTargetFromHash). Main opens or switches the panel by loading
- * `#/<page id>`, and the side navigation links, the 角色包 page's 編輯…
- * links and the editing page's character picker change it, so this
- * listener is what makes a tray menu choice show up on screen. Whether the
+ * and, on the character editing page (Story 5.1), the character, or, on
+ * 管理 session, the session whose row is marked (Story 4.3)
+ * (panelTargetFromHash). Main opens or switches the panel by loading the
+ * target's fragment (panelTargetHash: `#/<page id>`, or with the
+ * character or session a character's canvas menu names), and the side
+ * navigation links, the 角色包 page's 編輯… links and the editing page's
+ * character picker change it, so this listener is what makes a tray or
+ * canvas menu choice show up on screen. Whether the
  * panel shows the target at once or first asks about unsaved changes is
  * panelNavigation's (character-edit.ts). No React and no DOM types, so it
  * is unit-tested under Node.

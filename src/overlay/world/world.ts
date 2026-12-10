@@ -6,8 +6,10 @@
  *   (StageView's `actors`) and the stage is not paused; otherwise it does
  *   not tick at all.
  * - Paused: while StageView's `power` says the system is asleep or the
- *   screen is locked. No tick, so no `frame`, while paused; ticking goes on
- *   once both are over.
+ *   screen is locked, or `paused` (Story 4.3: 暫停, from the character menu
+ *   or the tray). No tick, so no `frame`, while paused (the packs'
+ *   heartbeat is counted in ticks, so it does not fail meanwhile); ticking
+ *   goes on once all three are over.
  * - Each tick hands `onTick` the stage time `t` and the tick's events.
  *   `t` is in milliseconds and moves only while ticking: it stands still
  *   while paused or with no actor, and goes on from there, so it never
@@ -64,9 +66,12 @@ export interface World {
   time(): number;
 }
 
-/** Whether `power` pauses the stage: asleep, or the screen locked. */
+/**
+ * Whether `power` pauses the stage: asleep, the screen locked, or 暫停
+ * (`paused`, Story 4.3).
+ */
 export function isPaused(power: StagePower): boolean {
-  return power.suspended || power.locked;
+  return power.suspended || power.locked || power.paused === true;
 }
 
 /**

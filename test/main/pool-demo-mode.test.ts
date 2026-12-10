@@ -949,6 +949,7 @@ describe('demo mode wired as main.ts wires it', () => {
       stopDemo: () => {
         demo.stop();
       },
+      setPaused: () => {},
       quit: () => {},
     };
     /** Clicks the tray's 示範模式 item `id`, as demo mode shows it now. */

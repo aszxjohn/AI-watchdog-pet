@@ -13,6 +13,10 @@
  * picked while demo mode first asks which character to show) is put back
  * to what demo mode says. When demo mode asks which character to show,
  * popUpDemoCharacters() pops that question up from the icon.
+ *
+ * Its 暫停 item says 顯示 while the characters are paused (Story 4.3):
+ * showTrayPause() builds the menu again when that changes. Each rebuild,
+ * showTrayDemo()'s included, keeps what the other one set.
  */
 import { Menu, Tray } from 'electron';
 import { PRODUCT_NAME } from '../../shared/constants';
@@ -41,6 +45,8 @@ let trayMenu: Menu | undefined;
 let trayActions: TrayMenuActions | undefined;
 /** What the tray menu's 示範模式 shows now. */
 let trayDemo: DemoMenuState | undefined;
+/** Whether the tray menu's 暫停 item says 顯示 now. */
+let trayPaused = false;
 
 /** `actions`, each 示範模式 one building the menu again once it is done. */
 function rebuildingAfterDemo(actions: TrayMenuActions): TrayMenuActions {
@@ -78,7 +84,7 @@ export function createTray(
 ): Tray | undefined {
   try {
     const wired = rebuildingAfterDemo(actions);
-    const menu = buildTrayMenu(wired, demo);
+    const menu = buildTrayMenu(wired, demo, trayPaused);
     const created = new Tray(createTrayIcon(platform));
     created.setToolTip(TRAY_TOOLTIP);
     created.setContextMenu(menu);
@@ -109,6 +115,32 @@ export function currentTray(): Tray | undefined {
 }
 
 /**
+ * Builds the tray menu again from trayDemo and trayPaused, and sets it on
+ * the tray. Nothing when there is no tray; a failure is logged as `what`
+ * and the menu before stays.
+ */
+function rebuildTrayMenu(what: string): void {
+  if (
+    tray === undefined ||
+    trayActions === undefined ||
+    trayDemo === undefined
+  ) {
+    return;
+  }
+  try {
+    const menu = buildTrayMenu(trayActions, trayDemo, trayPaused);
+    tray.setContextMenu(menu);
+    trayMenu = menu;
+  } catch (error) {
+    logEvent(
+      'windows',
+      `tray ${what} could not be built again (${errorCode(error)})`,
+      'error',
+    );
+  }
+}
+
+/**
  * Builds the tray menu again with its 示範模式 showing `demo`, and sets it
  * on the tray. Nothing when there is no tray; a failure is logged and the
  * menu before stays.
@@ -118,17 +150,21 @@ export function showTrayDemo(demo: DemoMenuState): void {
     return;
   }
   trayDemo = demo;
-  try {
-    const menu = buildTrayMenu(trayActions, demo);
-    tray.setContextMenu(menu);
-    trayMenu = menu;
-  } catch (error) {
-    logEvent(
-      'windows',
-      `tray demo mode menu could not be built again (${errorCode(error)})`,
-      'error',
-    );
+  rebuildTrayMenu('demo mode menu');
+}
+
+/**
+ * Builds the tray menu again with its 暫停 item saying 顯示 while `paused`
+ * (and 暫停 otherwise), and sets it on the tray; nothing when that is what
+ * it says already. A tray created later starts with it too. A failure is
+ * logged and the menu before stays.
+ */
+export function showTrayPause(paused: boolean): void {
+  if (paused === trayPaused) {
+    return;
   }
+  trayPaused = paused;
+  rebuildTrayMenu('pause item');
 }
 
 /**

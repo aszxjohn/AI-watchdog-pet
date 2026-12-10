@@ -5,9 +5,11 @@
  *
  * - createWindowsStageSource: the three sections, with `get()` and
  *   `onChange()` for createStageView. Before `ready` they are an empty
- *   display list, `canvas: null`, and neither suspended nor locked.
- *   `update()` reports only the sections whose value changed, all in one
- *   change, and nothing when none did.
+ *   display list, `canvas: null`, and neither suspended nor locked (no
+ *   `paused`: not paused). `update()` reports only the sections whose
+ *   value changed, all in one change, and nothing when none did; power.ts
+ *   sets `suspended` and `locked` through it, and main.ts's 暫停 (Story
+ *   4.3) `paused`, each spreading the section as it is.
  * - watchDisplays: after `ready`, re-reads the displays and decides where
  *   the canvas goes now, on every display added, removed or changed, and on
  *   every settings change; then moves the canvas there.

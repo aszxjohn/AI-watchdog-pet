@@ -27,6 +27,9 @@
  *   what it does now.
  * - What pressing any of them does is createSessionActions: one request
  *   at a time, a failure shown, never rejecting.
+ * - The session a character's 管理 session menu item names (the URL
+ *   fragment's, Story 4.3) is marked (sessionRowClass's `is-selected`); a
+ *   session not listed marks no row.
  * - Each row names the character the session plays (Story 3.4): its actor
  *   in `actors`, by session key, gives the character key, and the
  *   installed packs give its name (the key itself when no installed pack
@@ -162,6 +165,22 @@ export function lockNoteText(lockOn: boolean, lockedCount: number): string {
     return `關著：沒釋放的 session 都會分到角色。要打開，先在「${LOCK_LABEL}」欄勾選想留下角色的 session。`;
   }
   return `關著：沒釋放的 session 都會分到角色。打開後，只有勾選鎖定的 ${lockedCount} 個 session 有角色。`;
+}
+
+/**
+ * A session row's classes: `is-held-back` (faded) for a session held back,
+ * `is-selected` (marked) for the `selected` one, the session the URL
+ * fragment names (Story 4.3); undefined for neither.
+ */
+export function sessionRowClass(
+  row: Pick<SessionRow, 'key' | 'mark'>,
+  selected: SessionKey | undefined,
+): string | undefined {
+  const classes = [
+    ...(row.mark === null ? [] : ['is-held-back']),
+    ...(row.key === selected ? ['is-selected'] : []),
+  ];
+  return classes.length === 0 ? undefined : classes.join(' ');
 }
 
 /** Heading of the adapter list. */

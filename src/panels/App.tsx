@@ -21,7 +21,10 @@
  * on it at once.
  *
  * The 角色編輯 page's fragment may also name the character
- * (`#/character/<packId>/<characterId>`). While that page has unsaved
+ * (`#/character/<packId>/<characterId>`), and 管理 session's a session
+ * (`#/sessions/<encoded key>`, Story 4.3: a character's 管理 session menu
+ * item), whose row is then marked and scrolled into view; a session not
+ * listed marks nothing. While the 角色編輯 page has unsaved
  * changes, a fragment for another page or character is not shown at once:
  * the page asks 放棄 or 留下 first (panelNavigation, character-edit.ts).
  * Closing the panel drops them without asking.
@@ -41,11 +44,13 @@
 import {
   useEffect,
   useMemo,
+  useRef,
   useState,
   type FormEvent,
   type ReactElement,
 } from 'react';
 import { PRELOAD_API_KEY, PRODUCT_NAME } from '../shared/constants';
+import type { SessionKey } from '../shared/detection-events';
 import type { ParamDecl, ParamValue } from '../shared/pack-api';
 import type { CharacterKey } from '../shared/packs';
 import { PANEL_PAGES, panelPageHash, type PanelTarget } from '../shared/panels';
@@ -141,6 +146,7 @@ import {
   RELEASE_ALL_CONFIRM_LABEL,
   SESSION_COLUMNS,
   SESSIONS_HEADING,
+  sessionRowClass,
   sessionRows,
   sessionToolbar,
   type SessionActions,
@@ -542,16 +548,32 @@ function SessionToolbarField({
  * toolbar above the list is sessionToolbar. Every button and checkbox
  * (disabled until main answers, a failure shown with the rows left as
  * StageView has them) is createSessionActions; this only renders them.
+ * The `selected` session's row (the URL fragment's, Story 4.3) is marked
+ * (`is-selected`, `aria-current`) and scrolled into view when it is
+ * selected or shows up in the list, not at every StageView change; while
+ * the list does not have it, no row is marked.
  */
 function Sessions({
   awp,
   snapshot,
+  selected,
 }: {
   awp: PanelsApi | undefined;
   snapshot: StageViewSnapshot | null;
+  selected: SessionKey | undefined;
 }) {
   const [actionState, setActionState] =
     useState<SessionActionState>(IDLE_SESSION_ACTIONS);
+  const selectedRow = useRef<HTMLTableRowElement | null>(null);
+  const selectedListed =
+    selected !== undefined &&
+    snapshot !== null &&
+    snapshot.view.sessions.some((session) => session.sessionKey === selected);
+  useEffect(() => {
+    if (selectedListed) {
+      selectedRow.current?.scrollIntoView({ block: 'nearest' });
+    }
+  }, [selected, selectedListed]);
   const actions = useMemo(
     () =>
       awp === undefined
@@ -612,8 +634,10 @@ function Sessions({
               {rows.map((row) => (
                 <tr
                   key={row.key}
+                  ref={row.key === selected ? selectedRow : undefined}
                   data-state={row.stateCode}
-                  className={row.mark === null ? undefined : 'is-held-back'}
+                  className={sessionRowClass(row, selected)}
+                  aria-current={row.key === selected ? 'true' : undefined}
                 >
                   <td className="session-lock">
                     <input
@@ -1815,7 +1839,11 @@ export function App({ awp }: { awp: PanelsApi | undefined }) {
         {page === 'settings' ? (
           <StageSettings awp={awp} snapshot={stageView.snapshot} />
         ) : page === 'sessions' ? (
-          <Sessions awp={awp} snapshot={stageView.snapshot} />
+          <Sessions
+            awp={awp}
+            snapshot={stageView.snapshot}
+            selected={navigation.shown.session}
+          />
         ) : page === 'character' ? (
           <CharacterEdit
             awp={awp}

@@ -51,6 +51,7 @@ const state = vi.hoisted(() => {
           pickDemoCharacter(key: string): void;
           pickDemoState(state: string): void;
           stopDemo(): void;
+          setPaused(paused: boolean): void;
           quit(): void;
         }
       | undefined,
@@ -146,8 +147,16 @@ const state = vi.hoisted(() => {
       | undefined,
     /** What the right-click callback passed to openCanvasMenu. */
     menuArgs: undefined as unknown[] | undefined,
-    /** The listener main.ts passed to demo mode's onChange. */
+    /** The listener main.ts passed to demo mode's onChange last. */
     demoListener: undefined as ((view: unknown) => void) | undefined,
+    /** Every listener main.ts passed to demo mode's onChange, in order. */
+    demoListeners: [] as ((view: unknown) => void)[],
+    /** The actors the StageView mock's snapshot() has. */
+    actors: [] as unknown[],
+    /** The windows source mock's `power` section. */
+    power: { suspended: false, locked: false } as Record<string, boolean>,
+    /** Every listener main.ts passed to the windows source's onChange. */
+    sourceListeners: [] as ((changed: Record<string, unknown>) => void)[],
     /** The listener main.ts passed to detection.onSynced. */
     syncedListener: undefined as
       | ((
@@ -195,6 +204,10 @@ const state = vi.hoisted(() => {
       s.openMenu = undefined;
       s.menuArgs = undefined;
       s.demoListener = undefined;
+      s.demoListeners = [];
+      s.actors = [];
+      s.power = { suspended: false, locked: false };
+      s.sourceListeners = [];
       s.syncedListener = undefined;
       s.ready = new Promise<void>((resolve) => {
         s.resolveReady = resolve;
@@ -554,6 +567,7 @@ vi.mock('../../src/main/stage-view/stage-view', () => ({
     );
     return {
       fake: 'stage-view',
+      snapshot: () => ({ rev: 1, view: { actors: state.actors } }),
       batch<T>(run: () => T): T {
         state.order.push('stageView.batch begins');
         try {
@@ -576,9 +590,35 @@ vi.mock('../../src/main/ipc/register', () => ({
 }));
 
 vi.mock('../../src/main/windows/stage-sources', () => ({
+  // Like the real one: update() replaces the sections and tells the
+  // listeners. Its methods are not enumerable, so the recorded sources stay
+  // as they were.
   createWindowsStageSource: () => {
     state.order.push('createWindowsStageSource');
-    return { fake: 'windows-source' };
+    return Object.defineProperties(
+      { fake: 'windows-source' },
+      {
+        get: { value: () => ({ power: state.power }) },
+        update: {
+          value: (sections: { power?: Record<string, boolean> }) => {
+            state.order.push(`stageSources.update ${JSON.stringify(sections)}`);
+            if (sections.power !== undefined) {
+              state.power = sections.power;
+            }
+            for (const listener of state.sourceListeners) {
+              listener(sections);
+            }
+          },
+        },
+        onChange: {
+          value: (listener: (changed: Record<string, unknown>) => void) => {
+            state.order.push('stageSources.onChange');
+            state.sourceListeners.push(listener);
+            return () => {};
+          },
+        },
+      },
+    );
   },
   watchDisplays: (options: Record<string, unknown>) => {
     state.displaysOptions = options;
@@ -738,6 +778,9 @@ vi.mock('../../src/main/windows/panel-window', () => ({
         state.order.push(`panels.open ${page}`);
         state.maybeFail('panels.open');
       },
+      openTarget: (target: unknown) => {
+        state.order.push(`panels.openTarget ${JSON.stringify(target)}`);
+      },
       openOrFocus: (page: string) => {
         state.order.push(`panels.openOrFocus ${page}`);
         state.maybeFail('panels.openOrFocus');
@@ -778,6 +821,9 @@ vi.mock('../../src/main/windows/tray', () => ({
   showTrayDemo: (view: unknown) => {
     state.order.push(`showTrayDemo ${JSON.stringify(view)}`);
   },
+  showTrayPause: (paused: boolean) => {
+    state.order.push(`showTrayPause ${paused}`);
+  },
   popUpDemoCharacters: (choices: unknown, pick: (key: string) => void) => {
     state.order.push(`popUpDemoCharacters ${JSON.stringify(choices)}`);
     pick('picked/one');
@@ -803,6 +849,7 @@ vi.mock('../../src/main/pool/demo-mode', () => ({
       onChange: (listener: (view: unknown) => void) => {
         state.order.push('demoMode.onChange');
         state.demoListener = listener;
+        state.demoListeners.push(listener);
         state.maybeFail('demoMode.onChange');
       },
       pickCharacter: (key: string) => {
@@ -859,6 +906,7 @@ function readySteps(): string[] {
     'dock.hideAtStartup',
     `createTray ${process.platform}`,
     'demoMode.onChange',
+    'stageSources.onChange',
     'watchDisplays',
     'watchPower',
     'watchSleep',
@@ -971,6 +1019,8 @@ describe('the primary instance', () => {
       `createCanvasWindows overlay.cjs ${process.platform}`,
       'registerCanvasHoverHandler canvas',
       'registerCanvasContextMenuHandler canvas',
+      // Story 4.3: demo mode turning on shows paused characters again.
+      'demoMode.onChange',
       'registerCanvasGpuHandler canvas',
     ]);
     expect(state.logs[0]).toMatch(/^app: start version=1\.0\.0 /);
@@ -1008,9 +1058,14 @@ describe('the primary instance', () => {
         readySteps().filter(
           (entry) =>
             // A menu that cannot be built is not set, and a tray that
-            // cannot be created has no 示範模式 to follow demo mode.
+            // cannot be created has no 示範模式 to follow demo mode, nor a
+            // 暫停 to follow `paused`.
             (step !== 'menu' || !entry.startsWith('Menu.')) &&
-            (step !== 'tray' || !entry.startsWith('demoMode.onChange')),
+            (step !== 'tray' ||
+              !(
+                entry.startsWith('demoMode.onChange') ||
+                entry.startsWith('stageSources.onChange')
+              )),
         ),
       );
       expect(state.order).toContain(`createTray ${process.platform}`);
@@ -1332,8 +1387,10 @@ describe('the primary instance', () => {
     );
   });
 
-  it('wires a canvas right-click to openCanvasMenu with the canvas window and nothing else: no demo menu any more (Story 3.6)', async () => {
+  it("wires a canvas right-click to openCanvasMenu with the canvas window, StageView's actors now and whether paused (Story 4.3)", async () => {
     await startMain();
+    const actors = [{ sessionKey: 'codex:s1', characterKey: 'sample-pack/a' }];
+    state.actors = actors;
     state.order = [];
 
     state.openMenu?.('codex:s1', { fake: 'canvas window' });
@@ -1344,7 +1401,149 @@ describe('the primary instance', () => {
     expect(state.menuArgs).toStrictEqual([
       'codex:s1',
       { fake: 'canvas window' },
+      {
+        actors,
+        paused: false,
+        actions: {
+          openTarget: expect.any(Function),
+          setPaused: expect.any(Function),
+        },
+      },
     ]);
+
+    state.power = { suspended: false, locked: false, paused: true };
+    state.openMenu?.('codex:s1', { fake: 'canvas window' });
+    expect(state.menuArgs?.[2]).toMatchObject({ paused: true });
+  });
+
+  describe('I/O matrix (Story 4.3)', () => {
+    /** The actions main.ts gave the canvas menu, after a right-click. */
+    async function canvasMenuActions() {
+      await startMain();
+      await becomeReady();
+      state.openMenu?.('codex:s1', { fake: 'canvas window' });
+      state.order = [];
+      const args = state.menuArgs;
+      if (args === undefined) {
+        throw new Error('main.ts opened no canvas menu');
+      }
+      return (
+        args[2] as {
+          actions: {
+            openTarget(target: unknown): void;
+            setPaused(paused: boolean): void;
+          };
+        }
+      ).actions;
+    }
+
+    it("選編輯頁: the menu's editing page opens the panel on that target", async () => {
+      const actions = await canvasMenuActions();
+      actions.openTarget({ page: 'character', character: 'sample-pack/a' });
+      expect(state.order).toStrictEqual([
+        'panels.openTarget {"page":"character","character":"sample-pack/a"}',
+      ]);
+    });
+
+    it("選管理 session: the menu's 管理 session opens the panel on that target", async () => {
+      const actions = await canvasMenuActions();
+      actions.openTarget({ page: 'sessions', session: 'codex:s1' });
+      expect(state.order).toStrictEqual([
+        'panels.openTarget {"page":"sessions","session":"codex:s1"}',
+      ]);
+    });
+
+    it("選暫停: sets power.paused, keeping the rest of power, logs it, and the tray's item follows", async () => {
+      const actions = await canvasMenuActions();
+      state.power = { suspended: false, locked: true };
+      state.logs = [];
+
+      actions.setPaused(true);
+
+      expect(state.order).toStrictEqual([
+        'stageSources.update {"power":{"suspended":false,"locked":true,"paused":true}}',
+        'showTrayPause true',
+      ]);
+      expect(state.logs).toStrictEqual([
+        'windows: characters paused (character menu)',
+      ]);
+    });
+
+    it("選顯示: the tray's 顯示 clears paused, and the tray's item follows; asking again changes nothing", async () => {
+      await startMain();
+      await becomeReady();
+      state.power = { suspended: false, locked: false, paused: true };
+      state.order = [];
+      state.logs = [];
+
+      state.trayActions?.setPaused(false);
+      state.trayActions?.setPaused(false);
+
+      expect(state.order).toStrictEqual([
+        'stageSources.update {"power":{"suspended":false,"locked":false,"paused":false}}',
+        'showTrayPause false',
+      ]);
+      expect(state.logs).toStrictEqual([
+        'windows: characters shown again (tray)',
+      ]);
+    });
+
+    it('選暫停: a power change without paused (a lock) has the tray say 暫停; a change of another section, nothing', async () => {
+      await startMain();
+      await becomeReady();
+      state.order = [];
+      for (const listener of state.sourceListeners) {
+        listener({ power: { suspended: false, locked: true } });
+      }
+      for (const listener of state.sourceListeners) {
+        listener({ canvas: null });
+      }
+      expect(state.order).toStrictEqual(['showTrayPause false']);
+    });
+
+    it('暫停中開示範: demo mode turning on shows the characters again; while it stays on, pausing again holds', async () => {
+      await startMain();
+      await becomeReady();
+      // The first listener is the pause one; the tray's comes once ready.
+      const [unpause] = state.demoListeners;
+      state.power = { suspended: false, locked: false, paused: true };
+      state.order = [];
+      state.logs = [];
+
+      unpause?.({ on: true });
+      expect(state.power).toStrictEqual({
+        suspended: false,
+        locked: false,
+        paused: false,
+      });
+      expect(state.logs).toStrictEqual([
+        'windows: characters shown again (demo mode turned on)',
+      ]);
+
+      // Paused again while demo mode is on: a change that keeps it on (a
+      // state picked) does not show them.
+      state.trayActions?.setPaused(true);
+      unpause?.({ on: true });
+      expect(state.power.paused).toBe(true);
+
+      // Off, then on again: shown again.
+      unpause?.({ on: false });
+      expect(state.power.paused).toBe(true);
+      unpause?.({ on: true });
+      expect(state.power.paused).toBe(false);
+    });
+
+    it('暫停中開示範: is listened for before ready and without the tray, so a tray that failed does not keep the characters hidden', async () => {
+      state.failing.add('createTray');
+      await startMain();
+      await becomeReady();
+      expect(state.demoListeners).toHaveLength(1);
+      state.power = { suspended: false, locked: false, paused: true };
+
+      state.demoListeners[0]?.({ on: true });
+
+      expect(state.power.paused).toBe(false);
+    });
   });
 
   it("the tray's 示範模式 is built again on each change of demo mode", async () => {

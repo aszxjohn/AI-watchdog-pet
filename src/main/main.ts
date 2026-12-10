@@ -30,17 +30,21 @@
  *    sandbox log lines, what it draws each pack with, and whether to
  *    rebuild a failed sandbox, in one StageView batch too), and guards
  *    every window webContents. The canvas's hover, right-click and WebGL
- *    context handlers come once the canvas windows exist; no right-click
- *    opens a menu yet (a character's menu is Story 4.3), and demo mode is
+ *    context handlers come once the canvas windows exist; a right-click on
+ *    a character pops up its menu (Story 4.3: its editing page, its
+ *    session on 管理 session, 暫停), and demo mode is
  *    switched from the tray's 示範模式 and the panel's demo channels (Story
  *    5.3) only, through main/pool's demo mode. Closing the panel drops the
  *    editing page's draft (the preview goes back to the saved values).
- *    A GPU process that goes away is logged (Story 3.6).
+ *    暫停 (the character menu's and the tray's) is the `power` section's
+ *    `paused`, in memory only; demo mode turning on shows the characters
+ *    again. A GPU process that goes away is logged (Story 3.6).
  * 3. Once ready: the session guards, the application menu, the `app://`
  *    handler, the `pack://` handler (with the sandbox document the build
  *    wrote next to main.cjs), the Dock icon hidden, the tray icon
  *    (its 示範模式 submenu built again on each change of demo mode, which
- *    pops its character question up from the icon), then the stage: the
+ *    pops its character question up from the icon, and its 暫停 item on
+ *    each change of `paused`), then the stage: the
  *    canvas on the chosen display (following
  *    display and settings changes) and the sleep / lock watch (sleep also
  *    goes to detection's clock), and last the `.awpet` files held until
@@ -147,7 +151,12 @@ import {
   createWindowsStageSource,
   watchDisplays,
 } from './windows/stage-sources';
-import { createTray, popUpDemoCharacters, showTrayDemo } from './windows/tray';
+import {
+  createTray,
+  popUpDemoCharacters,
+  showTrayDemo,
+  showTrayPause,
+} from './windows/tray';
 
 if (started) {
   // A Squirrel event: quit silently.
@@ -475,11 +484,51 @@ function startPrimaryInstance(): void {
     env,
     platform: process.platform,
   });
-  // The canvas's hover and right-click requests (AD-14). No character has
-  // a canvas menu yet (Story 4.3), so a right-click opens none.
+  /**
+   * 暫停 (true) or 顯示 (false), Story 4.3: every character hidden and the
+   * beat stopped, through StageView's `power.paused`, which main/windows
+   * owns; never saved, so every start shows them. Logged with `why`;
+   * nothing when it is so already.
+   */
+  function setPaused(paused: boolean, why: string): void {
+    const { power } = stageSources.get();
+    if ((power.paused === true) === paused) {
+      return;
+    }
+    logEvent(
+      'windows',
+      `${paused ? 'characters paused' : 'characters shown again'} (${why})`,
+    );
+    stageSources.update({ power: { ...power, paused } });
+  }
+  // The canvas's hover and right-click requests (AD-14). A right-click on
+  // a character pops up its menu (Story 4.3), for the actor StageView has
+  // at that session now.
   registerCanvasHoverHandler(canvas);
   registerCanvasContextMenuHandler(canvas, (sessionKey, win) => {
-    openCanvasMenu(sessionKey, win);
+    openCanvasMenu(sessionKey, win, {
+      actors: stageView.snapshot().view.actors,
+      paused: stageSources.get().power.paused === true,
+      actions: {
+        openTarget: (target) => {
+          panels.openTarget(target);
+        },
+        setPaused: (paused) => {
+          setPaused(paused, 'character menu');
+        },
+      },
+    });
+  });
+  // Demo mode turning on (the tray's 示範模式, or the editing page's 在畫面上
+  // 預覽, Story 5.3) shows paused characters again: what it shows would be
+  // hidden otherwise. Its own listener, from the start, so it works even
+  // when the tray could not be created.
+  let demoWasOn = demoMode.view().on;
+  demoMode.onChange((view) => {
+    if (view.on && !demoWasOn) {
+      setPaused(false, 'demo mode turned on');
+    }
+    demoWasOn = view.on;
   });
   // The canvas's WebGL context (Story 3.6): its page is reloaded when the
   // context is not restored in time. A GPU process that goes away is only
@@ -621,6 +670,9 @@ function startPrimaryInstance(): void {
             stopDemo: () => {
               demoMode.stop();
             },
+            setPaused: (paused) => {
+              setPaused(paused, 'tray');
+            },
             quit: () => {
               app.quit();
             },
@@ -630,6 +682,12 @@ function startPrimaryInstance(): void {
         // The 示範模式 submenu is built again on each change of demo mode.
         demoMode.onChange((view) => {
           showTrayDemo(view);
+        });
+        // 暫停 says 顯示 while paused: built again on each change of it.
+        stageSources.onChange((changed) => {
+          if (changed.power !== undefined) {
+            showTrayPause(changed.power.paused === true);
+          }
         });
       });
       startupStep('canvas', () => {

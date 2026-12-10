@@ -142,10 +142,16 @@ export const stageCanvasSchema = z
 
 export type StageCanvas = z.infer<typeof stageCanvasSchema>;
 
-/** `power`: whether the system is asleep and whether the screen is locked. */
+/**
+ * `power`: whether the system is asleep and whether the screen is locked;
+ * and `paused`, true while the 暫停 item of the character menu or the tray
+ * has every character hidden and the beat stopped (Story 4.3). Left out
+ * means not paused; it is never saved, so every start shows them.
+ */
 export const stagePowerSchema = z.strictObject({
   suspended: z.boolean(),
   locked: z.boolean(),
+  paused: z.boolean().exactOptional(),
 });
 
 export type StagePower = z.infer<typeof stagePowerSchema>;
