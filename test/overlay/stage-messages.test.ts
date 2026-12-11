@@ -1,7 +1,8 @@
 /**
  * pack-host's stage messages (Story 3.6): what one pack is sent at each
  * tick, from what it was sent before (composeTick), with each actor's
- * `motion` for a pack declaring API 1.1 (Story 4.1). Every message is also
+ * `motion` for a pack declaring API 1.1 (Story 4.1), `held` and the `grab`
+ * events in it (Story 4.4). Every message is also
  * checked against the pack API's stageMessageSchema and for what a pack
  * must never see.
  */
@@ -69,7 +70,11 @@ function actor(
 }
 
 /** What the stage says of every actor unless a case says otherwise. */
-const WALKING_RIGHT: FrameActorMotion = { moving: true, facing: 'right' };
+const WALKING_RIGHT: FrameActorMotion = {
+  moving: true,
+  facing: 'right',
+  held: false,
+};
 
 function input(
   actors: PackTickInput['actors'],
@@ -754,7 +759,7 @@ describe('I/O matrix', () => {
     });
 
     answer(state);
-    motions.set('a1', { moving: false, facing: 'right' });
+    motions.set('a1', { moving: false, facing: 'right', held: false });
     const second = tick(
       state,
       input([...one, actor('a2', `${PACK}/probe-one`)], {
@@ -794,5 +799,117 @@ describe('I/O matrix', () => {
       actors: [{ actorId: 'a1', state: 'working' }],
     });
     expect(keysIn(old)).not.toContain('motion');
+  });
+});
+
+// Story 4.4: picked up with the mouse.
+describe('I/O matrix', () => {
+  const GRAB_BEGIN: FrameEvent = {
+    type: 'grab',
+    actorId: 'a1',
+    phase: 'begin',
+  };
+
+  it('捏起來: a pack declaring 1.1 gets each own actor’s motion with held as the stage has it this tick (held: not moving, its facing kept), not held for one it has no place for; the grab event in its next frame after enter and leave, for any pack’s actor', () => {
+    const motions = new Map<string, FrameActorMotion>([
+      ['a1', { moving: false, facing: 'right', held: true }],
+    ]);
+    const motion = (actorId: string) => motions.get(actorId);
+    const state = newPackStageState();
+    const one = [actor('a1', `${PACK}/probe-one`)];
+    tick(state, input(one, { apiVersion: '1.1', motion }));
+    answer(state);
+
+    const events: FrameEvent[] = [
+      { type: 'enter', actorId: 'a2' },
+      GRAB_BEGIN,
+      { type: 'grab', actorId: 'b1', phase: 'end' },
+    ];
+    const held = tick(
+      state,
+      input([...one, actor('a2', `${PACK}/probe-one`)], {
+        apiVersion: '1.1',
+        motion,
+        t: 33,
+        events,
+      }),
+    );
+
+    expect(held.at(-1)).toStrictEqual({
+      type: 'frame',
+      seq: 1,
+      t: 33,
+      dt: 33,
+      actors: [
+        {
+          actorId: 'a1',
+          state: 'working',
+          motion: { moving: false, facing: 'right', held: true },
+        },
+        {
+          actorId: 'a2',
+          state: 'working',
+          motion: { moving: false, facing: 'left', held: false },
+        },
+      ],
+      events,
+    });
+
+    answer(state);
+    motions.set('a1', { moving: false, facing: 'right', held: false });
+    const dropped = tick(
+      state,
+      input(one, {
+        apiVersion: '1.1',
+        motion,
+        t: 66,
+        events: [{ type: 'grab', actorId: 'a1', phase: 'end' }],
+      }),
+    );
+    expect(dropped.at(-1)).toMatchObject({
+      actors: [{ actorId: 'a1', motion: { held: false } }],
+      events: [{ type: 'grab', actorId: 'a1', phase: 'end' }],
+    });
+  });
+
+  it('1.0 包: a pack declaring 1.0 gets no grab event (nor any motion), its enter and leave all the same; none is kept for its later frames', () => {
+    const state = newPackStageState();
+    const one = [actor('a1', `${PACK}/probe-one`)];
+    tick(state, input(one, { apiVersion: '1.0' }));
+    answer(state);
+
+    const first = tick(
+      state,
+      input([...one, actor('a2', `${PACK}/probe-one`)], {
+        apiVersion: '1.0',
+        t: 33,
+        events: [GRAB_BEGIN, { type: 'enter', actorId: 'a2' }],
+      }),
+    );
+    expect(first.at(-1)).toMatchObject({
+      type: 'frame',
+      events: [{ type: 'enter', actorId: 'a2' }],
+    });
+
+    // Its frame unanswered: the grab end is not kept for the next one.
+    tick(
+      state,
+      input(one, {
+        apiVersion: '1.0',
+        t: 66,
+        events: [
+          { type: 'leave', actorId: 'a2' },
+          { type: 'grab', actorId: 'a1', phase: 'end' },
+        ],
+      }),
+    );
+    answer(state);
+    const later = tick(state, input(one, { apiVersion: '1.0', t: 99 }));
+    expect(later.at(-1)).toMatchObject({
+      type: 'frame',
+      events: [{ type: 'leave', actorId: 'a2' }],
+    });
+    expect(JSON.stringify([first, later])).not.toContain('grab');
+    expect(keysIn([first, later])).not.toContain('motion');
   });
 });

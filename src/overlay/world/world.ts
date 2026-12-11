@@ -20,11 +20,19 @@
  *   tells the packs (their `leave` events, their `despawn`s), then the
  *   stage stops ticking; the next run starts with no one before. Paused,
  *   it stops at once (and tells them once it goes on).
+ * - Other events of the world (Story 4.4: `grab`, from grab.ts) are
+ *   handed to `emit` between ticks and go with the next tick, after its
+ *   `enter` and `leave` events, in the order emitted; while paused they
+ *   wait for the tick once it goes on. The one more tick after the last
+ *   actor left carries those emitted till then; one emitted while there is
+ *   no actor and no one left to tell who left is dropped (no pack is there
+ *   to tell), so none waits for the next run. At most FRAME_EVENTS_MAX
+ *   wait (the latest).
  * - Ticks are due every 1000 / TICK_HZ ms from the first (on that grid,
  *   so they do not drift); one so late that the next is already due does
  *   not bring a burst of the ones missed: the grid starts again from it.
  */
-import { TICK_HZ } from '../../shared/constants';
+import { FRAME_EVENTS_MAX, TICK_HZ } from '../../shared/constants';
 import type { FrameEvent } from '../../shared/pack-api';
 import type {
   StageCanvas,
@@ -46,7 +54,10 @@ export interface WorldClock {
 export interface WorldTick {
   /** Stage time, ms (see the module comment). */
   readonly t: number;
-  /** The actors that came on stage or left since the previous tick. */
+  /**
+   * The actors that came on stage or left since the previous tick, then
+   * the events emitted since (see the module comment).
+   */
   readonly events: readonly FrameEvent[];
 }
 
@@ -64,6 +75,8 @@ export interface World {
   running(): boolean;
   /** Stage time now, ms. */
   time(): number;
+  /** Sends `event` with the next tick (see the module comment). */
+  emit(event: FrameEvent): void;
 }
 
 /**
@@ -121,6 +134,8 @@ export function createWorld({
   let timer: unknown;
   /** The previous tick's actor ids. */
   let previous: ReadonlySet<string> = new Set();
+  /** The events emitted since the previous tick. */
+  let emitted: FrameEvent[] = [];
 
   function time(): number {
     return since === null ? banked : banked + (clock.now() - since);
@@ -147,7 +162,8 @@ export function createWorld({
       gridStart = now;
       ticked = 1;
     }
-    const events = tickEvents(previous, actorIds);
+    const events = [...tickEvents(previous, actorIds), ...emitted];
+    emitted = [];
     previous = new Set(actorIds);
     try {
       onTick({ t: time(), events });
@@ -201,5 +217,16 @@ export function createWorld({
     running: () => since !== null,
 
     time,
+
+    emit(event) {
+      if (actorIds.length === 0 && previous.size === 0) {
+        // No actor, and no one left to tell who left: nobody to tell.
+        return;
+      }
+      emitted.push(event);
+      if (emitted.length > FRAME_EVENTS_MAX) {
+        emitted = emitted.slice(-FRAME_EVENTS_MAX);
+      }
+    },
   };
 }

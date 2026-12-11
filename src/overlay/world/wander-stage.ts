@@ -15,7 +15,8 @@
  * - Each display frame places the actors where the wanderer has them at
  *   the world's stage time then (which stands still while paused, so they
  *   do too) and faces them as it last said (`left` for one it has not
- *   placed).
+ *   placed), and says which one the user holds (Story 4.4, grab.ts's
+ *   `held`), which renderer/scene.ts draws on top.
  */
 import type { StageView } from '../../shared/stage-view';
 import type { PackLook } from '../looks';
@@ -36,13 +37,19 @@ export interface WanderStageOptions {
   readonly look: (packId: string) => PackLook | undefined;
   /** The world's stage time now (world.ts's time()). */
   readonly time: () => number;
+  /**
+   * The `actorId` of the actor the user holds now (grab.ts's `held`), if
+   * any. No default: the overlay cannot leave it out by mistake.
+   */
+  readonly held: () => string | undefined;
 }
 
 export interface WanderStage {
   /** The world's `onTick`. */
   onTick(tick: WorldTick): void;
-  /** buildScene's `place` and `facing`, for one display frame. */
-  placing(): Required<Pick<SceneInput, 'place' | 'facing'>>;
+  /** buildScene's `place`, `facing` and `held`, for one display frame. */
+  placing(): Required<Pick<SceneInput, 'place' | 'facing'>> &
+    Pick<SceneInput, 'held'>;
 }
 
 export function createWanderStage({
@@ -51,6 +58,7 @@ export function createWanderStage({
   view,
   look,
   time,
+  held,
 }: WanderStageOptions): WanderStage {
   function wander(t: number): void {
     const current = view();
@@ -78,6 +86,7 @@ export function createWanderStage({
       return {
         place: () => wanderer.positions(time()),
         facing: (actorId) => wanderer.motion(actorId)?.facing ?? 'left',
+        held: held(),
       };
     },
   };

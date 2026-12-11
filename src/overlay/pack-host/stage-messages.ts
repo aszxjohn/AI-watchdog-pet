@@ -31,9 +31,13 @@
  *   wait for a `frame` (the latest), however long it stays unanswered.
  * - A pack declaring API 1.1 or later (MOTION_API_VERSION) gets each own
  *   actor's `motion` in a `frame` (Story 4.1): how the stage moves it as of
- *   this tick (world/wander.ts), or standing and facing left while the
- *   stage has no place for it. A 1.0 pack gets no `motion`, and nothing
- *   but `frame` carries it.
+ *   this tick (world/wander.ts), `held` included (Story 4.4), or standing,
+ *   facing left and not held while the stage has no place for it. A 1.0
+ *   pack gets no `motion`, and nothing but `frame` carries it.
+ * - The `grab` events (Story 4.4, world/grab.ts: any pack's actor picked
+ *   up or put down) go to a pack declaring API 1.1 or later
+ *   (GRAB_API_VERSION) like the other events; a 1.0 pack is not sent them
+ *   (they are not kept for it either).
  * - Never sent: fixed parameters, session keys, sources, confidence,
  *   another pack's `characterId`, where an actor is.
  */
@@ -43,6 +47,7 @@ import {
   declaresAtLeast,
   type FrameActorMotion,
   type FrameEvent,
+  GRAB_API_VERSION,
   MOTION_API_VERSION,
   type PackCharacter,
   type ParamValues,
@@ -160,14 +165,22 @@ function ownActors(input: PackTickInput): OwnActor[] {
 }
 
 /**
- * An own actor's `motion` for a 1.1 pack: only its two fields (the schema
- * is strict), standing and facing left when the stage has no place for it.
+ * An own actor's `motion` for a 1.1 pack: only its three fields (the
+ * schema is strict), standing, facing left and not held when the stage has
+ * no place for it.
  */
 function motionOf(input: PackTickInput, actorId: string): FrameActorMotion {
   const motion = input.motion(actorId);
   return motion === undefined
-    ? { moving: false, facing: 'left' }
-    : { moving: motion.moving, facing: motion.facing };
+    ? { moving: false, facing: 'left', held: false }
+    : { moving: motion.moving, facing: motion.facing, held: motion.held };
+}
+
+/** This tick's events the pack is sent: no `grab` for a 1.0 pack. */
+function eventsFor(input: PackTickInput): readonly FrameEvent[] {
+  return declaresAtLeast(input.apiVersion, GRAB_API_VERSION)
+    ? input.events
+    : input.events.filter((event) => event.type !== 'grab');
 }
 
 /**
@@ -273,7 +286,7 @@ export function composeTick(
     }
     messages.push(...metas);
     if (state.actors.size > 0 || state.owesFrame) {
-      state.events.push(...input.events);
+      state.events.push(...eventsFor(input));
       if (state.events.length > FRAME_EVENTS_MAX) {
         state.events = state.events.slice(-FRAME_EVENTS_MAX);
       }

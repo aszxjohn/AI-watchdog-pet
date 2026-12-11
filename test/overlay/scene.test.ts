@@ -391,6 +391,44 @@ describe('I/O matrix', () => {
     ]);
   });
 
+  it('捏起來: the actor the user holds (held) is drawn on top of every other, however high it is, and its area comes last; the others keep their order by y; one held but not drawn changes nothing', () => {
+    const ys: Record<string, number> = { a1: 500, a2: 400, a3: 450 };
+    const place: NonNullable<SceneInput['place']> = (_world, members) =>
+      new Map(
+        members.map((member) => [
+          member.key,
+          { x: 100, y: ys[member.key] ?? 0 },
+        ]),
+      );
+    const base: SceneInput = {
+      ...input({
+        actors: ['a1', 'a2', 'a3'].map((id) => actor(id, `${ALPHA}/probe-one`)),
+        draws: {
+          [ALPHA]: drawOf({ a1: [SPRITE], a2: [SPRITE], a3: [SPRITE] }),
+        },
+      }),
+      place,
+    };
+
+    const held = buildScene({ ...base, held: 'a2' });
+
+    expect(held.actors.map((each) => each.actorId)).toStrictEqual([
+      'a3',
+      'a1',
+      'a2',
+    ]);
+    expect(held.areas.map((area) => area.key)).toStrictEqual([
+      'claude-code:a3',
+      'claude-code:a1',
+      'claude-code:a2',
+    ]);
+    for (const none of [undefined, 'x9']) {
+      expect(
+        buildScene({ ...base, held: none }).actors.map((each) => each.actorId),
+      ).toStrictEqual(['a2', 'a3', 'a1']);
+    }
+  });
+
   it('裁切: each drawn actor carries its manifest bounds (its clip), in its own local coordinates, scaled with it', () => {
     const scene = buildScene(
       input({

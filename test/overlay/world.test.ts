@@ -1,7 +1,7 @@
 /**
  * overlay/world (Story 3.6): the tick (with a fake clock), its pause (暫停
- * too, Story 4.3), its time and events; the row the actors stand in;
- * which state a pack gets; the canvas resolution.
+ * too, Story 4.3), its time and events (and those emitted, Story 4.4); the
+ * row the actors stand in; which state a pack gets; the canvas resolution.
  */
 import { describe, expect, it, vi } from 'vitest';
 import { rowLayout } from '../../src/overlay/world/layout';
@@ -171,6 +171,68 @@ describe('I/O matrix', () => {
     expect(t.ticks.at(-1)?.t).toBe(stoodAt);
     t.clock.advance(TICK_MS);
     expect(t.ticks.at(-1)?.t).toBeCloseTo(stoodAt + TICK_MS, 6);
+  });
+});
+
+// Story 4.4: events emitted between ticks (grab.ts's grab).
+describe('I/O matrix', () => {
+  it('捏起來: an event emitted between ticks goes with the next tick only, after its enter and leave, in the order emitted', () => {
+    const t = setup();
+    t.world.onView(view(['a1']));
+    t.clock.advance(0);
+    t.world.emit({ type: 'grab', actorId: 'a1', phase: 'begin' });
+    t.world.onView(view(['b1']));
+    t.world.emit({ type: 'grab', actorId: 'a1', phase: 'end' });
+    t.clock.advance(TICK_MS);
+    t.clock.advance(TICK_MS);
+
+    expect(t.ticks.map((tick) => tick.events)).toStrictEqual([
+      [{ type: 'enter', actorId: 'a1' }],
+      [
+        { type: 'enter', actorId: 'b1' },
+        { type: 'leave', actorId: 'a1' },
+        { type: 'grab', actorId: 'a1', phase: 'begin' },
+        { type: 'grab', actorId: 'a1', phase: 'end' },
+      ],
+      [],
+    ]);
+  });
+
+  it('暫停: an event emitted while paused waits for the first tick once it goes on', () => {
+    const t = setup();
+    t.world.onView(view(['a1']));
+    t.clock.advance(0);
+    t.world.onView(view(['a1'], PAUSED));
+    t.world.emit({ type: 'grab', actorId: 'a1', phase: 'end' });
+    t.clock.advance(1000);
+    expect(t.ticks).toHaveLength(1);
+
+    t.world.onView(view(['a1']));
+    t.clock.advance(0);
+    expect(t.ticks.at(-1)?.events).toStrictEqual([
+      { type: 'grab', actorId: 'a1', phase: 'end' },
+    ]);
+  });
+
+  it('捏住時離場: the last actor leaving while held: the one more tick carries its leave, then its grab end; one emitted once it stopped is dropped, not sent with the next run', () => {
+    const t = setup();
+    t.world.onView(view(['a1']));
+    t.clock.advance(0);
+    t.world.onView(view([]));
+    t.world.emit({ type: 'grab', actorId: 'a1', phase: 'end' });
+    t.clock.advance(1000);
+    expect(t.ticks.at(-1)?.events).toStrictEqual([
+      { type: 'leave', actorId: 'a1' },
+      { type: 'grab', actorId: 'a1', phase: 'end' },
+    ]);
+    expect(t.world.running()).toBe(false);
+
+    t.world.emit({ type: 'grab', actorId: 'a1', phase: 'end' });
+    t.world.onView(view(['b1']));
+    t.clock.advance(0);
+    expect(t.ticks.at(-1)?.events).toStrictEqual([
+      { type: 'enter', actorId: 'b1' },
+    ]);
   });
 });
 

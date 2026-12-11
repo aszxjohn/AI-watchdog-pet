@@ -22,6 +22,14 @@ import 'pixi.js/unsafe-eval';
 //   area; each display frame places them where they are at the world's
 //   stage time, which stands still while paused, and a 1.0 pack's actor
 //   facing right is drawn mirrored;
+// - world/grab.ts picks an actor up with the left button (Story 4.4):
+//   canvas-input.ts hands it the button going down on an actor, the moves
+//   while held (`buttons` with them, to find a missed release) and the
+//   button going up; the actor follows the cursor within the wander area,
+//   stops wandering and is drawn on top until put down, and the world
+//   sends the packs `grab` with its next tick. It ends too when the held
+//   actor leaves StageView (onView). The canvas keeps the mouse till the
+//   button goes up;
 // - each display frame, while there is an actor and nothing is paused (at
 //   most TICK_HZ a second, renderer/display.ts), renderer/scene.ts works
 //   out what to draw from StageView, the looks and the latest draws,
@@ -87,6 +95,7 @@ import {
 import { buildScene, particleActorsOf } from './renderer/scene';
 import { createTextureStore } from './renderer/textures';
 import { startOverlay, type InitialisedCanvas } from './start';
+import { createGrab } from './world/grab';
 import { createWanderer } from './world/wander';
 import { createWanderStage } from './world/wander-stage';
 import { createWorld, isPaused } from './world/world';
@@ -110,8 +119,6 @@ const clock = {
     window.clearTimeout(handle as number);
   },
 };
-
-const input = createCanvasInput({ api });
 
 const log = api === undefined ? () => {} : createPackLog(api.packs);
 
@@ -148,6 +155,8 @@ const wandering = createWanderStage({
   view: () => view,
   look: (packId) => looks?.get(packId),
   time: () => world.time(),
+  // The one held is drawn on top (Story 4.4).
+  held: () => grab.held(),
 });
 
 const world = createWorld({
@@ -156,6 +165,11 @@ const world = createWorld({
     wandering.onTick(tick);
   },
 });
+
+// Picking an actor up with the left button (Story 4.4).
+const grab = createGrab({ wanderer, world, view: () => view });
+
+const input = createCanvasInput({ api, grab });
 
 /** PixiJS's `resizeTo`, which takes null to stop following a size. */
 const resizable = app as unknown as { resizeTo: Window | null };
@@ -322,7 +336,24 @@ function followView(current: StageView): void {
 // While click-through, macOS and Windows still forward mouse moves here
 // (AD-14); Linux forwards nothing, so none of these fire there.
 window.addEventListener('mousemove', (event) => {
-  input.onMouseMove({ x: event.clientX, y: event.clientY });
+  input.onMouseMove({ x: event.clientX, y: event.clientY }, event.buttons);
+});
+// Picking an actor up (Story 4.4): only a press that picked one up is
+// preventDefault-ed. The release comes here even off the window (the page
+// that got the press keeps the mouse till then).
+window.addEventListener('mousedown', (event) => {
+  if (
+    input.onMouseDown(
+      { x: event.clientX, y: event.clientY },
+      event.button,
+      event.ctrlKey,
+    )
+  ) {
+    event.preventDefault();
+  }
+});
+window.addEventListener('mouseup', (event) => {
+  input.onMouseUp({ x: event.clientX, y: event.clientY }, event.button);
 });
 document.documentElement.addEventListener('mouseleave', () => {
   input.onMouseLeave();
@@ -397,6 +428,8 @@ void startOverlay({
     view = withDemoPreview(snapshot.view);
     looks?.onView(view);
     packHost?.onView(view);
+    // The held actor gone ends the drag (Story 4.4).
+    grab.onView(view);
     context.onView(view);
     followView(view);
   },

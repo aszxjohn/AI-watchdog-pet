@@ -2,8 +2,8 @@
  * overlay/world (Story 4.1): wandering, tick by tick with seeded random
  * numbers: where actors come on, stop and walk, keep to their preferred
  * cells and to the work area, face, stand still when not wandering or not
- * fitting, and come back in when the area changes; the wander area of a
- * canvas.
+ * fitting, and come back in when the area changes; picked up, dragged and
+ * put down (Story 4.4); the wander area of a canvas.
  */
 import { describe, expect, it } from 'vitest';
 import {
@@ -211,6 +211,7 @@ describe('I/O matrix', () => {
       expect(wanderer.motion('still')).toEqual({
         moving: false,
         facing: 'left',
+        held: false,
       });
       a1Moved ||= wanderer.motion('a1')?.moving === true;
     });
@@ -399,6 +400,163 @@ describe('I/O matrix', () => {
   });
 });
 
+// Story 4.4: picked up with the mouse (grab.ts drives these).
+describe('I/O matrix', () => {
+  /** a1 some way into a walk, at a tick; the wanderer and that tick. */
+  function walking(seed: string, one: WanderMember = member('a1')) {
+    const wanderer = createWanderer({ random: seededRandom(seed) });
+    const t = runUntil(
+      wanderer,
+      AREA,
+      [one],
+      0,
+      (now) =>
+        wanderer.motion('a1')?.moving === true &&
+        position(wanderer, 'a1', now).x !==
+          position(wanderer, 'a1', now + TICK_MS).x,
+    );
+    return { wanderer, t };
+  }
+
+  it('捏起來: grab between two ticks stops a walking actor where it is then; held, it stands there tick after tick, not moving, its facing kept', () => {
+    const one = member('a1');
+    const { wanderer, t } = walking('grab');
+    const facing = wanderer.motion('a1')?.facing;
+    const at = t + TICK_MS / 2;
+    const there = position(wanderer, 'a1', at);
+
+    expect(wanderer.grab('a1', at)).toBe(true);
+
+    expect(position(wanderer, 'a1', at + 1e6)).toEqual(there);
+    expect(wanderer.motion('a1')).toEqual({
+      moving: false,
+      facing,
+      held: true,
+    });
+    // Past any stop: it would have walked on, were it not held.
+    run(wanderer, AREA, [one], t + TICK_MS, 600, (now) => {
+      expect(position(wanderer, 'a1', now)).toEqual(there);
+      expect(wanderer.motion('a1')).toEqual({
+        moving: false,
+        facing,
+        held: true,
+      });
+    });
+    expect(600 * TICK_MS).toBeGreaterThan(WANDER_PAUSE_MS.medium.max);
+    // Held already, or not on stage: nothing.
+    expect(wanderer.grab('a1', at)).toBe(false);
+    expect(wanderer.grab('nobody', at)).toBe(false);
+  });
+
+  it('拖到邊界: dragTo moves the held actor at once, to the point inside the area, and past the area only to its edge (the hitbox, mirrored too, wholly inside); one not held is not moved', () => {
+    const one = member('a1');
+    const { wanderer, t } = walking('drag');
+    wanderer.grab('a1', t);
+    const inArea = { x: AREA.x + 400, y: AREA.y + 500 };
+
+    wanderer.dragTo('a1', inArea);
+    expect(position(wanderer, 'a1', t)).toEqual(inArea);
+
+    // Far past the bottom left corner.
+    wanderer.dragTo('a1', { x: -5000, y: 5000 });
+    const edge = position(wanderer, 'a1', t);
+    const box = reachBox(edge, one);
+    expect(within(box, AREA)).toBe(true);
+    expect(box.x).toBeCloseTo(AREA.x, 6);
+    expect(box.y + box.height).toBeCloseTo(AREA.y + AREA.height, 6);
+
+    // Past the top right corner.
+    wanderer.dragTo('a1', { x: 5000, y: -5000 });
+    const other = reachBox(position(wanderer, 'a1', t), one);
+    expect(other.x + other.width).toBeCloseTo(AREA.x + AREA.width, 6);
+    expect(other.y).toBeCloseTo(AREA.y, 6);
+
+    // Put down, it is no longer dragged.
+    wanderer.drop('a1');
+    const dropped = position(wanderer, 'a1', t);
+    wanderer.dragTo('a1', inArea);
+    expect(position(wanderer, 'a1', t)).toEqual(dropped);
+  });
+
+  it('放開: drop leaves the actor where it is; from the next tick it stands a while, then walks on from there', () => {
+    const one = member('a1');
+    const { wanderer, t } = walking('drop');
+    wanderer.grab('a1', t);
+    const there = { x: AREA.x + 300, y: AREA.y + 400 };
+    wanderer.dragTo('a1', there);
+    run(wanderer, AREA, [one], t + TICK_MS, 30);
+    const droppedAt = t + 30 * TICK_MS;
+
+    wanderer.drop('a1');
+    expect(wanderer.motion('a1')?.held).toBe(false);
+    expect(wanderer.motion('a1')?.moving).toBe(false);
+    const walksAt = runUntil(
+      wanderer,
+      AREA,
+      [one],
+      droppedAt + TICK_MS,
+      (now) => {
+        if (wanderer.motion('a1')?.moving !== true) {
+          expect(position(wanderer, 'a1', now)).toEqual(there);
+        }
+        return wanderer.motion('a1')?.moving === true;
+      },
+    );
+
+    // A stop as long as a wandering actor's, then on from where it was put.
+    expect(walksAt - droppedAt).toBeGreaterThanOrEqual(
+      WANDER_PAUSE_MS.medium.min,
+    );
+    expect(walksAt - droppedAt).toBeLessThanOrEqual(
+      WANDER_PAUSE_MS.medium.max + 2 * TICK_MS,
+    );
+    expect(position(wanderer, 'a1', walksAt)).toEqual(there);
+    expect(position(wanderer, 'a1', walksAt + 1e6)).not.toEqual(there);
+  });
+
+  it('放開: one not wandering stays where it was put down', () => {
+    const still = member('a1', { enabled: false });
+    const wanderer = createWanderer({ random: seededRandom('drop-still') });
+    wanderer.step(0, AREA, [still], everyone([still]));
+    expect(wanderer.grab('a1', 0)).toBe(true);
+    const there = { x: AREA.x + 300, y: AREA.y + 400 };
+    wanderer.dragTo('a1', there);
+    wanderer.drop('a1');
+
+    run(wanderer, AREA, [still], TICK_MS, 3000, (now) => {
+      expect(position(wanderer, 'a1', now)).toEqual(there);
+      expect(wanderer.motion('a1')).toEqual({
+        moving: false,
+        facing: 'left',
+        held: false,
+      });
+    });
+  });
+
+  it('換螢幕或工作區變小: a held actor out of the smaller area is back in it from the next tick, still held, and dragged within it', () => {
+    const one = member('a1');
+    const wanderer = createWanderer({ random: seededRandom('held-smaller') });
+    wanderer.step(0, AREA, [one], everyone([one]));
+    wanderer.grab('a1', 0);
+    wanderer.dragTo('a1', { x: AREA.x + AREA.width - 100, y: AREA.y + 500 });
+    const smaller: WorldRect = { ...AREA, width: AREA.width / 2 };
+    expect(within(reachBox(position(wanderer, 'a1', 0), one), smaller)).toBe(
+      false,
+    );
+
+    wanderer.step(TICK_MS, smaller, [one], everyone([one]));
+
+    expect(
+      within(reachBox(position(wanderer, 'a1', TICK_MS), one), smaller),
+    ).toBe(true);
+    expect(wanderer.motion('a1')?.held).toBe(true);
+    wanderer.dragTo('a1', { x: AREA.x + AREA.width, y: AREA.y + 500 });
+    expect(
+      within(reachBox(position(wanderer, 'a1', TICK_MS), one), smaller),
+    ).toBe(true);
+  });
+});
+
 describe('coming on, leaving, facing', () => {
   it('a new actor comes on in its preferred cells, away from the others; one gone is dropped', () => {
     const members = [member('a1'), member('a2')];
@@ -413,7 +571,11 @@ describe('coming on, leaving, facing', () => {
     expect(Math.hypot(a2.x - a1.x, a2.y - a1.y)).toBeGreaterThan(
       2 * HITBOX.height,
     );
-    expect(wanderer.motion('a2')).toEqual({ moving: false, facing: 'left' });
+    expect(wanderer.motion('a2')).toEqual({
+      moving: false,
+      facing: 'left',
+      held: false,
+    });
 
     wanderer.step(
       TICK_MS * 2,
@@ -439,7 +601,11 @@ describe('coming on, leaving, facing', () => {
     }
     expect(last).toBeGreaterThan(WANDER_PAUSE_MS.medium.max);
     expect(position(wanderer, 'a2', last)).toEqual(there);
-    expect(wanderer.motion('a2')).toEqual({ moving: false, facing: 'left' });
+    expect(wanderer.motion('a2')).toEqual({
+      moving: false,
+      facing: 'left',
+      held: false,
+    });
 
     // Back: on from where it stood, not brought on again elsewhere.
     const back = last + TICK_MS;

@@ -26,6 +26,10 @@
  * - Right-click (`canvas:context-menu`): the overlay names the session it
  *   was on; main.ts decides which menu that is and pops it up on the
  *   canvas window (menus are defined in menu.ts only).
+ * - Left button (Story 4.4): the overlay picks a character up and drags it
+ *   itself, keeping the hover on until the button goes up; main decides
+ *   nothing about it and only lets the first click in on macOS
+ *   (`acceptFirstMouse`, canvasWindowOptions).
  * - place() puts it on a display: the first call creates it, later calls
  *   move it with setBounds when the bounds change. Once shown and after
  *   each move, where the window really is (getBounds) is compared with
@@ -134,6 +138,12 @@ function forwardsMouseMoves(platform: NodeJS.Platform): boolean {
  * canvas asked for at y 0 landed at y 30), so the canvas would not cover
  * the display; with it Electron keeps a frameless window's frame as given.
  * The menu bar still draws above the canvas.
+ *
+ * macOS also gets `acceptFirstMouse` (Story 4.4): the canvas is a panel
+ * that never becomes key, so without it the first left click on a
+ * character only activates the window and never reaches the page, and
+ * picking it up would take a second press. A right-click reaches the page
+ * either way (so Story 4.3's menu did not need it).
  */
 export function canvasWindowOptions(
   preload: string,
@@ -159,7 +169,7 @@ export function canvasWindowOptions(
     skipTaskbar: true,
     alwaysOnTop: true,
     ...(platform === 'darwin'
-      ? { type: 'panel', enableLargerThanScreen: true }
+      ? { type: 'panel', enableLargerThanScreen: true, acceptFirstMouse: true }
       : {}),
     ...(platform === 'win32' ? { type: 'toolbar' } : {}),
     webPreferences: {

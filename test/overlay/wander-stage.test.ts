@@ -2,7 +2,7 @@
  * overlay/world (Story 4.1): the overlay's wiring of wandering
  * (createWanderStage), with a recording wanderer and pack host: what each
  * tick steps and in which order, and where a display frame places and
- * faces the actors.
+ * faces the actors, and which one it says is held (Story 4.4).
  */
 import { describe, expect, it } from 'vitest';
 import { packLook, type PackLook } from '../../src/overlay/looks';
@@ -110,7 +110,7 @@ function setup(options: { view?: View | undefined; throws?: boolean } = {}) {
   const positionsAt: number[] = [];
   const placed = new Map<string, WorldPoint>([['a1', { x: 300, y: 700 }]]);
   const motions = new Map<string, FrameActorMotion>([
-    ['a1', { moving: true, facing: 'right' }],
+    ['a1', { moving: true, facing: 'right', held: false }],
   ]);
   const wanderer: Wanderer = {
     step(t, area, members, onStage) {
@@ -125,8 +125,12 @@ function setup(options: { view?: View | undefined; throws?: boolean } = {}) {
       return placed;
     },
     motion: (actorId) => motions.get(actorId),
+    grab: () => false,
+    dragTo: () => {},
+    drop: () => {},
   };
   const view = 'view' in options ? options.view : viewOf();
+  let holding: string | undefined;
   const stage = createWanderStage({
     wanderer,
     packHost: {
@@ -137,8 +141,18 @@ function setup(options: { view?: View | undefined; throws?: boolean } = {}) {
     view: () => view,
     look: (packId) => (packId === ALPHA ? LOOK : undefined),
     time: () => 1234,
+    held: () => holding,
   });
-  return { stage, calls, steps, positionsAt, placed };
+  return {
+    stage,
+    calls,
+    steps,
+    positionsAt,
+    placed,
+    hold: (actorId: string | undefined) => {
+      holding = actorId;
+    },
+  };
 }
 
 describe('I/O matrix', () => {
@@ -216,5 +230,15 @@ describe('I/O matrix', () => {
     expect(t.positionsAt).toStrictEqual([1234]);
     expect(facing('a1')).toBe('right');
     expect(facing('x1')).toBe('left');
+  });
+
+  it('捏起來: each display frame says which actor the user holds now (grab.ts’s held), for scene.ts to draw it on top; none once put down', () => {
+    const t = setup();
+
+    expect(t.stage.placing().held).toBeUndefined();
+    t.hold('a2');
+    expect(t.stage.placing().held).toBe('a2');
+    t.hold(undefined);
+    expect(t.stage.placing().held).toBeUndefined();
   });
 });

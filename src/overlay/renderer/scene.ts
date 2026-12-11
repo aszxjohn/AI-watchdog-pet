@@ -34,7 +34,8 @@
  * - Each drawn actor sits at its position, scaled by its 大小 (the `scale`
  *   fixed parameter), clipped to its manifest `bounds`. Actors are drawn
  *   by `y`, lower on the screen on top (ties keep StageView's order),
- *   placeholders among them.
+ *   placeholders among them; the one the user holds (Story 4.4, `held`:
+ *   world/grab.ts) is drawn on top of them all, wherever it is.
  * - An actor of a pack declaring an API older than 1.1 (MOTION_API_VERSION:
  *   it gets no `motion`, so it is taken to draw facing left) that faces
  *   right (`facing`, world/wander.ts) is drawn mirrored left to right about
@@ -56,11 +57,11 @@
  *   it up (`bitmapReady`), or in the placeholder (always on screen: it
  *   loads nothing), takes the mouse over its manifest `hitbox` times its
  *   大小, at its position, named by its session key; the one drawn on top
- *   comes last (pointer.ts gives the last one under the cursor). Any other
- *   actor takes no mouse: not drawn, an empty list, only particles, or
- *   only sprites whose textures are still loading or failed, or only a
- *   bitmap not up yet, so nothing invisible catches a click. Particles
- *   never change an actor's area.
+ *   (the one held, if drawn) comes last (pointer.ts gives the last one
+ *   under the cursor). Any other actor takes no mouse: not drawn, an empty
+ *   list, only particles, or only sprites whose textures are still loading
+ *   or failed, or only a bitmap not up yet, so nothing invisible catches a
+ *   click. Particles never change an actor's area.
  * - Each actor drawn (placeholders and empty lists included) carries its
  *   name tag and state badge (Story 3.8, `badge`) unless its character's
  *   `badges` fixed parameter is off: its session's display name (its
@@ -248,6 +249,11 @@ export interface SceneInput {
    * every actor by default.
    */
   readonly facing?: (actorId: string) => Facing;
+  /**
+   * The `actorId` of the actor the user holds (Story 4.4, world/grab.ts),
+   * drawn on top of every other actor; none by default.
+   */
+  readonly held?: string | undefined;
 }
 
 /** A sprite command with every field given. */
@@ -446,6 +452,7 @@ export function buildScene({
   troubled,
   place = rowLayout,
   facing = () => 'left',
+  held,
 }: SceneInput): Scene {
   const { canvas } = view;
   // 暫停 (Story 4.3): nothing drawn, nothing takes the mouse.
@@ -524,8 +531,13 @@ export function buildScene({
       hitbox,
     });
   }
-  // By y, lower on top; Array.prototype.sort is stable.
-  drawn.sort((a, b) => a.actor.y - b.actor.y);
+  // The one held on top, the others by y, lower on top;
+  // Array.prototype.sort is stable.
+  const onTop = (actorId: string): number => (actorId === held ? 1 : 0);
+  drawn.sort(
+    (a, b) =>
+      onTop(a.actor.actorId) - onTop(b.actor.actorId) || a.actor.y - b.actor.y,
+  );
   return {
     actors: drawn.map(({ actor }) => actor),
     resolution: canvas.scaleFactor,

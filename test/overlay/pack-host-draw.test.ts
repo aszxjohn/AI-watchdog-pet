@@ -678,8 +678,8 @@ describe('I/O matrix', () => {
 
   it('1.1 包往右走: a pack whose look declares 1.1 gets in each posted frame each actor’s motion as the motion option gives it that tick; a 1.0 pack’s posted frame has none', async () => {
     const motions = new Map<string, FrameActorMotion>([
-      ['a1', { moving: true, facing: 'right' }],
-      ['b1', { moving: true, facing: 'right' }],
+      ['a1', { moving: true, facing: 'right', held: false }],
+      ['b1', { moving: true, facing: 'right', held: false }],
     ]);
     const t = setup({ motion: (actorId) => motions.get(actorId) });
     t.looks.set(ALPHA, lookOf(ALPHA, '1.0.0', '1.1'));
@@ -697,7 +697,7 @@ describe('I/O matrix', () => {
         {
           actorId: 'a1',
           state: 'working',
-          motion: { moving: true, facing: 'right' },
+          motion: { moving: true, facing: 'right', held: false },
         },
       ],
       events: [],
@@ -713,7 +713,7 @@ describe('I/O matrix', () => {
     });
 
     alpha.handlers.onMessage(draw({ a1: [] }, 0));
-    motions.set('a1', { moving: false, facing: 'right' });
+    motions.set('a1', { moving: false, facing: 'right', held: false });
     t.host.tick({ t: 33, events: [] });
     expect(alpha.posted[2]).toMatchObject({
       type: 'frame',

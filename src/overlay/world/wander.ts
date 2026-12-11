@@ -37,6 +37,16 @@
  *   two ticks gets the point the walk has reached by then, and stage time
  *   standing still (paused) holds everyone where they are. A leg ends at the
  *   first tick at or after its end, and the next starts at that tick.
+ * - Picked up (Story 4.4, grab.ts): `grab` stops the actor where it is at
+ *   that moment and it stops wandering; `dragTo` moves it at once (not
+ *   waiting for a tick), clamped into the range of the area as of the last
+ *   `step` (its hitbox, mirrored too, wholly inside), and not at all while
+ *   its hitbox does not fit. Meanwhile a `step` only puts it back in when
+ *   the area shrinks (or at the centre when it no longer fits). `drop`
+ *   leaves it where it is, standing as one that starts wandering again
+ *   does: a stop first, then on from there (with `enabled` false it just
+ *   stands there). Held, its motion is `held`, not `moving`, the facing
+ *   kept.
  */
 import {
   WANDER_DIRECTIONS,
@@ -116,10 +126,29 @@ export interface Wanderer {
   /** Each actor's local origin at stage time `t`, in world coordinates. */
   positions(t: number): ReadonlyMap<string, WorldPoint>;
   /**
-   * How an actor moves as of the last `step` (for its `frame`, and its
-   * facing for drawing); undefined for one not on stage.
+   * How an actor moves as of the last `step`, or since then picked up or
+   * put down (for its `frame`, and its facing for drawing); undefined for
+   * one not on stage.
    */
   motion(actorId: string): FrameActorMotion | undefined;
+  /**
+   * The user picks an actor up at stage time `t` (Story 4.4): it stops
+   * where it is then and stops wandering until `drop`. False, and nothing
+   * done, for one not on stage or already held.
+   */
+  grab(actorId: string, t: number): boolean;
+  /**
+   * Moves a held actor's local origin to `origin`, clamped into its range
+   * as of the last `step`; nothing for one not held, or whose hitbox does
+   * not fit the area.
+   */
+  dragTo(actorId: string, origin: WorldPoint): void;
+  /**
+   * Puts a held actor down where it is: from the next `step` it stands a
+   * while, then wanders on from there (or, not wandering, stands there).
+   * Nothing for one not held.
+   */
+  drop(actorId: string): void;
 }
 
 /**
@@ -164,6 +193,10 @@ type Leg =
 interface Walker {
   leg: Leg;
   facing: Facing;
+  /** Held by the user (Story 4.4): its leg is a stop until `drop`. */
+  held: boolean;
+  /** Where its origin may be as of the last `step`; null: it does not fit. */
+  range: Range | null;
 }
 
 /**
@@ -460,6 +493,8 @@ export function createWanderer({
       return {
         leg: { kind: 'stop', at: centreOf(area, reach), untilT: Infinity },
         facing: 'left',
+        held: false,
+        range,
       };
     }
     const at = arrivalPoint(
@@ -476,6 +511,8 @@ export function createWanderer({
         untilT: member.wander.enabled ? t + pauseOf(member) : Infinity,
       },
       facing: 'left',
+      held: false,
+      range,
     };
   }
 
@@ -487,6 +524,25 @@ export function createWanderer({
     range: Range | null,
     t: number,
   ): void {
+    walker.range = range;
+    if (walker.held) {
+      // Held: it stays where it is dragged; only back in if the area shrank.
+      const at = positionAt(walker.leg, t);
+      if (range === null) {
+        walker.leg = {
+          kind: 'stop',
+          at: centreOf(area, reach),
+          untilT: Infinity,
+        };
+      } else if (!inside(range, at)) {
+        walker.leg = {
+          kind: 'stop',
+          at: clampInto(range, at),
+          untilT: Infinity,
+        };
+      }
+      return;
+    }
     if (range === null) {
       walker.leg = {
         kind: 'stop',
@@ -556,9 +612,54 @@ export function createWanderer({
 
     motion(actorId) {
       const walker = walkers.get(actorId);
+      // Held, its leg is a stop: not moving.
       return walker === undefined
         ? undefined
-        : { moving: walker.leg.kind === 'walk', facing: walker.facing };
+        : {
+            moving: walker.leg.kind === 'walk',
+            facing: walker.facing,
+            held: walker.held,
+          };
+    },
+
+    grab(actorId, t) {
+      const walker = walkers.get(actorId);
+      if (walker === undefined || walker.held) {
+        return false;
+      }
+      walker.held = true;
+      walker.leg = {
+        kind: 'stop',
+        at: positionAt(walker.leg, t),
+        untilT: Infinity,
+      };
+      return true;
+    },
+
+    dragTo(actorId, origin) {
+      const walker = walkers.get(actorId);
+      if (walker === undefined || !walker.held || walker.range === null) {
+        return;
+      }
+      walker.leg = {
+        kind: 'stop',
+        at: clampInto(walker.range, origin),
+        untilT: Infinity,
+      };
+    },
+
+    drop(actorId) {
+      const walker = walkers.get(actorId);
+      if (walker === undefined || !walker.held) {
+        return;
+      }
+      walker.held = false;
+      // The next update's "wandering again" turns it into a pause first.
+      walker.leg = {
+        kind: 'stop',
+        at: destinationOf(walker.leg),
+        untilT: Infinity,
+      };
     },
   };
 }

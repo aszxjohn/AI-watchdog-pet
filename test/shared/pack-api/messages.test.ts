@@ -8,6 +8,7 @@ import {
   frameActorSchema,
   frameEventSchema,
   frameMessageSchema,
+  grabEventSchema,
   initMessageSchema,
   leaveEventSchema,
   metaMessageSchema,
@@ -306,8 +307,10 @@ describe('frame actors', () => {
   });
 
   it.each([
-    { moving: true, facing: 'right' },
-    { moving: false, facing: 'left' },
+    { moving: true, facing: 'right', held: false },
+    { moving: false, facing: 'left', held: false },
+    // Held by the user (Story 4.4): not moving, the facing kept.
+    { moving: false, facing: 'right', held: true },
   ])(
     'round-trips an actor with motion %o (API 1.1), alone and in a frame',
     (motion) => {
@@ -330,18 +333,42 @@ describe('frame actors', () => {
     ['an empty motion', { actorId: 'a1', state: 'done', motion: {} }],
     [
       'a motion facing up',
-      { actorId: 'a1', state: 'done', motion: { moving: true, facing: 'up' } },
+      {
+        actorId: 'a1',
+        state: 'done',
+        motion: { moving: true, facing: 'up', held: false },
+      },
     ],
     [
       'a motion with moving as a number',
-      { actorId: 'a1', state: 'done', motion: { moving: 1, facing: 'left' } },
+      {
+        actorId: 'a1',
+        state: 'done',
+        motion: { moving: 1, facing: 'left', held: false },
+      },
+    ],
+    [
+      'a motion without held (Story 4.4)',
+      {
+        actorId: 'a1',
+        state: 'done',
+        motion: { moving: true, facing: 'left' },
+      },
+    ],
+    [
+      'a motion with held as a string',
+      {
+        actorId: 'a1',
+        state: 'done',
+        motion: { moving: false, facing: 'left', held: 'yes' },
+      },
     ],
     [
       'a motion with an extra field',
       {
         actorId: 'a1',
         state: 'done',
-        motion: { moving: true, facing: 'left', x: 10 },
+        motion: { moving: true, facing: 'left', held: false, x: 10 },
       },
     ],
     ['a null motion', { actorId: 'a1', state: 'done', motion: null }],
@@ -370,8 +397,19 @@ describe('frameEventSchema', () => {
   it.each([
     { type: 'enter', actorId: 'a1' },
     { type: 'leave', actorId: 'a1' },
+    { type: 'grab', actorId: 'a1', phase: 'begin' },
+    { type: 'grab', actorId: 'a1', phase: 'end' },
   ])('round-trips %o', (value) => {
     expectRoundTrip(frameEventSchema, value);
+  });
+
+  it('grab (API 1.1, Story 4.4) round-trips alone and in a frame', () => {
+    const grab = { type: 'grab', actorId: 'a1', phase: 'begin' };
+    expectRoundTrip(grabEventSchema, grab);
+    expectRoundTrip(
+      stageMessageSchema,
+      changed(MESSAGES.frame, ['events', 2], grab),
+    );
   });
 
   it.each([
@@ -381,6 +419,13 @@ describe('frameEventSchema', () => {
     ],
     ['no actor', { type: 'enter' }],
     ['an extra field', { type: 'leave', actorId: 'a1', x: 0 }],
+    ['a grab with no phase', { type: 'grab', actorId: 'a1' }],
+    ['a grab of another phase', { type: 'grab', actorId: 'a1', phase: 'move' }],
+    ['a grab with no actor', { type: 'grab', phase: 'begin' }],
+    [
+      'a grab with where it is',
+      { type: 'grab', actorId: 'a1', phase: 'begin', x: 10, y: 20 },
+    ],
   ])('rejects %s', (_label, value) => {
     expectRejected(frameEventSchema, value);
   });

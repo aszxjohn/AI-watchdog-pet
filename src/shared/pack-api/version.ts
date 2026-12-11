@@ -20,8 +20,9 @@ export interface ApiVersionParts {
  * In 1.0 a `frame` carries only the `enter` and `leave` events and no actor
  * `motion`; the stage mirrors a 1.0 pack's actor that faces right. 1.1 adds
  * a `frame` actor's `motion` (Story 4.1), and the pack draws the facing
- * itself. Later Epic 4 stories add the rest of 1.1 (the other events:
- * coming close, a hit, being picked up) without raising the minor again.
+ * itself, and the `grab` event with `motion.held` (Story 4.4). Later Epic 4
+ * stories add the rest of 1.1 (the other events: coming close, a hit)
+ * without raising the minor again.
  */
 export const PACK_API_VERSION: ApiVersionParts = Object.freeze({
   major: 1,
@@ -69,6 +70,15 @@ export function formatApiVersion(parts: ApiVersionParts): ApiVersion {
  * actor while it faces right (such a pack is taken to draw it facing left).
  */
 export const MOTION_API_VERSION: ApiVersionParts = Object.freeze({
+  major: 1,
+  minor: 1,
+});
+
+/**
+ * The API version the `grab` event came in (Story 4.4). A pack declaring an
+ * older minor is not sent `grab` (its actor is picked up all the same).
+ */
+export const GRAB_API_VERSION: ApiVersionParts = Object.freeze({
   major: 1,
   minor: 1,
 });

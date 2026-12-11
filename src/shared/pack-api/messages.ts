@@ -131,10 +131,29 @@ export const leaveEventSchema = z.strictObject({
   actorId: actorIdSchema,
 });
 
-/** A `frame` event. API 1.0 has only these two (see PACK_API_VERSION). */
+/** A `grab` event's phase: picked up, or put down (API 1.1). */
+export const GRAB_PHASES = ['begin', 'end'] as const;
+
+/**
+ * The user picked an actor up with the mouse (`begin`) or put it down
+ * (`end`) since the previous tick (API 1.1, Story 4.4; any pack's actor).
+ * Every `begin` has its `end`, an actor leaving while held included. A
+ * pack never gets the mouse events themselves.
+ */
+export const grabEventSchema = z.strictObject({
+  type: z.literal('grab'),
+  actorId: actorIdSchema,
+  phase: z.enum(GRAB_PHASES),
+});
+
+/**
+ * A `frame` event. API 1.0 has only `enter` and `leave`; 1.1 adds `grab`
+ * (GRAB_API_VERSION), which a 1.0 pack is not sent.
+ */
 export const frameEventSchema = z.discriminatedUnion('type', [
   enterEventSchema,
   leaveEventSchema,
+  grabEventSchema,
 ]);
 
 export type FrameEvent = z.infer<typeof frameEventSchema>;
@@ -150,13 +169,15 @@ export type Facing = z.infer<typeof facingSchema>;
  * How the stage is moving an actor this tick (API 1.1, Story 4.1), in step
  * with where the stage draws it: whether it is walking (`moving`) and which
  * way it faces (`facing`: `left` or `right` as it last walked; a vertical
- * walk or a stop keeps the facing). The stage alone moves actors; a pack
- * picks its frames by this and never times a move itself, nor learns where
- * the actor is.
+ * walk or a stop keeps the facing) and whether the user holds it with the
+ * mouse (`held`, Story 4.4: then it is not `moving`, and keeps its
+ * facing). The stage alone moves actors; a pack picks its frames by this
+ * and never times a move itself, nor learns where the actor is.
  */
 export const frameActorMotionSchema = z.strictObject({
   moving: z.boolean(),
   facing: facingSchema,
+  held: z.boolean(),
 });
 
 export type FrameActorMotion = z.infer<typeof frameActorMotionSchema>;

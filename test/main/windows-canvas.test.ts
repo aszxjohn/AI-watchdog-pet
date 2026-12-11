@@ -277,6 +277,17 @@ describe('canvas window settings', () => {
     }
   });
 
+  it('takes the first left click on macOS (acceptFirstMouse: the panel never becomes key, so a character is picked up at once), on macOS only', () => {
+    expect(
+      canvasWindowOptions(PRELOAD, PRIMARY.bounds, 'darwin').acceptFirstMouse,
+    ).toBe(true);
+    for (const platform of ['win32', 'linux'] as const) {
+      expect(
+        canvasWindowOptions(PRELOAD, PRIMARY.bounds, platform),
+      ).not.toHaveProperty('acceptFirstMouse');
+    }
+  });
+
   it.each([['darwin'], ['win32'], ['linux']] as const)(
     '%s: has the AD-24 webPreferences baseline from security.ts, plus no background throttling',
     (platform) => {
