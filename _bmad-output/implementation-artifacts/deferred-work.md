@@ -367,3 +367,6 @@
 - source_spec: `_bmad-output/implementation-artifacts/spec-4-5-enter-leave-proximity-broadcast.md`
   summary: 規劃文件還寫著 4.5 之前的設計，要更新:`ARCHITECTURE-SPINE.md` AD-18 的「`near` 半徑是舞台常數」改成「由角色包在 manifest 的角色 `near` 宣告 1～8 個框」,manifest 欄位清單補 `near`;`epics.md` Story 4.5 的「靠近半徑」與 `state-broadcast` 那條 AC
   evidence: 4.5 審查 BH(medium)。使用者 2026-12-11 決定靠近範圍由包定義、狀態廣播拆出去;4.6、4.7 會照這些文件規劃。`epics.md` 怎麼改要等使用者決定狀態廣播排進哪個 story,所以沒有在 4.5 一起改;改了之後 `epic-4-context.md` 也要重新產生。
+- source_spec: `_bmad-output/implementation-artifacts/spec-4-5-enter-leave-proximity-broadcast.md`
+  summary: 上面兩條 4.5 的延後項目已處理：狀態廣播排成 Story 4.10(在 4.7 之前做，規劃時的做法仍看上面那條);`ARCHITECTURE-SPINE.md`、`epics.md`、`epic-4-context.md` 已更新
+  evidence: 2026-12-16 隨 4.5 完成標記一起改。注意:`epics.md` 的 4.5 標題改了，`sprint-status.yaml` 的 key 沿用原標題(主 session 與 A 線商定);之後重跑 sprint-planning 會把它當成改名，要把 `done` 帶到新 key。

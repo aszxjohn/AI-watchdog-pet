@@ -7,7 +7,7 @@ paradigm: '微核心（外掛）架構：舞台＝核心，角色包＝沙盒外
 scope: '舞台主程式（偵測、世界、繪圖、角色包載入與沙盒、設定與面板）與角色包契約；不含任何角色包的製作'
 status: final
 created: '2026-11-02'
-updated: '2026-11-13'
+updated: '2026-12-16'
 binds: []
 sources:
   - 'Demo 分支（macOS Swift 舊版，README 與 Sources 結構）'
@@ -169,7 +169,7 @@ graph LR
 
 - **Binds:** `main/packs`、manifest schema
 - **Prevents:** 惡意壓縮檔寫出資料夾；安裝失敗留下半套；同 packId 的包靜默互相覆蓋；畫布被超大圖片吃光記憶體
-- **Rule:** `.awpet` 是 zip，根目錄一個 `<packId>/`，內含 `manifest.json`、程式與素材。manifest 必填 `id`、`name`、`version`（semver）、`apiVersion`、`entry`、`assets`（key → 單張圖或 PixiJS spritesheet JSON）、`characters`；選填 `projectiles`（key → `assets` 的 key，或 `{ asset, speed, range }`，AD-18）。每個角色宣告 `id`、`name`、`height`（身高，基準像素，見 AD-11）、參數宣告、`states`（已實作的狀態碼）、選填 `fallback`、`hitbox`、`bounds`、`anchor`（名牌與標記的位置，本地座標）、選填 `defaults`（固定參數 `scale`、`wander` 的建議預設）、選填 `advancedBitmap`、選填 `moves` 與 `stateMoves`（招式，AD-27）。`packId`、`characterId` 符合 `^[a-z0-9][a-z0-9-]{1,63}$`；`characterId` 是跨版本的穩定身分。匯入時擋 `..`、絕對路徑、捷徑檔，限制解壓總大小、檔案數、每張圖寬高與總像素（上限為 shared 常數），manifest 用 schema 驗證、入口試解析；安裝先解到暫存，成功才替換，失敗回復舊版。匯入的 packId 已存在時，顯示新舊名稱與版本請使用者確認才替換，降版另外警告。匯出只包含角色包本身，不附帶使用者的覆蓋值 [ADOPTED]。
+- **Rule:** `.awpet` 是 zip，根目錄一個 `<packId>/`，內含 `manifest.json`、程式與素材。manifest 必填 `id`、`name`、`version`（semver）、`apiVersion`、`entry`、`assets`（key → 單張圖或 PixiJS spritesheet JSON）、`characters`；選填 `projectiles`（key → `assets` 的 key，或 `{ asset, speed, range }`，AD-18）。每個角色宣告 `id`、`name`、`height`（身高，基準像素，見 AD-11）、參數宣告、`states`（已實作的狀態碼）、選填 `fallback`、`hitbox`、`bounds`、選填 `near`（靠近範圍，1～8 個本地座標方框，AD-18）、`anchor`（名牌與標記的位置，本地座標）、選填 `defaults`（固定參數 `scale`、`wander` 的建議預設）、選填 `advancedBitmap`、選填 `moves` 與 `stateMoves`（招式，AD-27）。`packId`、`characterId` 符合 `^[a-z0-9][a-z0-9-]{1,63}$`；`characterId` 是跨版本的穩定身分。匯入時擋 `..`、絕對路徑、捷徑檔，限制解壓總大小、檔案數、每張圖寬高與總像素（上限為 shared 常數），manifest 用 schema 驗證、入口試解析；安裝先解到暫存，成功才替換，失敗回復舊版。匯入的 packId 已存在時，顯示新舊名稱與版本請使用者確認才替換，降版另外警告。匯出只包含角色包本身，不附帶使用者的覆蓋值 [ADOPTED]。
 
 ### AD-14 — 透明置頂穿透畫布 [ADOPTED]
 
@@ -227,8 +227,8 @@ graph LR
   - 狀態對應（實作 AD-6）：`pack-host` 依 manifest 靜態對應。角色 `states` 有該狀態就送原狀態；沒有但 `fallback` 有指定就送指定的狀態；都沒有就由舞台畫內建佔位，該 actor 的 `draw` 忽略到狀態改變。空的 `draw` 代表這格不畫，不觸發佔位。
   - 發出者唯一：`enter`／`leave`、`proximity`、`hit`、`grab` 由 `overlay/world` 產生；`state-broadcast` 由 `overlay/pack-host` 依 StageView 的狀態變化產生。事件放在下一則 `frame` 送達。
   - `enter`／`leave`＝actor 加入／移出世界；換角色＝舊 actor `leave`＋新 actor `enter`；v1 `leave` 即時移除。
-  - 收件：事件送給每個其他 actor 的擁有包，同包也送；己方 actor 的進出以 `spawn`／`despawn` 得知。舞台不過濾同包事件。
-  - `proximity` 是邊緣觸發：`phase` 為 `begin`／`end`，`kind` 為 `near`（半徑是舞台常數）或 `touch`（兩個 hitbox 相交）。`hit` 帶被打的 `actorId`、射方 `byActorId`、`projectile`（`generic`／`custom`）。`state-broadcast` 帶 `actorId` 與 8 狀態碼。`grab` 是邊緣觸發，帶被捏的 `actorId` 與 `phase`（`begin`／`end`），送給所有有 actor 的包（含被捏角色自己的包）；捏住期間該 actor 的 `frame.motion.held` 為 `true`。
+  - 收件：事件送給所有有 actor 在場的包；舞台不過濾同包事件，關於己方 actor 的也送（己方 actor 的進出另有 `spawn`／`despawn`）。`enter`／`leave` 屬 API 1.0，其餘事件屬 1.1，只送給宣告 1.1 以上的包；宣告 1.0 的包收不到，但它的 actor 照樣參與判定。
+  - `proximity` 是邊緣觸發：`phase` 為 `begin`／`end`，`kind` 為 `near` 或 `touch`（兩個 hitbox 重疊，兩個方向各送一則）。`near` 的範圍由角色包在 manifest 的角色 `near` 宣告 1～8 個框 [ADOPTED 2026-12-11]：照面向左來寫，由 world 乘「大小」、面向右時翻轉；另一個 actor 的 hitbox 疊到 `actorId` 那隻的任一個框就算，只看那一隻的範圍；沒宣告就不產生 `near`，`touch` 照常。`hit` 帶被打的 `actorId`、射方 `byActorId`、`projectile`（`generic`／`custom`）。`state-broadcast` 帶 `actorId` 與 8 狀態碼，只在已在場的 actor 狀態改變時送，進場當下的狀態不送 [ADOPTED 2026-12-11]。`grab` 是邊緣觸發，帶被捏的 `actorId` 與 `phase`（`begin`／`end`）；捏住期間該 actor 的 `frame.motion.held` 為 `true`。
   - 事件只含 `actorId` 與 8 狀態碼；不含別包的 `packId`、`characterId`、顯示名稱，也不含 `sessionKey`、`source`、`confidence`。
   - 發射：`stage.fire(fromActorId, { from, object, angle, target })`。`from` 必填 [ADOPTED 2026-11-24]：出發點（本地座標 `{ x, y }`），由包定義（例如槍口位置）；沒給或格式不對時不發射，整則丟棄並記錄 `packId`。其餘選填：有 `target`（另一個 `actorId`）就朝目標發射，否則照 `angle`（度，0＝右、90＝下，與繪圖座標同向），沒給 `angle` 就依面向水平發射。彈道由 world 計算，第一版為直線；飛行物件在整個畫布裡飛，不受射方 `bounds` 裁切，超過射程或飛出畫面就移除，圖沿飛行方向旋轉，不會打中射方自己。速度與射程取 manifest `projectiles` 物件寫法的 `speed`、`range`（基準像素／秒、基準像素，乘射方「大小」），沒寫或用字串寫法時用舞台預設，都夾在舞台上限內；每個 actor 每秒次數上限是舞台常數，超出的丟棄。`object` 是 manifest `projectiles` 的 key，由 renderer 直接畫，射方包不參與每格繪製；落空依 AD-10 改丟通用物件。飛行物件屬於 world；射方包卸除後，其自訂物件改以通用外觀飛完。命中以 `hit` 通知，同包也收到。
 

@@ -801,30 +801,61 @@ So that 我不用改設定也能馬上讓它讓開。
 **Then** 角色照原樣被拎著走，不報錯
 **And** 包收不到任何原始滑鼠事件，只收到 `grab`
 
-### Story 4.5: 進場離場、靠近碰撞與狀態廣播
+### Story 4.5: 進場離場與靠近碰撞
 
 As a 使用者,
-I want 不同角色包的角色會注意到彼此：有人來了、走近了、某隻出錯了,
+I want 不同角色包的角色會注意到彼此：有人來了、走近了、碰到了,
 So that 桌面上的角色之間有互動，而不是各演各的。
+
+範圍調整（2026-12-11 使用者決定）：靠近範圍由角色包定義，不用舞台常數；狀態廣播拆到 Story 4.10。`sprint-status.yaml` 的 key 沿用原標題（`4-5-進場離場-靠近碰撞與狀態廣播`）。
 
 **Acceptance Criteria:**
 
 **Given** actor 加入或移出世界
 **When** world 處理
-**Then** 產生 `enter`／`leave`；換角色＝舊 actor `leave`＋新 actor `enter`〔FR15〕
+**Then** 產生 `enter`／`leave`；換角色＝同一個 tick 裡新 actor `enter`、舊 actor `leave`〔FR15〕
 
-**Given** 兩個 actor 進入或離開靠近半徑，或 hitbox 相交與分開
+**Given** manifest 角色選填 `near`（靠近範圍：1～8 個本地座標方框，照角色面向左來寫）
+**When** world 計算靠近範圍
+**Then** 乘上「大小」，角色面向右時左右翻轉，多個框合起來算一個範圍
+**And** 沒寫 `near` 的角色不會注意到別人靠近，碰撞（`touch`）照常
+
+**Given** 別的 actor 的 hitbox 進入或離開某 actor 的 `near` 範圍，或兩個 hitbox 開始或停止重疊
 **When** world 偵測到
-**Then** 產生邊緣觸發的 `proximity`（`phase` 為 `begin`／`end`，`kind` 為 `near` 或 `touch`）
-
-**Given** 某 actor 的狀態改變
-**When** pack-host 從 StageView 得知
-**Then** 產生 `state-broadcast`（`actorId`＋8 狀態碼）
+**Then** 產生邊緣觸發的 `proximity`（`actorId`、`otherActorId`，`phase` 為 `begin`／`end`，`kind` 為 `near` 或 `touch`）；`near` 只看 `actorId` 那隻的範圍，`touch` 兩個方向各送一則
+**And** 任一方離場時，還沒結束的都送 `end`
 
 **Given** 上述事件
 **When** 送出
-**Then** 放在下一則 `frame` 送給每個其他 actor 的擁有包（同包也送）；事件只含 `actorId` 與狀態碼，不含別包的 `packId`、`characterId`、顯示名稱、`sessionKey`
+**Then** 放在下一則 `frame` 送給所有有 actor 在場的包（同包不過濾，關於自己角色的也收到）；`proximity` 屬於 API 1.1，宣告 1.0 的包只收到 `enter`／`leave`，它的角色照樣算進靠近與碰撞
+**And** 事件只含 `actorId` 與事件本身的種類，不含別包的 `packId`、`characterId`、顯示名稱、`sessionKey`；沒處理該事件的包不反應、不報錯
+
+### Story 4.10: 狀態廣播
+
+As a 使用者,
+I want 某隻角色的狀態變了（例如出錯了、做完了），別的角色也會注意到,
+So that 桌面上的角色會對彼此的工作狀況有反應。
+
+執行順序：從 Story 4.5 拆出，在 Story 4.7 之前做（4.7 的同包互動要用到狀態變化）。編號接在 4.9 之後，4.6～4.9 不重新編號。
+
+**Acceptance Criteria:**
+
+**Given** 已經在場的 actor 狀態改變
+**When** pack-host 從 StageView 得知
+**Then** 產生 `state-broadcast`（`actorId`＋改變後的 8 狀態碼之一，不經 `fallback` 對應）〔FR15〕
+
+**Given** 新 actor 進場（包括換角色）
+**When** 它進場當下已經有狀態
+**Then** 不廣播這個狀態，只在之後狀態改變時送
+
+**Given** `state-broadcast` 事件
+**When** 送出
+**Then** 放在下一則 `frame` 送給所有有 actor 在場、宣告 API 1.1 以上的包（同包不過濾，關於自己角色的也收到）；宣告 1.0 的包收不到
 **And** 沒處理該事件的包不反應、不報錯
+
+**Given** 送給包的事件內容
+**When** 執行隱私測試
+**Then** 只有 `actorId` 與狀態碼，不含別包的 `packId`、`characterId`、顯示名稱、`sessionKey`
 
 ### Story 4.6: 發射物件與被擊中
 
