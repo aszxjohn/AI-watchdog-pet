@@ -2,20 +2,26 @@
  * overlay/world (Story 4.1): the overlay's wiring of wandering
  * (createWanderStage), with a recording wanderer and pack host: what each
  * tick steps and in which order, and where a display frame places and
- * faces the actors, and which one it says is held (Story 4.4).
+ * faces the actors, and which one it says is held (Story 4.4); the
+ * `proximity` events (Story 4.5) each tick adds after its own, from the
+ * actors' hitboxes and `near` boxes × 大小, mirrored as they face.
  */
 import { describe, expect, it } from 'vitest';
 import { packLook, type PackLook } from '../../src/overlay/looks';
-import type {
-  Wanderer,
-  WanderMember,
-  WorldRect,
+import {
+  createWanderer,
+  type Wanderer,
+  type WanderMember,
+  type WorldRect,
 } from '../../src/overlay/world/wander';
 import { createWanderStage } from '../../src/overlay/world/wander-stage';
 import type { WorldPoint } from '../../src/overlay/world/layout';
+import type { WorldTick } from '../../src/overlay/world/world';
 import {
   FIXED_PARAM_DEFAULTS,
   type FrameActorMotion,
+  type FrameEvent,
+  type LocalBox,
   manifestSchema,
 } from '../../src/shared/pack-api';
 import type { StagePack } from '../../src/shared/packs';
@@ -57,6 +63,46 @@ const LOOK: PackLook = packLook(
   manifestSchema.parse({ ...contractManifest(), id: ALPHA }),
   {},
 );
+
+/**
+ * The contract pack's manifest declaring `apiVersion`, its `probe-one` with
+ * a hitbox off centre (−30 to 10 across, so mirroring moves it) and the
+ * `near` boxes given, if any.
+ */
+function lookWith(
+  apiVersion: '1.0' | '1.1',
+  near?: readonly LocalBox[],
+): PackLook {
+  const manifest = contractManifest();
+  const [probeOne, ...others] = manifest['characters'] as Record<
+    string,
+    unknown
+  >[];
+  return packLook(
+    ALPHA,
+    '1.0.0',
+    manifestSchema.parse({
+      ...manifest,
+      id: ALPHA,
+      apiVersion,
+      characters: [
+        {
+          ...probeOne,
+          hitbox: { x: -30, y: -110, width: 40, height: 110 },
+          ...(near === undefined ? {} : { near }),
+        },
+        ...others,
+      ],
+    }),
+    {},
+  );
+}
+
+/** Reaching forward (facing left): docs/pack-api-v1.md's example. */
+const NEAR: readonly LocalBox[] = [
+  { x: -140, y: -100, width: 100, height: 100 },
+  { x: -40, y: -130, width: 80, height: 30 },
+];
 
 /** A display right of the primary, its Dock on the left. */
 const CANVAS: NonNullable<StageView['canvas']> = {
@@ -104,9 +150,12 @@ interface Step {
   readonly onStage: ReadonlySet<string>;
 }
 
-function setup(options: { view?: View | undefined; throws?: boolean } = {}) {
+function setup(
+  options: { view?: View | undefined; throws?: boolean; look?: PackLook } = {},
+) {
   const calls: string[] = [];
   const steps: Step[] = [];
+  const ticks: WorldTick[] = [];
   const positionsAt: number[] = [];
   const placed = new Map<string, WorldPoint>([['a1', { x: 300, y: 700 }]]);
   const motions = new Map<string, FrameActorMotion>([
@@ -129,17 +178,18 @@ function setup(options: { view?: View | undefined; throws?: boolean } = {}) {
     dragTo: () => {},
     drop: () => {},
   };
-  const view = 'view' in options ? options.view : viewOf();
+  let view = 'view' in options ? options.view : viewOf();
   let holding: string | undefined;
   const stage = createWanderStage({
     wanderer,
     packHost: {
-      tick: () => {
+      tick: (tick) => {
         calls.push('tick');
+        ticks.push(tick);
       },
     },
     view: () => view,
-    look: (packId) => (packId === ALPHA ? LOOK : undefined),
+    look: (packId) => (packId === ALPHA ? (options.look ?? LOOK) : undefined),
     time: () => 1234,
     held: () => holding,
   });
@@ -147,13 +197,32 @@ function setup(options: { view?: View | undefined; throws?: boolean } = {}) {
     stage,
     calls,
     steps,
+    ticks,
     positionsAt,
     placed,
+    motions,
+    setView: (next: View) => {
+      view = next;
+    },
     hold: (actorId: string | undefined) => {
       holding = actorId;
     },
   };
 }
+
+function proximity(
+  actorId: string,
+  otherActorId: string,
+  phase: 'begin' | 'end',
+  kind: 'near' | 'touch',
+): FrameEvent {
+  return { type: 'proximity', actorId, otherActorId, phase, kind };
+}
+
+const ENTERS: readonly FrameEvent[] = [
+  { type: 'enter', actorId: 'a1' },
+  { type: 'enter', actorId: 'a2' },
+];
 
 describe('I/O matrix', () => {
   it('一般遊走: each tick moves the actors on to its time, within the work area in world coordinates, those scene.ts can place (the placeholder too) wandering and every actor on stage kept; before the packs hear it', () => {
@@ -213,13 +282,15 @@ describe('I/O matrix', () => {
     }
   });
 
-  it('the packs hear the tick even if wandering throws; the throw goes on (the world logs it)', () => {
-    const t = setup({ throws: true });
+  it('the packs hear the tick even if wandering throws, with its own events only; the throw goes on (the world logs it)', () => {
+    const t = setup({ throws: true, look: lookWith('1.0', NEAR) });
+    t.placed.set('a2', { x: 100, y: 700 });
 
-    expect(() => t.stage.onTick({ t: 0, events: [] })).toThrow(
+    expect(() => t.stage.onTick({ t: 0, events: ENTERS })).toThrow(
       'wandering failed',
     );
     expect(t.calls).toStrictEqual(['step', 'tick']);
+    expect(t.ticks).toStrictEqual([{ t: 0, events: ENTERS }]);
   });
 
   it('暫停: a display frame places the actors where the wanderer has them at the world’s stage time then, and faces them as it last said, left for one it has not placed', () => {
@@ -240,5 +311,153 @@ describe('I/O matrix', () => {
     expect(t.stage.placing().held).toBe('a2');
     t.hold(undefined);
     expect(t.stage.placing().held).toBeUndefined();
+  });
+});
+
+// Story 4.5: coming close and touching (proximity.ts).
+describe('I/O matrix', () => {
+  it('走進範圍: an actor’s hitbox coming into another’s near box, both × 大小 at their places, is near begin, after the tick’s own events, before the packs hear it', () => {
+    const t = setup({ look: lookWith('1.0', NEAR) });
+    // The first near box of a1 (at 300, facing left) is 90 to 240 across
+    // at 大小 1.5 (160 to 260 at 1); a2's hitbox is 55 to 115 (70 to 110
+    // at 1).
+    t.motions.set('a1', { moving: false, facing: 'left', held: false });
+    t.placed.set('a2', { x: 100, y: 700 });
+
+    t.stage.onTick({ t: 500, events: ENTERS });
+
+    expect(t.calls).toStrictEqual(['step', 'tick']);
+    expect(t.positionsAt).toStrictEqual([500]);
+    expect(t.ticks).toStrictEqual([
+      {
+        t: 500,
+        events: [...ENTERS, proximity('a1', 'a2', 'begin', 'near')],
+      },
+    ]);
+  });
+
+  it('轉身: an actor turning right mirrors its near boxes about its origin, whatever its pack’s API: one left behind is near end', () => {
+    for (const apiVersion of ['1.0', '1.1'] as const) {
+      const t = setup({ look: lookWith(apiVersion, NEAR) });
+      t.motions.set('a1', { moving: false, facing: 'left', held: false });
+      t.placed.set('a2', { x: 100, y: 700 });
+      t.stage.onTick({ t: 0, events: [] });
+
+      // Facing right, a1 reaches 240 to 510 across: a2 is behind it.
+      t.motions.set('a1', { moving: true, facing: 'right', held: false });
+      t.stage.onTick({ t: 50, events: [] });
+
+      expect(t.ticks.map((tick) => tick.events)).toStrictEqual([
+        [proximity('a1', 'a2', 'begin', 'near')],
+        [proximity('a1', 'a2', 'end', 'near')],
+      ]);
+    }
+  });
+
+  it('碰到: touching goes by the hitbox that takes the mouse: a 1.0 pack’s actor facing right has it mirrored, a 1.1 pack’s does not', () => {
+    const touchesAt = (apiVersion: '1.0' | '1.1'): FrameEvent[] => {
+      const t = setup({ look: lookWith(apiVersion) });
+      // a1's hitbox: 285 to 345 across mirrored, 255 to 315 not;
+      // a2's (facing left): 325 to 385.
+      t.motions.set('a1', { moving: true, facing: 'right', held: false });
+      t.placed.set('a2', { x: 370, y: 700 });
+      t.stage.onTick({ t: 0, events: [] });
+      return [...(t.ticks[0]?.events ?? [])];
+    };
+
+    expect(touchesAt('1.0')).toStrictEqual([
+      proximity('a1', 'a2', 'begin', 'touch'),
+      proximity('a2', 'a1', 'begin', 'touch'),
+    ]);
+    expect(touchesAt('1.1')).toStrictEqual([]);
+  });
+
+  it('範圍中離場: an actor leaving the stage while near another: its end follows the tick’s leave', () => {
+    const t = setup({ look: lookWith('1.0', NEAR) });
+    t.motions.set('a1', { moving: false, facing: 'left', held: false });
+    t.placed.set('a2', { x: 100, y: 700 });
+    t.stage.onTick({ t: 0, events: [] });
+    const view = viewOf();
+    t.setView({
+      ...view,
+      actors: view.actors.filter((each) => each.actorId !== 'a2'),
+    });
+
+    t.stage.onTick({ t: 50, events: [{ type: 'leave', actorId: 'a2' }] });
+
+    expect(t.ticks[1]?.events).toStrictEqual([
+      { type: 'leave', actorId: 'a2' },
+      proximity('a1', 'a2', 'end', 'near'),
+    ]);
+  });
+
+  it('暫時放不上: with the canvas not placed, nobody moves and the pairings on stage stay as they are; one gone from the stage meanwhile still gets its end', () => {
+    const t = setup({ look: lookWith('1.0', NEAR) });
+    t.motions.set('a1', { moving: false, facing: 'left', held: false });
+    t.placed.set('a2', { x: 100, y: 700 });
+    t.stage.onTick({ t: 0, events: [] });
+    const unplaced = viewOf(null);
+    t.setView(unplaced);
+    t.placed.set('a2', { x: 1000, y: 700 });
+
+    t.stage.onTick({ t: 50, events: [] });
+    t.setView({
+      ...unplaced,
+      actors: unplaced.actors.filter((each) => each.actorId !== 'a2'),
+    });
+    t.stage.onTick({ t: 100, events: [] });
+
+    expect(t.calls).toStrictEqual(['step', 'tick', 'tick', 'tick']);
+    expect(t.ticks.map((tick) => tick.events)).toStrictEqual([
+      [proximity('a1', 'a2', 'begin', 'near')],
+      [],
+      [proximity('a1', 'a2', 'end', 'near')],
+    ]);
+  });
+
+  it('拖著碰: an actor the user drags (the real wanderer: grab, dragTo) counts where it is dragged: away from another is its ends, into another’s near box its begin', () => {
+    const wanderer = createWanderer({ random: () => 0.5 });
+    const ticks: WorldTick[] = [];
+    const stage = createWanderStage({
+      wanderer,
+      packHost: { tick: (tick) => ticks.push(tick) },
+      view: () => viewOf(),
+      look: (packId) => (packId === ALPHA ? lookWith('1.0', NEAR) : undefined),
+      time: () => 0,
+      held: () => undefined,
+    });
+    stage.onTick({ t: 0, events: [] });
+    const a1 = wanderer.positions(0).get('a1');
+    expect(a1).toBeDefined();
+    const from = a1 ?? { x: 0, y: 0 };
+
+    expect(wanderer.grab('a2', 0)).toBe(true);
+    wanderer.dragTo('a2', { x: from.x + 600, y: from.y });
+    stage.onTick({ t: 50, events: [] });
+    // Facing left, a1 reaches 210 to 60 left of its origin at 大小 1.5; a2's
+    // hitbox 120 left of it is 165 to 105 left: in it, not touching.
+    wanderer.dragTo('a2', { x: from.x - 120, y: from.y });
+    stage.onTick({ t: 100, events: [] });
+
+    expect(wanderer.positions(100).get('a2')).toStrictEqual({
+      x: from.x - 120,
+      y: from.y,
+    });
+    // With random() always 0.5 both come on at the same point: all begun.
+    expect(ticks.map((tick) => tick.events)).toStrictEqual([
+      [
+        proximity('a1', 'a2', 'begin', 'near'),
+        proximity('a2', 'a1', 'begin', 'near'),
+        proximity('a1', 'a2', 'begin', 'touch'),
+        proximity('a2', 'a1', 'begin', 'touch'),
+      ],
+      [
+        proximity('a1', 'a2', 'end', 'touch'),
+        proximity('a2', 'a1', 'end', 'touch'),
+        proximity('a1', 'a2', 'end', 'near'),
+        proximity('a2', 'a1', 'end', 'near'),
+      ],
+      [proximity('a1', 'a2', 'begin', 'near')],
+    ]);
   });
 });

@@ -15,6 +15,9 @@ import {
   otherActorSchema,
   ownActorSchema,
   paramsMessageSchema,
+  PROXIMITY_KINDS,
+  PROXIMITY_PHASES,
+  proximityEventSchema,
   spawnMessageSchema,
   STAGE_MESSAGE_TYPES,
   stageMessageSchema,
@@ -427,6 +430,48 @@ describe('frameEventSchema', () => {
       { type: 'grab', actorId: 'a1', phase: 'begin', x: 10, y: 20 },
     ],
   ])('rejects %s', (_label, value) => {
+    expectRejected(frameEventSchema, value);
+  });
+});
+
+// Story 4.5: coming close and touching, API 1.1.
+describe('proximityEventSchema', () => {
+  const NEAR_BEGIN = {
+    type: 'proximity',
+    actorId: 'a1',
+    otherActorId: 'b1',
+    phase: 'begin',
+    kind: 'near',
+  } as const;
+
+  it.each(
+    PROXIMITY_PHASES.flatMap((phase) =>
+      PROXIMITY_KINDS.map((kind) => ({ ...NEAR_BEGIN, phase, kind })),
+    ),
+  )('round-trips %o alone, as a frame event and in a frame', (event) => {
+    expectRoundTrip(proximityEventSchema, event);
+    expectRoundTrip(frameEventSchema, event);
+    expectRoundTrip(
+      stageMessageSchema,
+      changed(MESSAGES.frame, ['events', 2], event),
+    );
+  });
+
+  it.each<[string, unknown]>([
+    ['a pack id', changed(NEAR_BEGIN, ['packId'], 'other-pack')],
+    ['a character id', changed(NEAR_BEGIN, ['characterId'], 'probe-a')],
+    ['a display name', changed(NEAR_BEGIN, ['displayName'], 'docs')],
+    ['a session key', changed(NEAR_BEGIN, ['sessionKey'], 'demo:1')],
+    ['a distance', changed(NEAR_BEGIN, ['distance'], 12)],
+    ['where it is', changed(NEAR_BEGIN, ['x'], 10)],
+    ['no other actor', removed(NEAR_BEGIN, ['otherActorId'])],
+    ['an empty other actor', changed(NEAR_BEGIN, ['otherActorId'], '')],
+    ['no actor', removed(NEAR_BEGIN, ['actorId'])],
+    ['no phase', removed(NEAR_BEGIN, ['phase'])],
+    ['another phase', changed(NEAR_BEGIN, ['phase'], 'move')],
+    ['another kind', changed(NEAR_BEGIN, ['kind'], 'hit')],
+  ])('rejects one with %s', (_label, value) => {
+    expectRejected(proximityEventSchema, value);
     expectRejected(frameEventSchema, value);
   });
 });

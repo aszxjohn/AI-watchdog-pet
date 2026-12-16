@@ -107,7 +107,7 @@ import {
   type WorldSize,
 } from '../world/layout';
 import { mappedState } from '../world/states';
-import type { WanderMember } from '../world/wander';
+import type { WanderMember, WorldRect } from '../world/wander';
 
 /** One sprite to draw, every field given. */
 export interface SceneSprite {
@@ -309,20 +309,31 @@ export function particleActorsOf(scene: Scene): SceneActor[] {
 }
 
 /**
+ * Where `box` (in an actor's local coordinates) is in the world: × the
+ * actor's `scale`, its local origin at `origin`.
+ */
+export function worldBoxOf(
+  origin: WorldPoint,
+  box: LocalBox,
+  scale: number,
+): WorldRect {
+  return {
+    x: origin.x + box.x * scale,
+    y: origin.y + box.y * scale,
+    width: box.width * scale,
+    height: box.height * scale,
+  };
+}
+
+/**
  * What takes the mouse for an actor: its `hitbox` × `scale` at its place
- * (buildScene passes a mirrored actor's hitbox mirrored).
+ * (buildScene passes placedHitbox()).
  */
 export function hitAreaOf(
   actor: Pick<SceneActor, 'sessionKey' | 'x' | 'y' | 'scale'>,
   hitbox: LocalBox,
 ): HitArea<SessionKey> {
-  return {
-    key: actor.sessionKey,
-    x: actor.x + hitbox.x * actor.scale,
-    y: actor.y + hitbox.y * actor.scale,
-    width: hitbox.width * actor.scale,
-    height: hitbox.height * actor.scale,
-  };
+  return { key: actor.sessionKey, ...worldBoxOf(actor, hitbox, actor.scale) };
 }
 
 const EMPTY: Scene = Object.freeze({
@@ -433,13 +444,41 @@ export function sceneMembers(
 }
 
 /** `box` mirrored left to right about the local origin. */
-function mirrorBox(box: LocalBox): LocalBox {
+export function mirrorBox(box: LocalBox): LocalBox {
   return { ...box, x: -box.x - box.width };
 }
 
 /** `point` mirrored left to right about the local origin (never −0). */
 function mirrorPoint(point: LocalPoint): LocalPoint {
   return { ...point, x: 0 - point.x };
+}
+
+/**
+ * Whether the stage mirrors an actor of `look`'s pack facing `facing`: a
+ * pack before 1.1 cannot know the facing (see the module comment).
+ */
+function stageMirrors(
+  look: Pick<PackLook, 'manifest'>,
+  facing: Facing,
+): boolean {
+  return (
+    facing === 'right' &&
+    !declaresAtLeast(look.manifest.apiVersion, MOTION_API_VERSION)
+  );
+}
+
+/**
+ * The hitbox `member` takes the mouse with, and touches other actors with
+ * (Story 4.5, world/proximity.ts), facing `facing`: its character's,
+ * mirrored while the stage mirrors it (a 1.0 pack's actor facing right).
+ */
+export function placedHitbox(
+  member: Pick<SceneMember, 'look' | 'character'>,
+  facing: Facing,
+): LocalBox {
+  return stageMirrors(member.look, facing)
+    ? mirrorBox(member.character.hitbox)
+    : member.character.hitbox;
 }
 
 /** The scene for `input` (see the module comment). */
@@ -474,10 +513,9 @@ export function buildScene({
     const { actor, character } = member;
     const { packId, version } = member.look;
     // A pack before 1.1 cannot know the facing: the stage mirrors it.
-    const mirrored =
-      facing(actor.actorId) === 'right' &&
-      !declaresAtLeast(member.look.manifest.apiVersion, MOTION_API_VERSION);
-    const hitbox = mirrored ? mirrorBox(character.hitbox) : character.hitbox;
+    const side = facing(actor.actorId);
+    const mirrored = stageMirrors(member.look, side);
+    const hitbox = placedHitbox(member, side);
     const placedActor = {
       actorId: actor.actorId,
       sessionKey: actor.sessionKey,

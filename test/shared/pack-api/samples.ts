@@ -82,6 +82,11 @@ export const PROBE_B = {
   ],
   hitbox: { x: -25.5, y: -96.5, width: 51, height: 96.5 },
   bounds: { x: -50, y: -120, width: 100, height: 120 },
+  // Reaching forward (it faces left), the second box past the bounds' top.
+  near: [
+    { x: -140, y: -100, width: 100, height: 100 },
+    { x: -40, y: -130, width: 80, height: 30 },
+  ],
   anchor: { x: 0, y: -104 },
   defaults: {
     scale: 0.8,

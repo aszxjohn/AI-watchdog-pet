@@ -2,9 +2,9 @@
  * pack-host's stage messages (Story 3.6): what one pack is sent at each
  * tick, from what it was sent before (composeTick), with each actor's
  * `motion` for a pack declaring API 1.1 (Story 4.1), `held` and the `grab`
- * events in it (Story 4.4). Every message is also
- * checked against the pack API's stageMessageSchema and for what a pack
- * must never see.
+ * events in it (Story 4.4), and the `proximity` events (Story 4.5). Every
+ * message is also checked against the pack API's stageMessageSchema and
+ * for what a pack must never see.
  */
 import { describe, expect, it } from 'vitest';
 import { FRAME_EVENTS_MAX } from '../../src/shared/constants';
@@ -911,5 +911,149 @@ describe('I/O matrix', () => {
     });
     expect(JSON.stringify([first, later])).not.toContain('grab');
     expect(keysIn([first, later])).not.toContain('motion');
+  });
+});
+
+// Story 4.5: coming close and touching (proximity), API 1.1.
+describe('I/O matrix', () => {
+  /** a1 and b1 come close and touch, as overlay/world says it. */
+  const CLOSE_AND_TOUCH: FrameEvent[] = [
+    {
+      type: 'proximity',
+      actorId: 'a1',
+      otherActorId: 'b1',
+      phase: 'begin',
+      kind: 'near',
+    },
+    {
+      type: 'proximity',
+      actorId: 'b1',
+      otherActorId: 'a1',
+      phase: 'begin',
+      kind: 'near',
+    },
+    {
+      type: 'proximity',
+      actorId: 'a1',
+      otherActorId: 'b1',
+      phase: 'begin',
+      kind: 'touch',
+    },
+    {
+      type: 'proximity',
+      actorId: 'b1',
+      otherActorId: 'a1',
+      phase: 'begin',
+      kind: 'touch',
+    },
+  ];
+
+  /** The only fields a `frame` event may have. */
+  const EVENT_KEYS = ['type', 'actorId', 'otherActorId', 'phase', 'kind'];
+
+  /** The events of the last message, which is a `frame`. */
+  function lastFrameEvents(messages: StageMessage[]): readonly FrameEvent[] {
+    const last = messages.at(-1);
+    expect(last?.type).toBe('frame');
+    return last?.type === 'frame' ? last.events : [];
+  }
+
+  it('1.0 包: a pack declaring 1.0 gets no proximity event (nor grab), its enter and leave all the same; a 1.1 pack gets every event, in the order given', () => {
+    const events: FrameEvent[] = [
+      { type: 'enter', actorId: 'b1' },
+      { type: 'leave', actorId: 'b0' },
+      { type: 'grab', actorId: 'b1', phase: 'begin' },
+      ...CLOSE_AND_TOUCH,
+    ];
+    const one = [actor('a1', `${PACK}/probe-one`)];
+    const secondFrame = (apiVersion: string): StageMessage[] => {
+      const state = newPackStageState();
+      tick(state, input(one, { apiVersion }));
+      answer(state);
+      return tick(state, input(one, { apiVersion, t: 33, events }));
+    };
+
+    expect(lastFrameEvents(secondFrame('1.1'))).toStrictEqual(events);
+    const old = secondFrame('1.0');
+    expect(lastFrameEvents(old)).toStrictEqual([
+      { type: 'enter', actorId: 'b1' },
+      { type: 'leave', actorId: 'b0' },
+    ]);
+    expect(JSON.stringify(old)).not.toContain('proximity');
+  });
+
+  it('隱私: two packs on stage, both 1.1: what each is sent, the proximity events about both packs’ actors included, has no session key and none of the other pack’s packId, characterId or display name; every event has only type, actorId, otherActorId, phase and kind', () => {
+    const secret = 'secret-character';
+    const stage: StageActor[] = [
+      {
+        actorId: 'a1',
+        sessionKey: 'demo:own-session',
+        characterKey: `${PACK}/probe-one`,
+        state: 'working',
+        confidence: 'exact',
+        displayName: 'own task',
+      },
+      {
+        actorId: 'b1',
+        sessionKey: 'demo:secret-session',
+        characterKey: `${OTHER}/${secret}`,
+        state: 'thinking',
+        confidence: 'exact',
+        displayName: 'secret task',
+      },
+    ];
+    const characters: StageCharacters = {
+      ...CHARACTERS,
+      [`${OTHER}/${secret}`]: { params: { glow: false }, fixed: FIXED },
+    };
+    const probeOne = character('probe-one');
+    expect(probeOne).toBeDefined();
+    const packs = [
+      {
+        packId: PACK,
+        character,
+        others: [OTHER, secret, 'secret task'],
+      },
+      {
+        packId: OTHER,
+        character: (characterId: string): PackCharacter | undefined =>
+          characterId === secret && probeOne !== undefined
+            ? { ...probeOne, id: secret }
+            : undefined,
+        others: [PACK, 'probe-one', 'own task'],
+      },
+    ];
+
+    for (const pack of packs) {
+      const state = newPackStageState();
+      const at = (t: number, events: readonly FrameEvent[]): PackTickInput => ({
+        ...input(stage, { apiVersion: '1.1', characters, t, events }),
+        packId: pack.packId,
+        character: pack.character,
+      });
+      const sent = tick(state, at(0, []));
+      answer(state);
+      sent.push(...tick(state, at(33, CLOSE_AND_TOUCH)));
+
+      expect(sent.map((message) => message.type)).toStrictEqual([
+        'init',
+        'frame',
+        'frame',
+      ]);
+      expect(lastFrameEvents(sent)).toStrictEqual(CLOSE_AND_TOUCH);
+      const json = JSON.stringify(sent);
+      for (const other of [
+        ...pack.others,
+        'demo:own-session',
+        'demo:secret-session',
+      ]) {
+        expect(json, `${pack.packId}: ${other}`).not.toContain(other);
+      }
+      for (const event of lastFrameEvents(sent)) {
+        for (const key of Object.keys(event)) {
+          expect(EVENT_KEYS, key).toContain(key);
+        }
+      }
+    }
   });
 });

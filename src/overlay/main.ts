@@ -19,9 +19,11 @@ import 'pixi.js/unsafe-eval';
 // - world/wander.ts moves the actors (Story 4.1), wired by
 //   world/wander-stage.ts: at each tick, before the packs hear it (so a
 //   `frame`'s `motion` is this tick's), within the canvas display's work
-//   area; each display frame places them where they are at the world's
-//   stage time, which stands still while paused, and a 1.0 pack's actor
-//   facing right is drawn mirrored;
+//   area, then (Story 4.5) world/proximity.ts finds which came close or
+//   touched, sent as `proximity` events with that tick; each display frame
+//   places them where they are at the world's stage time, which stands
+//   still while paused, and a 1.0 pack's actor facing right is drawn
+//   mirrored;
 // - world/grab.ts picks an actor up with the left button (Story 4.4):
 //   canvas-input.ts hands it the button going down on an actor, the moves
 //   while held (`buttons` with them, to find a missed release) and the

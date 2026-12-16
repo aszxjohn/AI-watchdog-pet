@@ -361,3 +361,9 @@
 - source_spec: `_bmad-output/implementation-artifacts/spec-4-2-cursor-hit-passthrough.md`
   summary: README「現況」表的 `main` 列仍寫「目前只有 BMAD 與這份 README，還沒有程式碼」，與 4.2 新增的「已知限制」段落（描述會跑的桌寵）矛盾
   evidence: Story 4.2 審查 B7（low）。既有問題，與 B17a 同一處；4.2 只新增段落、未改現況表。
+- source_spec: `_bmad-output/implementation-artifacts/spec-4-5-enter-leave-proximity-broadcast.md`
+  summary: 狀態廣播 `state-broadcast`(epics.md Story 4.5 第三條 AC):pack-host 每個 tick 比對 StageView 各 actor 的狀態，變了就在下一則 `frame` 送 `{ type:'state-broadcast', actorId, state }`(原本的 8 狀態碼，不經 `fallback`),API 1.1,1.0 包收不到;送給所有有己方 actor 的包，同包不過濾;要有隱私測試(不帶別包 `packId`、`characterId`、顯示名稱、`sessionKey`)
+  evidence: 使用者 2026-12-11 選擇把 4.5 拆成兩個 story,先做進場離場與靠近碰撞。已定案：新角色進場時**不**廣播它當下的狀態，只在之後狀態改變時送。規劃時的做法：新增純邏輯 `src/overlay/pack-host/broadcast.ts`(記每個 actorId 上次的狀態),在 `host.ts` 的 `tick()` 開頭、沙盒迴圈外每 tick 算一次，接在 world 事件後交給 `composeTick`;`stage-messages.ts` 的 `eventsFor` 依版本濾掉;文件第 7 節「`init` 裡別包狀態之後不會更新」要改寫。
+- source_spec: `_bmad-output/implementation-artifacts/spec-4-5-enter-leave-proximity-broadcast.md`
+  summary: 規劃文件還寫著 4.5 之前的設計，要更新:`ARCHITECTURE-SPINE.md` AD-18 的「`near` 半徑是舞台常數」改成「由角色包在 manifest 的角色 `near` 宣告 1～8 個框」,manifest 欄位清單補 `near`;`epics.md` Story 4.5 的「靠近半徑」與 `state-broadcast` 那條 AC
+  evidence: 4.5 審查 BH(medium)。使用者 2026-12-11 決定靠近範圍由包定義、狀態廣播拆出去;4.6、4.7 會照這些文件規劃。`epics.md` 怎麼改要等使用者決定狀態廣播排進哪個 story,所以沒有在 4.5 一起改;改了之後 `epic-4-context.md` 也要重新產生。

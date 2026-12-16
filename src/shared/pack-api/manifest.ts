@@ -154,6 +154,9 @@ export const CHARACTER_HEIGHT_MAX = 1000;
 /** Most characters one pack may have. */
 export const MANIFEST_CHARACTERS_MAX = 64;
 
+/** Most boxes one character's `near` may have (Story 4.5). */
+export const NEAR_BOXES_MAX = 8;
+
 /**
  * One character. Its own fields only: unique parameter keys and states,
  * `fallback`, the hitbox inside the bounds and asset references are checked
@@ -183,6 +186,17 @@ const characterSchema = z.strictObject({
   hitbox: localBoxSchema,
   /** Drawing outside it is clipped. */
   bounds: localBoxSchema,
+  /**
+   * Where the character notices another (Story 4.5): one to NEAR_BOXES_MAX
+   * boxes, taken together as one area (several boxes follow an uneven
+   * shape), times the `scale` fixed parameter, written facing left (the
+   * stage mirrors them about the origin while the actor faces right,
+   * whatever API the pack declares), not limited to `bounds`. Another
+   * actor's hitbox coming into it or leaving it is a `proximity` event of
+   * kind `near` (API 1.1). With none, no other actor is ever near it
+   * (`touch` all the same).
+   */
+  near: z.array(localBoxSchema).min(1).max(NEAR_BOXES_MAX).exactOptional(),
   /** Where the stage draws the name tag and state badge. */
   anchor: localPointSchema,
   defaults: characterDefaultsSchema.exactOptional(),

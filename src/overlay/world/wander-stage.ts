@@ -7,21 +7,37 @@
  * - At each world tick, first the actors move on to its stage time: within
  *   the canvas display's work area (wanderAreaOf), those renderer/scene.ts
  *   can place (sceneMembers) wandering and every actor on StageView's stage
- *   kept. Then the pack host hears the tick, so a `frame`'s `motion` is
- *   this tick's. With no StageView yet or the canvas not placed, nobody
- *   moves (they keep their places) and the pack host still hears the tick.
- *   It hears it even if wandering throws; the throw then goes on to the
- *   world, which logs it.
+ *   kept. Then (Story 4.5) the same members, where the wanderer has them
+ *   now and facing as it says, go to proximity.ts, each with its hitbox as
+ *   it takes the mouse (scene.ts's placedHitbox: a 1.0 pack's actor facing
+ *   right mirrored) and its character's `near` boxes (mirrored while it
+ *   faces right, whatever its pack's API), both × 大小 at its place; the
+ *   `proximity` events it answers follow the tick's own. Then the pack host
+ *   hears the tick, so a `frame`'s `motion` and events are this tick's.
+ *   With no StageView yet or the canvas not placed, nobody moves (they keep
+ *   their places), no pairing begins or ends but for an actor gone from the
+ *   stage, and the pack host still hears the tick. It hears it even if
+ *   wandering throws, with the tick's own events only; the throw then goes
+ *   on to the world, which logs it.
  * - Each display frame places the actors where the wanderer has them at
  *   the world's stage time then (which stands still while paused, so they
  *   do too) and faces them as it last said (`left` for one it has not
  *   placed), and says which one the user holds (Story 4.4, grab.ts's
  *   `held`), which renderer/scene.ts draws on top.
  */
+import type { FrameEvent } from '../../shared/pack-api';
 import type { StageView } from '../../shared/stage-view';
 import type { PackLook } from '../looks';
 import type { PackHost } from '../pack-host/host';
-import { sceneMembers, type SceneInput } from '../renderer/scene';
+import {
+  mirrorBox,
+  placedHitbox,
+  type SceneInput,
+  type SceneMember,
+  sceneMembers,
+  worldBoxOf,
+} from '../renderer/scene';
+import { createProximity, type ProximityBody } from './proximity';
 import { wanderAreaOf, type Wanderer } from './wander';
 import type { WorldTick } from './world';
 
@@ -60,25 +76,67 @@ export function createWanderStage({
   time,
   held,
 }: WanderStageOptions): WanderStage {
-  function wander(t: number): void {
-    const current = view();
-    if (current === undefined || current.canvas === null) {
-      return;
+  const proximity = createProximity();
+
+  /**
+   * The bodies of `members` (proximity.ts) where the wanderer has them at
+   * stage time `t`.
+   */
+  function bodiesOf(
+    members: readonly SceneMember[],
+    t: number,
+  ): ProximityBody[] {
+    const placed = wanderer.positions(t);
+    const bodies: ProximityBody[] = [];
+    for (const member of members) {
+      const at = placed.get(member.key);
+      if (at === undefined) {
+        continue;
+      }
+      const facing = wanderer.motion(member.key)?.facing ?? 'left';
+      bodies.push({
+        actorId: member.key,
+        hitbox: worldBoxOf(at, placedHitbox(member, facing), member.scale),
+        near: (member.character.near ?? []).map((box) =>
+          worldBoxOf(
+            at,
+            facing === 'right' ? mirrorBox(box) : box,
+            member.scale,
+          ),
+        ),
+      });
     }
-    wanderer.step(
-      t,
-      wanderAreaOf(current.canvas),
-      sceneMembers(current, look).members,
-      new Set(current.actors.map((actor) => actor.actorId)),
-    );
+    return bodies;
+  }
+
+  /**
+   * Moves the actors on to stage time `t`, and answers this tick's
+   * `proximity` events (see the module comment).
+   */
+  function moveOn(t: number): FrameEvent[] {
+    const current = view();
+    if (current === undefined) {
+      return [];
+    }
+    const onStage = current.actors.map((actor) => actor.actorId);
+    if (current.canvas === null) {
+      return proximity.update(onStage, []);
+    }
+    const { members } = sceneMembers(current, look);
+    wanderer.step(t, wanderAreaOf(current.canvas), members, new Set(onStage));
+    return proximity.update(onStage, bodiesOf(members, t));
   }
 
   return {
     onTick(tick) {
+      let events = tick.events;
       try {
-        wander(tick.t);
+        const found = moveOn(tick.t);
+        if (found.length > 0) {
+          events = [...tick.events, ...found];
+        }
       } finally {
-        packHost?.tick(tick);
+        packHost?.tick(events === tick.events ? tick : { t: tick.t, events });
       }
     },
 

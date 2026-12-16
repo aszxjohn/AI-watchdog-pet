@@ -5,12 +5,12 @@ import { paramValuesSchema } from './params';
 
 /**
  * Messages the stage sends a pack (API 1.0; 1.1 adds a `frame` actor's
- * `motion`, see PACK_API_VERSION). Stage and pack address actors
- * only by `actorId`; `characterId` only picks a character's look and
- * parameters, and one character may have several actors at once. A pack
- * never sees session keys, sources, confidence or another pack's identity.
- * What a pack sends the stage is `draw` (draw.ts) and the `stage.*` calls
- * (stage.ts).
+ * `motion` and the `grab` and `proximity` events, see PACK_API_VERSION).
+ * Stage and pack address actors only by `actorId`; `characterId` only
+ * picks a character's look and parameters, and one character may have
+ * several actors at once. A pack never sees session keys, sources,
+ * confidence or another pack's identity. What a pack sends the stage is
+ * `draw` (draw.ts) and the `stage.*` calls (stage.ts).
  */
 
 /** Longest actor id, in UTF-16 units. */
@@ -146,14 +146,45 @@ export const grabEventSchema = z.strictObject({
   phase: z.enum(GRAB_PHASES),
 });
 
+/** A `proximity` event's phase: it began, or it ended (API 1.1). */
+export const PROXIMITY_PHASES = ['begin', 'end'] as const;
+
+/**
+ * What a `proximity` event is about (API 1.1): the other actor's hitbox in
+ * this actor's `near` area (`near`), or the two hitboxes overlapping
+ * (`touch`).
+ */
+export const PROXIMITY_KINDS = ['near', 'touch'] as const;
+
+/**
+ * Two actors (any pack's) came close or touched (`begin`), or stopped
+ * (`end`), since the previous tick (API 1.1, Story 4.5). Edge-triggered:
+ * only the change is sent. `near`: `otherActorId`'s hitbox is in
+ * `actorId`'s `near` area, by `actorId`'s character's `near` alone (the
+ * other way round is its own event, by the other's `near`). `touch`: their
+ * hitboxes overlap, one event each way. Every `begin` has its `end`, either
+ * actor leaving the stage included, except one dropped because more than
+ * FRAME_EVENTS_MAX events waited for the pack's `frame` (the oldest go
+ * first). Never where they are, how far apart, or whose they are.
+ */
+export const proximityEventSchema = z.strictObject({
+  type: z.literal('proximity'),
+  actorId: actorIdSchema,
+  otherActorId: actorIdSchema,
+  phase: z.enum(PROXIMITY_PHASES),
+  kind: z.enum(PROXIMITY_KINDS),
+});
+
 /**
  * A `frame` event. API 1.0 has only `enter` and `leave`; 1.1 adds `grab`
- * (GRAB_API_VERSION), which a 1.0 pack is not sent.
+ * (GRAB_API_VERSION) and `proximity` (PROXIMITY_API_VERSION), which a 1.0
+ * pack is not sent.
  */
 export const frameEventSchema = z.discriminatedUnion('type', [
   enterEventSchema,
   leaveEventSchema,
   grabEventSchema,
+  proximityEventSchema,
 ]);
 
 export type FrameEvent = z.infer<typeof frameEventSchema>;

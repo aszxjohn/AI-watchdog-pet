@@ -3,10 +3,12 @@ import {
   assetSchema,
   CHARACTER_HEIGHT_MAX,
   entryPathSchema,
+  type LocalBox,
   localBoxSchema,
   localPointSchema,
   MANIFEST_CHARACTERS_MAX,
   manifestSchema,
+  NEAR_BOXES_MAX,
   type PackApiIssueRule,
   packIdSchema,
   packPathSchema,
@@ -31,6 +33,16 @@ const B = ['characters', 1] as const;
 /** SAMPLE_MANIFEST with the value at `path` set to `value`. */
 function manifestWith(path: SamplePath, value: unknown): unknown {
   return changed(SAMPLE_MANIFEST, path, value);
+}
+
+/** `count` valid `near` boxes side by side (Story 4.5). */
+function nearBoxes(count: number): LocalBox[] {
+  return Array.from({ length: count }, (_, i) => ({
+    x: -40 * (i + 1),
+    y: -100,
+    width: 40,
+    height: 100,
+  }));
 }
 
 describe('I/O matrix', () => {
@@ -204,6 +216,39 @@ describe('I/O matrix', () => {
   });
 });
 
+// Story 4.5: a character's near area.
+describe('I/O matrix', () => {
+  it.each<[string, unknown, SamplePath]>([
+    ['an empty near', [], [...A, 'near']],
+    [
+      `a near of more than ${NEAR_BOXES_MAX} boxes`,
+      nearBoxes(NEAR_BOXES_MAX + 1),
+      [...A, 'near'],
+    ],
+    [
+      'a near box of width 0',
+      [{ x: -40, y: -100, width: 0, height: 100 }],
+      [...A, 'near', 0, 'width'],
+    ],
+    [
+      'a near box of negative height',
+      [...nearBoxes(1), { x: -80, y: -100, width: 40, height: -1 }],
+      [...A, 'near', 1, 'height'],
+    ],
+  ])(
+    'manifest 不合規: %s is rejected, its one issue pointing at it',
+    (_label, near, path) => {
+      const result = manifestSchema.safeParse(
+        manifestWith([...A, 'near'], near),
+      );
+      expect(result.success).toBe(false);
+      expect(result.error?.issues.map((issue) => issue.path)).toStrictEqual([
+        path,
+      ]);
+    },
+  );
+});
+
 describe('manifestSchema', () => {
   it.each([
     ['the minimal manifest', MINIMAL_MANIFEST],
@@ -237,6 +282,16 @@ describe('manifestSchema', () => {
     [
       'negative and fractional coordinates',
       manifestWith([...A, 'anchor'], { x: -0.5, y: -130.25 }),
+    ],
+    ['no near', removed(SAMPLE_MANIFEST, [...B, 'near'])],
+    ['a near of one box', manifestWith([...A, 'near'], nearBoxes(1))],
+    [
+      `a near of ${NEAR_BOXES_MAX} boxes`,
+      manifestWith([...A, 'near'], nearBoxes(NEAR_BOXES_MAX)),
+    ],
+    [
+      'a near box wholly outside the bounds',
+      manifestWith([...A, 'near'], [{ x: 500, y: 500, width: 1, height: 1 }]),
     ],
   ])('round-trips %s', (_label, value) => {
     expectRoundTrip(manifestSchema, value);

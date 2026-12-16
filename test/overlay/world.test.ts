@@ -1,6 +1,7 @@
 /**
  * overlay/world (Story 3.6): the tick (with a fake clock), its pause (暫停
- * too, Story 4.3), its time and events (and those emitted, Story 4.4); the
+ * too, Story 4.3), its time and events (and those emitted, Story 4.4; a
+ * session changing character, Story 4.5); the
  * row the actors stand in; which state a pack gets; the canvas resolution.
  */
 import { describe, expect, it, vi } from 'vitest';
@@ -232,6 +233,41 @@ describe('I/O matrix', () => {
     t.clock.advance(0);
     expect(t.ticks.at(-1)?.events).toStrictEqual([
       { type: 'enter', actorId: 'b1' },
+    ]);
+  });
+});
+
+// Story 4.5: a session changing character.
+describe('I/O matrix', () => {
+  it('換角色: a session given another character (main/pool gives it a new actorId) is, in the same tick, the new actor’s enter, then the old one’s leave', () => {
+    const playing = (
+      actorId: string,
+      characterKey: `${string}/${string}`,
+    ): Pick<StageView, 'actors' | 'power'> => ({
+      actors: [
+        {
+          actorId,
+          sessionKey: 'demo:s1',
+          characterKey,
+          state: 'working',
+          confidence: 'exact',
+          displayName: null,
+        },
+      ],
+      power: AWAKE,
+    });
+    const t = setup();
+    t.world.onView(playing('a1', 'sample-pack/probe-a'));
+    t.clock.advance(0);
+    t.world.onView(playing('a2', 'sample-pack/probe-b'));
+    t.clock.advance(TICK_MS);
+
+    expect(t.ticks.map((tick) => tick.events)).toStrictEqual([
+      [{ type: 'enter', actorId: 'a1' }],
+      [
+        { type: 'enter', actorId: 'a2' },
+        { type: 'leave', actorId: 'a1' },
+      ],
     ]);
   });
 });

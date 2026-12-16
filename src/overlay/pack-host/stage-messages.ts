@@ -34,16 +34,20 @@
  *   this tick (world/wander.ts), `held` included (Story 4.4), or standing,
  *   facing left and not held while the stage has no place for it. A 1.0
  *   pack gets no `motion`, and nothing but `frame` carries it.
- * - The `grab` events (Story 4.4, world/grab.ts: any pack's actor picked
- *   up or put down) go to a pack declaring API 1.1 or later
- *   (GRAB_API_VERSION) like the other events; a 1.0 pack is not sent them
- *   (they are not kept for it either).
+ * - The events of API 1.1 go to a pack declaring the API version each came
+ *   in or later, like the other events: `grab` (Story 4.4, world/grab.ts:
+ *   any pack's actor picked up or put down; GRAB_API_VERSION) and
+ *   `proximity` (Story 4.5, from overlay/world: two actors, any pack's,
+ *   came close or touched, or stopped; PROXIMITY_API_VERSION). A 1.0 pack
+ *   is sent only `enter` and `leave` (the others are not kept for it
+ *   either).
  * - Never sent: fixed parameters, session keys, sources, confidence,
  *   another pack's `characterId`, where an actor is.
  */
 import { FRAME_EVENTS_MAX } from '../../shared/constants';
 import {
   type ApiVersion,
+  type ApiVersionParts,
   declaresAtLeast,
   type FrameActorMotion,
   type FrameEvent,
@@ -51,6 +55,7 @@ import {
   MOTION_API_VERSION,
   type PackCharacter,
   type ParamValues,
+  PROXIMITY_API_VERSION,
   type StageMessage,
   type StageMessageOf,
 } from '../../shared/pack-api';
@@ -176,11 +181,28 @@ function motionOf(input: PackTickInput, actorId: string): FrameActorMotion {
     : { moving: motion.moving, facing: motion.facing, held: motion.held };
 }
 
-/** This tick's events the pack is sent: no `grab` for a 1.0 pack. */
+/**
+ * The API version each event type came in, null for those of 1.0. Typed
+ * by every event type, so a new one left out here does not compile.
+ */
+const EVENT_API_VERSIONS: Readonly<
+  Record<FrameEvent['type'], ApiVersionParts | null>
+> = {
+  enter: null,
+  leave: null,
+  grab: GRAB_API_VERSION,
+  proximity: PROXIMITY_API_VERSION,
+};
+
+/**
+ * This tick's events the pack is sent: those of the API version it
+ * declares or older (a 1.0 pack: `enter` and `leave` only).
+ */
 function eventsFor(input: PackTickInput): readonly FrameEvent[] {
-  return declaresAtLeast(input.apiVersion, GRAB_API_VERSION)
-    ? input.events
-    : input.events.filter((event) => event.type !== 'grab');
+  return input.events.filter((event) => {
+    const since = EVENT_API_VERSIONS[event.type];
+    return since === null || declaresAtLeast(input.apiVersion, since);
+  });
 }
 
 /**
