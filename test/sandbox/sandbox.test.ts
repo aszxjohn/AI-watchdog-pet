@@ -51,6 +51,7 @@ import {
   SANDBOX_OUTBOX_MAX,
   STAGE_LOG_MAX_LENGTH,
 } from '../../src/shared/constants';
+import { stageCallSchema } from '../../src/shared/pack-api';
 import { sandboxReportSchema } from '../../src/shared/sandbox';
 import {
   FakeImageBitmap,
@@ -628,24 +629,83 @@ describe('the Worker bootstrap: stage', () => {
     expect(Object.isFrozen(stage)).toBe(true);
   });
 
-  it('log, fire, hold and face each send one stage.* call as the pack made it; a fire without its shot leaves target and object undefined, which cannot be copied: a TypeError, nothing sent', () => {
+  it('log, fire, hold and face each send one stage.* call as the pack made it; of its shot fire takes from, object, angle and target alone', () => {
     const posted: StageCallMessage[] = [];
     const stage = stageWith((call) => posted.push(call));
 
     stage.log('hi', 2);
-    stage.fire('a1', { target: 'a2', object: 'spark' });
-    expect(() => {
-      stage.fire('a1', null);
-    }).toThrow(TypeError);
+    stage.fire('a1', {
+      from: { x: -28, y: -70 },
+      object: 'spark',
+      angle: 90,
+      target: 'a2',
+      speed: 900,
+    });
     stage.hold('a1', true);
     stage.face('a1', 'left');
 
     expect(posted).toStrictEqual([
       { type: 'stage.log', text: 'hi 2' },
-      { type: 'stage.fire', actorId: 'a1', target: 'a2', object: 'spark' },
+      {
+        type: 'stage.fire',
+        actorId: 'a1',
+        from: { x: -28, y: -70 },
+        object: 'spark',
+        angle: 90,
+        target: 'a2',
+      },
       { type: 'stage.hold', actorId: 'a1', on: true },
       { type: 'stage.face', actorId: 'a1', direction: 'left' },
     ]);
+  });
+
+  // Story 4.6.
+  describe('I/O matrix', () => {
+    it.each<[string, unknown, object]>([
+      ['no shot', undefined, {}],
+      ['null', null, {}],
+      ['an empty shot', {}, {}],
+      ['a from left undefined', { from: undefined, angle: 90 }, { angle: 90 }],
+      ['a from without y', { from: { x: 1 } }, { from: { x: 1 } }],
+      [
+        'a from whose y is undefined',
+        { from: { x: 1, y: undefined } },
+        { from: { x: 1, y: null } },
+      ],
+      ['a NaN from', { from: NaN }, { from: null }],
+      [
+        'a NaN in from',
+        { from: { x: NaN, y: 2 } },
+        { from: { x: null, y: 2 } },
+      ],
+      ['a string from', { from: '1,2' }, { from: '1,2' }],
+    ])(
+      '沒帶 from: a fire with %s does not throw; it is sent, as a call the stage drops',
+      (_label, shot, sent) => {
+        const posted: StageCallMessage[] = [];
+        stageWith((call) => posted.push(call)).fire('a1', shot);
+
+        expect(posted).toStrictEqual([
+          { type: 'stage.fire', actorId: 'a1', ...sent },
+        ]);
+        expect(stageCallSchema.safeParse(posted[0]).success).toBe(false);
+      },
+    );
+
+    it('object, angle and target given as undefined next to a valid from count as left out: the call is sent without them, and is valid', () => {
+      const posted: StageCallMessage[] = [];
+      stageWith((call) => posted.push(call)).fire('a1', {
+        from: { x: 1, y: 2 },
+        object: undefined,
+        angle: undefined,
+        target: undefined,
+      });
+
+      expect(posted).toStrictEqual([
+        { type: 'stage.fire', actorId: 'a1', from: { x: 1, y: 2 } },
+      ]);
+      expect(stageCallSchema.safeParse(posted[0]).success).toBe(true);
+    });
   });
 
   it('a call post cannot send throws a TypeError of its own, not post’s DOMException; one whose arguments cannot be copied never reaches post', () => {
@@ -972,7 +1032,7 @@ describe('I/O matrix', () => {
     expect(isBitmap({})).toBe(false);
   });
 
-  it('stage.* 帶圖: fire, hold or face with an ImageBitmap among its arguments (its prototype changed or not), or with a value that cannot be copied (undefined, a function, a Map, a cycle, nested too deep, too large, also in UTF-8 bytes only), throws a TypeError of the stage’s own at the call, and nothing is posted', () => {
+  it('stage.* 帶圖: fire, hold or face with an ImageBitmap among its arguments (its prototype changed or not), or with a value that cannot be copied (a function, a Map, a cycle, nested too deep, too large, also in UTF-8 bytes only; for hold undefined too, which fire takes), throws a TypeError of the stage’s own at the call, and nothing is posted', () => {
     stubImageBitmap();
     const posted: StageCallMessage[] = [];
     const stage = stageWith((call) => posted.push(call), new Map(), {
@@ -988,9 +1048,19 @@ describe('I/O matrix', () => {
     cycle.self = cycle;
     const calls: [string, () => void][] = [
       ['fire, image as target', () => stage.fire('a1', { target: image })],
+      ['fire, image as from', () => stage.fire('a1', { from: image })],
       [
         'fire, disguised image as object',
-        () => stage.fire('a1', { target: 'a2', object: disguised }),
+        () =>
+          stage.fire('a1', {
+            from: { x: 0, y: 0 },
+            target: 'a2',
+            object: disguised,
+          }),
+      ],
+      [
+        'fire, a function in from',
+        () => stage.fire('a1', { from: { x: () => 1, y: 0 } }),
       ],
       ['hold, image as on', () => stage.hold('a1', image)],
       ['hold, image as actorId', () => stage.hold(image, true)],
@@ -1030,7 +1100,9 @@ describe('I/O matrix', () => {
     const posted: StageCallMessage[] = [];
     const stage = stageWith((call) => posted.push(call));
     let reads = 0;
+    const from = { x: 1, y: 2 };
     const shot = {
+      from,
       get target() {
         reads += 1;
         return reads === 1 ? 'a2' : 'a3';
@@ -1041,11 +1113,18 @@ describe('I/O matrix', () => {
 
     stage.fire('a1', shot);
     stage.hold('a1', on);
+    from.x = 9;
     on.deep.push(3);
 
     expect(reads).toBe(1);
     expect(posted).toStrictEqual([
-      { type: 'stage.fire', actorId: 'a1', target: 'a2', object: 'spark' },
+      {
+        type: 'stage.fire',
+        actorId: 'a1',
+        from: { x: 1, y: 2 },
+        object: 'spark',
+        target: 'a2',
+      },
       { type: 'stage.hold', actorId: 'a1', on: { deep: [1, 'two'] } },
     ]);
     expect(posted[1]?.on).not.toBe(on);

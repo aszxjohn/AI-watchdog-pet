@@ -19,25 +19,49 @@
  *   stage, and the pack host still hears the tick. It hears it even if
  *   wandering throws, with the tick's own events only; the throw then goes
  *   on to the world, which logs it.
+ * - A pack's `stage.fire` (onCall, Story 4.6, once the pack host let it
+ *   through) is fired at once, at the world's stage time then, from its
+ *   `from` × 大小 at its actor's place (projectiles.ts): `from` and `angle`
+ *   mirrored with the actor while the stage mirrors it (a 1.0 pack's facing
+ *   right), at the middle of its `target`'s hitbox then, with the image of
+ *   the manifest projectile its `object` names (a spritesheet's first
+ *   frame) if that is there. Nothing for an actor not placed now. After
+ *   `proximity`, each tick moves what is in flight on over the canvas
+ *   against those same hitboxes, and its `hit` events follow the
+ *   `proximity` ones. With no actor on stage all of it is gone, at that
+ *   tick or (paused, no tick comes) display frame.
  * - Each display frame places the actors where the wanderer has them at
  *   the world's stage time then (which stands still while paused, so they
  *   do too) and faces them as it last said (`left` for one it has not
  *   placed), and says which one the user holds (Story 4.4, grab.ts's
- *   `held`), which renderer/scene.ts draws on top.
+ *   `held`), which renderer/scene.ts draws on top, and where what is in
+ *   flight is at that time too.
  */
-import type { FrameEvent } from '../../shared/pack-api';
+import {
+  type FrameEvent,
+  projectileOf,
+  type StageCall,
+} from '../../shared/pack-api';
 import type { StageView } from '../../shared/stage-view';
 import type { PackLook } from '../looks';
 import type { PackHost } from '../pack-host/host';
 import {
   mirrorBox,
+  mirrorPoint,
   placedHitbox,
   type SceneInput,
   type SceneMember,
   sceneMembers,
+  stageMirrors,
   worldBoxOf,
 } from '../renderer/scene';
+import {
+  createProjectiles,
+  directionOf,
+  type ProjectileImage,
+} from './projectiles';
 import { createProximity, type ProximityBody } from './proximity';
+import { centreOf, findTarget } from './targets';
 import { wanderAreaOf, type Wanderer } from './wander';
 import type { WorldTick } from './world';
 
@@ -58,13 +82,34 @@ export interface WanderStageOptions {
    * any. No default: the overlay cannot leave it out by mistake.
    */
   readonly held: () => string | undefined;
+  /**
+   * Whether the texture of a pack version's `asset` (a spritesheet's
+   * `frame`) is there to draw with (textures.ts). No default: the overlay
+   * cannot leave it out by mistake.
+   */
+  readonly imageReady: (
+    packId: string,
+    version: string,
+    asset: string,
+    frame: string | undefined,
+  ) => boolean;
+  /** Picks the generic objects: in [0, 1); Math.random by default. */
+  readonly random?: () => number;
 }
 
 export interface WanderStage {
   /** The world's `onTick`. */
   onTick(tick: WorldTick): void;
-  /** buildScene's `place`, `facing` and `held`, for one display frame. */
-  placing(): Required<Pick<SceneInput, 'place' | 'facing'>> &
+  /**
+   * The pack host's `onCall`: `call`, from one of `packId`'s actors. Only
+   * `stage.fire` does anything.
+   */
+  onCall(packId: string, call: StageCall): void;
+  /**
+   * buildScene's `place`, `facing`, `held` and `projectiles`, for one
+   * display frame.
+   */
+  placing(): Required<Pick<SceneInput, 'place' | 'facing' | 'projectiles'>> &
     Pick<SceneInput, 'held'>;
 }
 
@@ -75,8 +120,24 @@ export function createWanderStage({
   look,
   time,
   held,
+  imageReady,
+  random,
 }: WanderStageOptions): WanderStage {
   const proximity = createProximity();
+  const projectiles = createProjectiles(random === undefined ? {} : { random });
+
+  /** Whether `image` is there to draw with now. */
+  function isUp({ packId, version, asset, frame }: ProjectileImage): boolean {
+    return imageReady(packId, version, asset, frame);
+  }
+
+  /** `asset` of `from`'s pack, if it is there; a spritesheet's first frame. */
+  function imageOf(from: PackLook, asset: string): ProjectileImage | null {
+    const { packId, version } = from;
+    const [frame] = from.frames(asset) ?? [];
+    const image = { packId, version, asset, frame };
+    return isUp(image) ? image : null;
+  }
 
   /**
    * The bodies of `members` (proximity.ts) where the wanderer has them at
@@ -110,8 +171,9 @@ export function createWanderStage({
   }
 
   /**
-   * Moves the actors on to stage time `t`, and answers this tick's
-   * `proximity` events (see the module comment).
+   * Moves the actors, and what is in flight, on to stage time `t`, and
+   * answers this tick's `proximity` and `hit` events (see the module
+   * comment).
    */
   function moveOn(t: number): FrameEvent[] {
     const current = view();
@@ -119,12 +181,19 @@ export function createWanderStage({
       return [];
     }
     const onStage = current.actors.map((actor) => actor.actorId);
+    if (onStage.length === 0) {
+      projectiles.clear();
+    }
     if (current.canvas === null) {
       return proximity.update(onStage, []);
     }
     const { members } = sceneMembers(current, look);
     wanderer.step(t, wanderAreaOf(current.canvas), members, new Set(onStage));
-    return proximity.update(onStage, bodiesOf(members, t));
+    const bodies = bodiesOf(members, t);
+    return [
+      ...proximity.update(onStage, bodies),
+      ...projectiles.step(t, current.canvas.bounds, bodies, isUp),
+    ];
   }
 
   return {
@@ -140,11 +209,66 @@ export function createWanderStage({
       }
     },
 
+    onCall(packId, call) {
+      const current = view();
+      if (call.type !== 'stage.fire' || current === undefined) {
+        return;
+      }
+      const t = time();
+      const { actorId } = call;
+      const { members } = sceneMembers(current, look);
+      const shooter = members.find(
+        (member) => member.key === actorId && member.look.packId === packId,
+      );
+      const at = wanderer.positions(t).get(actorId);
+      if (shooter === undefined || at === undefined) {
+        return;
+      }
+      const { scale } = shooter;
+      const facing = wanderer.motion(actorId)?.facing ?? 'left';
+      // A pack before 1.1 cannot know the facing: the stage mirrors it.
+      const mirrored = stageMirrors(shooter.look, facing);
+      const point = mirrored ? mirrorPoint(call.from) : call.from;
+      const from = { x: at.x + point.x * scale, y: at.y + point.y * scale };
+      const target = findTarget(bodiesOf(members, t), actorId, call.target);
+      const projectile =
+        call.object === undefined
+          ? undefined
+          : projectileOf(shooter.look.manifest, call.object);
+      projectiles.launch(
+        {
+          actorId,
+          from,
+          direction: directionOf({
+            from,
+            target: target === undefined ? undefined : centreOf(target.hitbox),
+            angle:
+              mirrored && call.angle !== undefined
+                ? 180 - call.angle
+                : call.angle,
+            facing,
+          }),
+          scale,
+          speed: projectile?.speed,
+          range: projectile?.range,
+          image:
+            projectile === undefined
+              ? null
+              : imageOf(shooter.look, projectile.asset),
+        },
+        t,
+      );
+    },
+
     placing() {
+      if (view()?.actors.length === 0) {
+        projectiles.clear();
+      }
       return {
         place: () => wanderer.positions(time()),
         facing: (actorId) => wanderer.motion(actorId)?.facing ?? 'left',
         held: held(),
+        projectiles: projectiles.flying(time()),
       };
     },
   };

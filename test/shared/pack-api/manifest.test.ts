@@ -14,6 +14,11 @@ import {
   packPathSchema,
   PACK_VERSION_MAX_LENGTH,
   packVersionSchema,
+  PROJECTILE_RANGE_MAX,
+  PROJECTILE_RANGE_MIN,
+  PROJECTILE_SPEED_MAX,
+  PROJECTILE_SPEED_MIN,
+  projectileOf,
 } from '../../../src/shared/pack-api';
 import { expectRejected, expectRoundTrip } from '../schema-helpers';
 import { expectRuleIssue, ruleIssues } from './issues';
@@ -84,6 +89,13 @@ describe('I/O matrix', () => {
       'bolt',
       'missing-projectile-asset',
       ['projectiles', 'zap'],
+    ],
+    [
+      'a projectile with its speed',
+      ['projectiles', 'zap'],
+      { asset: 'bolt', speed: 900 },
+      'missing-projectile-asset',
+      ['projectiles', 'zap', 'asset'],
     ],
   ])(
     '參照不存在: %s naming a key not in assets is rejected',
@@ -658,5 +670,89 @@ describe('local geometry', () => {
     ['an extra field', { x: 0, y: 0, z: 0 }],
   ])('a point rejects %s', (_label, value) => {
     expectRejected(localPointSchema, value);
+  });
+});
+
+// Story 4.6: a projectile with how fast and how far it flies.
+describe('I/O matrix', () => {
+  const ZAP = ['projectiles', 'zap'] as const;
+
+  it.each<[string, unknown]>([
+    ['an asset key', 'spark'],
+    ['an object with only its asset', { asset: 'spark' }],
+    [
+      'an object with the lowest speed and range',
+      {
+        asset: 'spark',
+        speed: PROJECTILE_SPEED_MIN,
+        range: PROJECTILE_RANGE_MIN,
+      },
+    ],
+    [
+      'an object with the highest speed and range',
+      {
+        asset: 'spark',
+        speed: PROJECTILE_SPEED_MAX,
+        range: PROJECTILE_RANGE_MAX,
+      },
+    ],
+  ])('manifest 兩種寫法: %s is taken', (_label, value) => {
+    expectRoundTrip(manifestSchema, manifestWith(ZAP, value));
+  });
+
+  it.each<[string, unknown, string, SamplePath]>([
+    [
+      'a speed over the most',
+      { asset: 'spark', speed: PROJECTILE_SPEED_MAX + 1 },
+      'too_big',
+      [...ZAP, 'speed'],
+    ],
+    [
+      'a speed under the least',
+      { asset: 'spark', speed: PROJECTILE_SPEED_MIN - 1 },
+      'too_small',
+      [...ZAP, 'speed'],
+    ],
+    [
+      'a range over the most',
+      { asset: 'spark', range: PROJECTILE_RANGE_MAX + 1 },
+      'too_big',
+      [...ZAP, 'range'],
+    ],
+    [
+      'a range under the least',
+      { asset: 'spark', range: PROJECTILE_RANGE_MIN - 1 },
+      'too_small',
+      [...ZAP, 'range'],
+    ],
+    ['no asset', { speed: 900 }, 'invalid_union', ZAP],
+    ['an extra field', { asset: 'spark', arc: 1 }, 'unrecognized_keys', ZAP],
+  ])(
+    'manifest 兩種寫法: %s is rejected, naming the field',
+    (_label, value, code, path) => {
+      const result = manifestSchema.safeParse(manifestWith(ZAP, value));
+      expect(
+        result.error?.issues.map((issue) => [issue.code, issue.path]),
+      ).toStrictEqual([[code, path]]);
+    },
+  );
+
+  it('manifest 兩種寫法: projectileOf gives both in the long form, and nothing for a name that is not one of the manifest’s own keys', () => {
+    const projectiles = {
+      zap: 'spark',
+      bolt: { asset: 'sheet', speed: 900 },
+    };
+
+    expect(projectileOf({ projectiles }, 'zap')).toStrictEqual({
+      asset: 'spark',
+    });
+    expect(projectileOf({ projectiles }, 'bolt')).toStrictEqual({
+      asset: 'sheet',
+      speed: 900,
+    });
+    for (const key of ['spark', 'constructor', '__proto__', '']) {
+      expect(projectileOf({ projectiles }, key), key).toBeUndefined();
+    }
+    expect(projectileOf({}, 'zap')).toBeUndefined();
   });
 });

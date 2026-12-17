@@ -4,10 +4,13 @@
  * tick steps and in which order, and where a display frame places and
  * faces the actors, and which one it says is held (Story 4.4); the
  * `proximity` events (Story 4.5) each tick adds after its own, from the
- * actors' hitboxes and `near` boxes × 大小, mirrored as they face.
+ * actors' hitboxes and `near` boxes × 大小, mirrored as they face; and
+ * `stage.fire` (Story 4.6): where it is fired from and at, with what, and
+ * the `hit` events each tick adds after those.
  */
 import { describe, expect, it } from 'vitest';
 import { packLook, type PackLook } from '../../src/overlay/looks';
+import type { FlyingProjectile } from '../../src/overlay/world/projectiles';
 import {
   createWanderer,
   type Wanderer,
@@ -23,6 +26,7 @@ import {
   type FrameEvent,
   type LocalBox,
   manifestSchema,
+  type StageCall,
 } from '../../src/shared/pack-api';
 import type { StagePack } from '../../src/shared/packs';
 import type { StageActor } from '../../src/shared/pool';
@@ -151,7 +155,12 @@ interface Step {
 }
 
 function setup(
-  options: { view?: View | undefined; throws?: boolean; look?: PackLook } = {},
+  options: {
+    view?: View | undefined;
+    throws?: boolean;
+    look?: PackLook;
+    random?: () => number;
+  } = {},
 ) {
   const calls: string[] = [];
   const steps: Step[] = [];
@@ -180,6 +189,9 @@ function setup(
   };
   let view = 'view' in options ? options.view : viewOf();
   let holding: string | undefined;
+  let now = 1234;
+  /** The textures there (Story 4.6), as `asset` or `asset#frame`. */
+  const images = new Set<string>();
   const stage = createWanderStage({
     wanderer,
     packHost: {
@@ -190,8 +202,13 @@ function setup(
     },
     view: () => view,
     look: (packId) => (packId === ALPHA ? (options.look ?? LOOK) : undefined),
-    time: () => 1234,
+    time: () => now,
     held: () => holding,
+    imageReady: (packId, version, asset, frame) =>
+      packId === ALPHA &&
+      version === '1.0.0' &&
+      images.has(frame === undefined ? asset : `${asset}#${frame}`),
+    ...(options.random === undefined ? {} : { random: options.random }),
   });
   return {
     stage,
@@ -201,6 +218,10 @@ function setup(
     positionsAt,
     placed,
     motions,
+    images,
+    setTime: (t: number) => {
+      now = t;
+    },
     setView: (next: View) => {
       view = next;
     },
@@ -425,6 +446,7 @@ describe('I/O matrix', () => {
       look: (packId) => (packId === ALPHA ? lookWith('1.0', NEAR) : undefined),
       time: () => 0,
       held: () => undefined,
+      imageReady: () => true,
     });
     stage.onTick({ t: 0, events: [] });
     const a1 = wanderer.positions(0).get('a1');
@@ -459,5 +481,387 @@ describe('I/O matrix', () => {
       ],
       [proximity('a1', 'a2', 'begin', 'near')],
     ]);
+  });
+});
+
+// Story 4.6: firing, and what it hits (projectiles.ts, targets.ts).
+
+const SHEET = {
+  image: 'img/probe-two-sheet.png',
+  data: {
+    frames: {
+      first: { frame: { x: 0, y: 0, w: 2, h: 2 } },
+      second: { frame: { x: 2, y: 0, w: 2, h: 2 } },
+    },
+    meta: {
+      image: 'probe-two-sheet.png',
+      size: { w: 4, h: 2 },
+      scale: 1 as const,
+    },
+  },
+};
+
+/** lookWith()'s, with projectiles of both forms and a spritesheet one. */
+function lookFiring(apiVersion: '1.0' | '1.1' = '1.1'): PackLook {
+  const { manifest } = lookWith(apiVersion);
+  return packLook(
+    ALPHA,
+    '1.0.0',
+    manifestSchema.parse({
+      ...manifest,
+      projectiles: {
+        spark: 'spark',
+        zap: { asset: 'spark', speed: 1000, range: 1500 },
+        short: { asset: 'spark', range: 100 },
+        sheet: 'probe-two-sheet',
+      },
+    }),
+    { 'probe-two-sheet': SHEET },
+  );
+}
+
+type FireCall = Extract<StageCall, { type: 'stage.fire' }>;
+
+/** a1's `stage.fire` from 20 left of its feet and 60 up, as it draws. */
+function fire(shot: Partial<FireCall> = {}): FireCall {
+  return {
+    type: 'stage.fire',
+    actorId: 'a1',
+    from: { x: -20, y: -60 },
+    ...shot,
+  };
+}
+
+/**
+ * a1 at (300, 700) facing `facing`, a2 at (1000, 400) facing left: at 大小
+ * 1.5, a2's hitbox is 955 to 1015 across and 235 to 400 down.
+ */
+function firing(options: {
+  facing?: 'left' | 'right';
+  apiVersion?: '1.0' | '1.1';
+  random?: () => number;
+}) {
+  const { facing = 'left', apiVersion, random } = options;
+  const t = setup({
+    look: lookFiring(apiVersion),
+    ...(random === undefined ? {} : { random }),
+  });
+  t.motions.set('a1', { moving: false, facing, held: false });
+  t.placed.set('a2', { x: 1000, y: 400 });
+  t.images.add('spark').add('probe-two-sheet#first');
+  return {
+    ...t,
+    /** Fires `call` now; what is in flight then. */
+    fired(call: FireCall): readonly FlyingProjectile[] {
+      t.stage.onCall(ALPHA, call);
+      return t.stage.placing().projectiles;
+    },
+  };
+}
+
+function hit(
+  actorId: string,
+  byActorId: string,
+  projectile: 'generic' | 'custom' = 'generic',
+): FrameEvent {
+  return { type: 'hit', actorId, byActorId, projectile };
+}
+
+/** The middle of a2's hitbox (firing()), from where a1 fires. */
+const TO_A2 = Math.atan2(317.5 - 610, 985 - 270);
+
+describe('I/O matrix', () => {
+  it('朝目標: fired at once from `from` × 大小 at the actor’s place at the world’s stage time, at the middle of the target’s hitbox, whatever the angle; with the 大小 of its actor', () => {
+    const t = firing({});
+
+    expect(t.fired(fire({ target: 'a2', angle: 90 }))).toStrictEqual([
+      {
+        id: 1,
+        // 300 − 20 × 1.5, 700 − 60 × 1.5.
+        x: 270,
+        y: 610,
+        rotation: TO_A2,
+        scale: 1.5,
+        image: null,
+        generic: expect.any(String),
+      },
+    ]);
+    expect(new Set(t.positionsAt)).toStrictEqual(new Set([1234]));
+    // Straight on, whatever becomes of its target.
+    t.placed.set('a2', { x: 1000, y: 900 });
+    t.setTime(1334);
+    const [flying] = t.stage.placing().projectiles;
+    expect(flying?.rotation).toBe(TO_A2);
+    expect(flying?.x).toBeCloseTo(270 + 90 * Math.cos(TO_A2));
+    expect(flying?.y).toBeCloseTo(610 + 90 * Math.sin(TO_A2));
+  });
+
+  it('照角度、照面向: with no target by the angle, 90 straight down; with neither, level the way the actor faces', () => {
+    const rotation = (
+      facing: 'left' | 'right',
+      shot: Partial<FireCall>,
+    ): number | undefined => firing({ facing }).fired(fire(shot))[0]?.rotation;
+
+    expect(rotation('left', { angle: 90 })).toBeCloseTo(Math.PI / 2);
+    expect(rotation('left', { angle: 0 })).toBe(0);
+    expect(rotation('left', {})).toBe(Math.PI);
+    expect(rotation('right', {})).toBe(0);
+  });
+
+  it('目標無效: a target gone from the stage, not placed now, or the actor itself counts as none: by the angle, then the way it faces', () => {
+    for (const target of ['gone', 'x1', 'a1']) {
+      const t = firing({ facing: 'right' });
+
+      expect(t.fired(fire({ target, angle: 90 }))[0]?.rotation).toBeCloseTo(
+        Math.PI / 2,
+      );
+      expect(t.fired(fire({ target }))[1]?.rotation).toBe(0);
+    }
+  });
+
+  it('1.0 包面向右: from and angle are mirrored with the actor, the way it faces and a target are not; a 1.1 pack’s are as given', () => {
+    const fired = (apiVersion: '1.0' | '1.1', shot: Partial<FireCall> = {}) => {
+      const [each] = firing({ facing: 'right', apiVersion }).fired(fire(shot));
+      return [
+        each?.x,
+        each?.y,
+        Math.round(Math.cos(each?.rotation ?? NaN) * 1000),
+        Math.round(Math.sin(each?.rotation ?? NaN) * 1000),
+      ];
+    };
+
+    // 30° down to the left on the pack's drawing, flipped: to the right.
+    expect(fired('1.0', { angle: 150 })).toStrictEqual([330, 610, 866, 500]);
+    expect(fired('1.1', { angle: 150 })).toStrictEqual([270, 610, -866, 500]);
+    expect(fired('1.0')).toStrictEqual([330, 610, 1000, 0]);
+    const toA2 = Math.atan2(317.5 - 610, 985 - 330);
+    expect(fired('1.0', { target: 'a2' })).toStrictEqual([
+      330,
+      610,
+      Math.round(Math.cos(toA2) * 1000),
+      Math.round(Math.sin(toA2) * 1000),
+    ]);
+  });
+
+  it('打中: the next tick’s events are its own, then proximity, then the hit, before the packs hear it; then it is gone', () => {
+    const t = setup({ look: lookWith('1.1', NEAR) });
+    t.motions.set('a1', { moving: false, facing: 'left', held: false });
+    // As in 走進範圍 above: a2 comes into a1's near box, 55 to 115 across.
+    t.placed.set('a2', { x: 100, y: 700 });
+    t.setTime(1000);
+    t.stage.onCall(ALPHA, fire({ target: 'a2' }));
+
+    // 900 DIP a second (600 × 1.5): 155 left to go from 270 to 115.
+    t.stage.onTick({ t: 1100, events: ENTERS });
+    t.stage.onTick({ t: 1200, events: [] });
+    t.stage.onTick({ t: 1300, events: [] });
+
+    expect(t.ticks.map((tick) => tick.events)).toStrictEqual([
+      [...ENTERS, proximity('a1', 'a2', 'begin', 'near')],
+      [hit('a2', 'a1')],
+      [],
+    ]);
+    expect(t.stage.placing().projectiles).toStrictEqual([]);
+  });
+
+  it('打中: a hit and a proximity event of one tick: the proximity first', () => {
+    const t = setup({ look: lookWith('1.1', NEAR) });
+    t.motions.set('a1', { moving: false, facing: 'left', held: false });
+    t.placed.set('a2', { x: 100, y: 700 });
+    t.setTime(1000);
+    t.stage.onCall(ALPHA, fire({ target: 'a2' }));
+
+    t.stage.onTick({ t: 1200, events: ENTERS });
+
+    expect(t.ticks[0]?.events).toStrictEqual([
+      ...ENTERS,
+      proximity('a1', 'a2', 'begin', 'near'),
+      hit('a2', 'a1'),
+    ]);
+  });
+
+  it('打中: a 1.0 pack’s actor facing right is hit where it is drawn: its hitbox mirrored; a 1.1 pack’s is not mirrored', () => {
+    const hitAt = (apiVersion: '1.0' | '1.1'): readonly FrameEvent[] => {
+      const t = firing({ apiVersion, facing: 'right' });
+      t.motions.set('a2', { moving: false, facing: 'right', held: false });
+      // a2 is 330 to 390 across mirrored, 300 to 360 not; what a1 fires
+      // goes straight down at 375 (its `from` is mirrored for 1.0 too).
+      t.placed.set('a2', { x: 345, y: 900 });
+      const x = apiVersion === '1.0' ? -50 : 50;
+      t.stage.onCall(ALPHA, fire({ from: { x, y: -60 }, angle: 90 }));
+      t.stage.onTick({ t: 1234 + 300, events: [] });
+      return t.ticks[0]?.events ?? [];
+    };
+
+    expect(hitAt('1.0')).toStrictEqual([hit('a2', 'a1')]);
+    expect(hitAt('1.1')).toStrictEqual([]);
+  });
+
+  it('沒打中: one that leaves the canvas is gone with no event', () => {
+    const t = firing({});
+    expect(t.fired(fire())).toHaveLength(1);
+
+    // To the left from 270: past −100 after some 411 ms at 900 DIP a second.
+    t.stage.onTick({ t: 1234 + 400, events: [] });
+    expect(t.stage.placing().projectiles).toHaveLength(1);
+    t.stage.onTick({ t: 1234 + 450, events: [] });
+
+    expect(t.stage.placing().projectiles).toStrictEqual([]);
+    expect(t.ticks.map((tick) => tick.events)).toStrictEqual([[], []]);
+  });
+
+  it('沒打中: with nothing in its way it flies its manifest projectile’s range × 大小, not the default one, then is gone with no event', () => {
+    const t = firing({});
+    expect(t.fired(fire({ object: 'short' }))).toHaveLength(1);
+
+    // 100 × 1.5 DIP at 900 a second: some 167 ms.
+    t.stage.onTick({ t: 1234 + 160, events: [] });
+    expect(t.stage.placing().projectiles).toHaveLength(1);
+    t.stage.onTick({ t: 1234 + 175, events: [] });
+
+    expect(t.stage.placing().projectiles).toStrictEqual([]);
+    expect(t.ticks.map((tick) => tick.events)).toStrictEqual([[], []]);
+  });
+
+  it('沒打中: it is the canvas it may leave, not the work area: past a Dock on the right it still flies, then is gone past the canvas’s own edge, with no event', () => {
+    const t = firing({ facing: 'right' });
+    // In world coordinates the work area ends at 1600, the canvas at 1920.
+    t.setView(
+      viewOf({
+        ...CANVAS,
+        workArea: { x: 1512, y: -175, width: 1600, height: 1055 },
+      }),
+    );
+    expect(t.fired(fire())).toHaveLength(1);
+
+    // From 270 at 900 DIP a second: at 1800, then at 2070.
+    t.stage.onTick({ t: 1234 + 1700, events: [] });
+    expect(t.stage.placing().projectiles).toHaveLength(1);
+    t.stage.onTick({ t: 1234 + 2000, events: [] });
+
+    expect(t.stage.placing().projectiles).toStrictEqual([]);
+    expect(t.ticks.map((tick) => tick.events)).toStrictEqual([[], []]);
+  });
+
+  it('通用物件: the manifest projectile’s image, its speed × 大小, and a hit that says custom; a spritesheet’s first frame', () => {
+    const t = firing({});
+    const image = { packId: ALPHA, version: '1.0.0' };
+
+    const fired = t.fired(fire({ object: 'zap', target: 'a2' }));
+    expect(fired[0]?.image).toStrictEqual({
+      ...image,
+      asset: 'spark',
+      frame: undefined,
+    });
+    expect(t.fired(fire({ object: 'sheet' }))[1]?.image).toStrictEqual({
+      ...image,
+      asset: 'probe-two-sheet',
+      frame: 'first',
+    });
+    t.setTime(1334);
+    // 1000 × 1.5 DIP a second.
+    expect(t.stage.placing().projectiles[0]?.x).toBeCloseTo(
+      270 + 150 * Math.cos(TO_A2),
+    );
+
+    t.stage.onTick({ t: 1234 + 600, events: [] });
+    expect(t.ticks[0]?.events).toStrictEqual([hit('a2', 'a1', 'custom')]);
+  });
+
+  it('通用物件: no object, one that is not a key of the pack’s projectiles, or one whose image is not there (loading or failed) fires a random generic object; its hit says generic', () => {
+    for (const object of [undefined, 'nothing', 'constructor', '', 'sheet']) {
+      // 0.5 of five: the third.
+      const t = firing({ random: () => 0.5 });
+      t.images.delete('probe-two-sheet#first');
+      const shot = {
+        target: 'a2',
+        ...(object === undefined ? {} : { object }),
+      };
+
+      expect(t.fired(fire(shot))).toMatchObject([
+        { image: null, generic: 'stone' },
+      ]);
+      t.stage.onTick({ t: 1234 + 1000, events: [] });
+      expect(t.ticks[0]?.events).toStrictEqual([hit('a2', 'a1')]);
+    }
+  });
+
+  it('通用物件: a manifest projectile whose image is not there flies as a generic object, at its own speed × 大小 all the same; its hit says generic', () => {
+    const t = firing({});
+    t.images.delete('spark');
+    expect(t.fired(fire({ object: 'zap', target: 'a2' }))[0]?.image).toBeNull();
+
+    t.setTime(1334);
+    // 1000 × 1.5 DIP a second, not the default 600 × 1.5.
+    expect(t.stage.placing().projectiles[0]?.x).toBeCloseTo(
+      270 + 150 * Math.cos(TO_A2),
+    );
+    t.stage.onTick({ t: 1234 + 600, events: [] });
+    expect(t.ticks[0]?.events).toStrictEqual([hit('a2', 'a1')]);
+  });
+
+  it('射方離場: it flies on once the actor that fired it has left, and hits all the same, byActorId that actor’s', () => {
+    const t = firing({});
+    t.fired(fire({ object: 'spark', target: 'a2' }));
+    const view = viewOf();
+    t.setView({
+      ...view,
+      actors: view.actors.filter((each) => each.actorId !== 'a1'),
+    });
+    t.placed.delete('a1');
+
+    t.stage.onTick({ t: 1234 + 1000, events: [] });
+
+    expect(t.ticks[0]?.events).toStrictEqual([hit('a2', 'a1', 'custom')]);
+  });
+
+  it('射方包卸除: with its image gone at a tick, the same one flies on as its generic object', () => {
+    const t = firing({ random: () => 0 });
+    const [before] = t.fired(fire({ object: 'spark', target: 'a2' }));
+    t.images.clear();
+
+    t.stage.onTick({ t: 1234, events: [] });
+
+    expect(before?.image).not.toBeNull();
+    expect(t.stage.placing().projectiles).toStrictEqual([
+      { ...before, image: null, generic: 'ball' },
+    ]);
+    t.images.add('spark');
+    t.stage.onTick({ t: 1234 + 1000, events: [] });
+    expect(t.ticks[1]?.events).toStrictEqual([hit('a2', 'a1')]);
+  });
+
+  it('最後一隻離場: with no actor on stage everything in flight is gone: at the tick that tells who left, or (paused, with no tick) at the display frame', () => {
+    const empty = { ...viewOf(), actors: [] };
+    const leave = { type: 'leave', actorId: 'a1' } as const;
+
+    const ticked = firing({});
+    expect(ticked.fired(fire())).toHaveLength(1);
+    ticked.setView(empty);
+    ticked.stage.onTick({ t: 1235, events: [leave] });
+    ticked.setView(viewOf());
+    expect(ticked.stage.placing().projectiles).toStrictEqual([]);
+    expect(ticked.ticks[0]?.events).toStrictEqual([leave]);
+
+    const paused = firing({});
+    expect(paused.fired(fire())).toHaveLength(1);
+    paused.setView(empty);
+    expect(paused.stage.placing().projectiles).toStrictEqual([]);
+    paused.setView(viewOf());
+    expect(paused.stage.placing().projectiles).toStrictEqual([]);
+  });
+
+  it('nothing is fired for an actor not placed now (its pack’s look not come, no position yet) or not of the pack that calls, with no StageView, nor by any other call', () => {
+    const t = firing({});
+    t.stage.onCall(ALPHA, fire({ actorId: 'x1' }));
+    t.stage.onCall('missing-pack', fire());
+    t.stage.onCall(ALPHA, { type: 'stage.hold', actorId: 'a1', on: true });
+    t.placed.delete('a1');
+    t.stage.onCall(ALPHA, fire());
+    expect(t.stage.placing().projectiles).toStrictEqual([]);
+
+    const none = setup({ view: undefined });
+    none.stage.onCall(ALPHA, fire());
+    expect(none.stage.placing().projectiles).toStrictEqual([]);
   });
 });

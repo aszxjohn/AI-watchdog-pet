@@ -20,7 +20,12 @@ import {
   type PackImportActionState,
 } from '../../src/panels/pack-import';
 import type { IpcResult } from '../../src/shared/ipc';
-import { PACK_API_ISSUE_RULES } from '../../src/shared/pack-api';
+import {
+  manifestSchema,
+  PACK_API_ISSUE_RULES,
+  PROJECTILE_RANGE_MIN,
+  PROJECTILE_SPEED_MAX,
+} from '../../src/shared/pack-api';
 import {
   PACK_ENTRY_PROBLEMS,
   PACK_INSTALL_FAILURE_CODES,
@@ -31,6 +36,7 @@ import {
   type PackRejectionCode,
   type StagePackImport,
 } from '../../src/shared/packs';
+import { SAMPLE_MANIFEST } from '../shared/pack-api/samples';
 
 /** One rejection of every code, with the text each must show. */
 const REJECTIONS: Readonly<
@@ -250,6 +256,37 @@ describe('fieldPathText', () => {
   ])('%j reads %s', (path, text) => {
     expect(fieldPathText(path)).toBe(text);
   });
+});
+
+// Story 4.6: the union of both ways to write a projectile still names the
+// field that is wrong.
+describe('I/O matrix', () => {
+  it.each<[string, object, string]>([
+    [
+      'a speed over the most',
+      { asset: 'spark', speed: PROJECTILE_SPEED_MAX + 1 },
+      'projectiles.zap.speed：太大或太長',
+    ],
+    [
+      'a range under the least',
+      { asset: 'spark', range: PROJECTILE_RANGE_MIN - 1 },
+      'projectiles.zap.range：太小、太短或是空的',
+    ],
+  ])(
+    'manifest 兩種寫法: the page says which field is wrong for %s',
+    (_label, zap, text) => {
+      const result = manifestSchema.safeParse({
+        ...SAMPLE_MANIFEST,
+        projectiles: { zap },
+      });
+
+      expect(
+        result.error?.issues.map(({ code, path }) =>
+          issueText({ code, path: path as (string | number)[] }),
+        ),
+      ).toStrictEqual([text]);
+    },
+  );
 });
 
 describe('I/O matrix', () => {

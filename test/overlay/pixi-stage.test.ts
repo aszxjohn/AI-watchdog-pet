@@ -96,7 +96,14 @@ function scene(
   resolution = 1,
   canvasWidth = CANVAS_WIDTH,
 ): Scene {
-  return { actors, resolution, canvasWidth, areas: [], missing: new Set() };
+  return {
+    actors,
+    resolution,
+    canvasWidth,
+    projectiles: [],
+    areas: [],
+    missing: new Set(),
+  };
 }
 
 /** Where the stage draws the name tags: its layer and textures. */

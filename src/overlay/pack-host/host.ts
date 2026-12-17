@@ -38,8 +38,11 @@
  *   reason in PACK_DROP_LOG_INTERVAL_MS, the next line counting those in
  *   between. `stage.log` has its own rate (STAGE_LOG_RATE_LIMIT) and goes
  *   to the run log, cut to STAGE_LOG_MAX_LENGTH, with the pack id; `fire`,
- *   `hold` and `face` go to `onCall` (their world behaviour is Epic 4),
- *   and only once the sandbox has reported ready (before it: `not-ready`).
+ *   `hold` and `face` go to `onCall` (the world behaviour of `hold` and
+ *   `face` is Story 4.8), and only once the sandbox has reported ready
+ *   (before it: `not-ready`). `fire` has a limit for each actor too
+ *   (Story 4.6: PROJECTILE_FIRE_LIMIT, over it `fire-rate-limited`),
+ *   which counts only those passed on.
  *
  * Story 3.6, the stage's side of a ready sandbox:
  * - Each world tick (tick()) sends every ready pack whose look has come
@@ -139,6 +142,8 @@ import {
   SANDBOX_BOOT_TIMEOUT_MS,
   PACK_MESSAGE_RATE_LIMIT,
   PACK_MESSAGE_RATE_WINDOW_MS,
+  PROJECTILE_FIRE_LIMIT,
+  PROJECTILE_FIRE_WINDOW_MS,
   SANDBOX_IDLE_MS,
   STAGE_LOG_MAX_LENGTH,
   STAGE_LOG_RATE_LIMIT,
@@ -174,7 +179,6 @@ import { cutText } from '../../shared/text';
 import type { Looks } from '../looks';
 import type { WorldTick } from '../world/world';
 import {
-  type BitmapWindow,
   checkDraw,
   closeBitmaps,
   createBitmapWindow,
@@ -182,8 +186,10 @@ import {
 } from './draw-rules';
 import { createPackLog } from './log';
 import {
+  type ActorWindow,
   actorsByPack,
   checkPackMessage,
+  createActorWindow,
   createRateLimiter,
   type RateLimiter,
 } from './rules';
@@ -270,7 +276,10 @@ export interface PackHostOptions {
    * actor is then sent standing, facing left).
    */
   readonly motion?: (actorId: string) => FrameActorMotion | undefined;
-  /** Hears each accepted `fire`, `hold` and `face` (Epic 4 acts on them). */
+  /**
+   * Hears each accepted `fire` (within its actor's limit, Story 4.6),
+   * `hold` and `face` (Story 4.8 acts on those two).
+   */
   readonly onCall?: (packId: string, call: StageCall) => void;
   /** Where a `packs:log` that failed is reported (the console). */
   readonly logError?: (message: string, ...details: unknown[]) => void;
@@ -334,7 +343,9 @@ interface Sandbox {
    */
   frameCharacters: ReadonlyMap<string, string>;
   /** Each actor's bitmaps of the draws that passed, over a sliding window. */
-  readonly bitmaps: BitmapWindow;
+  readonly bitmaps: ActorWindow;
+  /** Each actor's `stage.fire` calls passed on, over a sliding window. */
+  readonly fires: ActorWindow;
   /**
    * Whether it rebuilds a sandbox of the pack that failed and has not
    * given a valid draw yet (Story 3.9).
@@ -772,11 +783,18 @@ export function createPackHost({
     }
     const { call } = check;
     if (call.type !== 'stage.log') {
-      if (sandbox.phase === 'ready') {
-        onCall(sandbox.packId, call);
-      } else {
+      if (sandbox.phase !== 'ready') {
         drop(sandbox, 'not-ready');
+        return;
       }
+      if (call.type === 'stage.fire') {
+        if (sandbox.fires.allowance(call.actorId) <= 0) {
+          drop(sandbox, 'fire-rate-limited');
+          return;
+        }
+        sandbox.fires.take([call.actorId]);
+      }
+      onCall(sandbox.packId, call);
       return;
     }
     if (!sandbox.logs.take()) {
@@ -818,6 +836,11 @@ export function createPackHost({
       draw: null,
       frameCharacters: new Map(),
       bitmaps: createBitmapWindow(() => clock.now()),
+      fires: createActorWindow(
+        () => clock.now(),
+        PROJECTILE_FIRE_LIMIT,
+        PROJECTILE_FIRE_WINDOW_MS,
+      ),
       recovering,
       stopped: false,
       mark: 'none',

@@ -454,13 +454,17 @@ function isIndexBelow(key: string | symbol, length: number): boolean {
  * about how many bytes the copy takes as JSON (never more than jsonBytes
  * counts for the copy: a string counts its length) and stops as
  * `too-large` once that is over `limit`, before reading further (a cycle,
- * nested too deep as well, or a list too long, ends there). Never throws.
+ * nested too deep as well, or a list too long, ends there). With
+ * `missingAsNull`, undefined, NaN and the infinities are copied as null
+ * instead (`stage.fire`: the stage then drops the call and logs it). Never
+ * throws.
  */
 export function copyPlain(
   value: unknown,
   limit: number,
   isBitmap: BitmapBrand,
   keepBitmaps: boolean,
+  missingAsNull = false,
 ): PlainCopy {
   const tooLarge: PlainCopy = { kind: 'too-large' };
   const notPlain: PlainCopy = { kind: 'not-plain' };
@@ -474,7 +478,13 @@ export function copyPlain(
   let tooDeep = false;
   try {
     for (let next = stack.pop(); next !== undefined; next = stack.pop()) {
-      const [item, into, key, depth] = next;
+      const [given, into, key, depth] = next;
+      const item =
+        missingAsNull &&
+        (given === undefined ||
+          (typeof given === 'number' && !Number.isFinite(given)))
+          ? null
+          : given;
       let copy: unknown = item;
       if (typeof item === 'object' && item !== null && depth > COPY_MAX_DEPTH) {
         tooDeep = true;
@@ -605,7 +615,12 @@ function releaseCanvas(actor: OwnActor | undefined): void {
  * be copied (an argument that is undefined, a function, a Map, an
  * ImageBitmap, nested too deep, too large...) or sent throws a TypeError
  * of the stage's own, so no host error object reaches the pack, and
- * nothing is sent. `ownActors` are the pack's actors as the stage told it
+ * nothing is sent. `fire` (Story 4.6) takes `from`, `object`, `angle` and
+ * `target` alone from its shot, each read once and left out when
+ * undefined; a missing or broken number in them (undefined, NaN, an
+ * infinity) goes as null rather than throwing, so a shot without a valid
+ * `from` is the stage's to drop and log, not the end of the pack's
+ * `frame`. `ownActors` are the pack's actors as the stage told it
  * (`init`, `spawn`, `despawn`; read at each call): `random` answers only
  * for those.
  *
@@ -626,13 +641,18 @@ export function createStage(
   bitmaps: StageBitmaps = NO_BITMAPS,
 ): object {
   const randoms = new Map<string, () => number>();
-  const send = (name: string, call: StageCallMessage): void => {
+  const send = (
+    name: string,
+    call: StageCallMessage,
+    missingAsNull = false,
+  ): void => {
     const refused = `stage.${name}: these arguments cannot be sent`;
     const copied = copyPlain(
       call,
       PACK_MESSAGE_MAX_BYTES,
       bitmaps.isBitmap ?? NO_BITMAP_BRAND,
       false,
+      missingAsNull,
     );
     if (copied.kind !== 'copied') {
       throw new TypeError(refused);
@@ -730,11 +750,21 @@ export function createStage(
       return image;
     },
     fire(actorId: unknown, shot: unknown): void {
-      const { target, object } =
-        typeof shot === 'object' && shot !== null
-          ? (shot as { target?: unknown; object?: unknown })
-          : { target: undefined, object: undefined };
-      send('fire', { type: 'stage.fire', actorId, target, object });
+      const { from, object, angle, target } = (
+        typeof shot === 'object' && shot !== null ? shot : {}
+      ) as Readonly<Record<string, unknown>>;
+      send(
+        'fire',
+        {
+          type: 'stage.fire',
+          actorId,
+          ...(from === undefined ? {} : { from }),
+          ...(object === undefined ? {} : { object }),
+          ...(angle === undefined ? {} : { angle }),
+          ...(target === undefined ? {} : { target }),
+        },
+        true,
+      );
     },
     hold(actorId: unknown, on: unknown): void {
       send('hold', { type: 'stage.hold', actorId, on });

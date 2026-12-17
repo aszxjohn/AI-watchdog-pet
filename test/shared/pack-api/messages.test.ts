@@ -9,6 +9,8 @@ import {
   frameEventSchema,
   frameMessageSchema,
   grabEventSchema,
+  HIT_PROJECTILE_KINDS,
+  hitEventSchema,
   initMessageSchema,
   leaveEventSchema,
   metaMessageSchema,
@@ -472,6 +474,40 @@ describe('proximityEventSchema', () => {
     ['another kind', changed(NEAR_BEGIN, ['kind'], 'hit')],
   ])('rejects one with %s', (_label, value) => {
     expectRejected(proximityEventSchema, value);
+    expectRejected(frameEventSchema, value);
+  });
+});
+
+// Story 4.6: hit by something another actor fired, API 1.1.
+describe('hitEventSchema', () => {
+  const HIT = {
+    type: 'hit',
+    actorId: 'b1',
+    byActorId: 'a1',
+    projectile: 'custom',
+  } as const;
+
+  it.each(HIT_PROJECTILE_KINDS.map((projectile) => ({ ...HIT, projectile })))(
+    'round-trips %o alone and in a frame',
+    (event) => {
+      expectRoundTrip(hitEventSchema, event);
+      expectRoundTrip(
+        stageMessageSchema,
+        changed(MESSAGES.frame, ['events', 2], event),
+      );
+    },
+  );
+
+  it.each<[string, unknown]>([
+    ['a pack id', changed(HIT, ['packId'], 'other-pack')],
+    ['a character id', changed(HIT, ['characterId'], 'probe-a')],
+    ['the projectiles key', changed(HIT, ['object'], 'zap')],
+    ['where it is', changed(HIT, ['x'], 10)],
+    ['no one who fired it', removed(HIT, ['byActorId'])],
+    ['no projectile', removed(HIT, ['projectile'])],
+    ['another projectile', changed(HIT, ['projectile'], 'zap')],
+  ])('rejects one with %s', (_label, value) => {
+    expectRejected(hitEventSchema, value);
     expectRejected(frameEventSchema, value);
   });
 });

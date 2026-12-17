@@ -1,9 +1,10 @@
 /**
  * pack-host's rules for what a pack's sandbox sends (Story 3.5), as pure
- * functions: which actors are whose, a fixed-window rate limiter, and the
- * check of one message, with the bounded JSON size count (jsonBytes, in
- * src/shared since the Worker bootstrap counts with it too, Story 3.6). No
- * DOM types, so they are unit-tested under Node.
+ * functions: which actors are whose, a fixed-window rate limiter, a sliding
+ * window for each actor (createActorWindow), and the check of one message,
+ * with the bounded JSON size count (jsonBytes, in src/shared since the
+ * Worker bootstrap counts with it too, Story 3.6). No DOM types, so they
+ * are unit-tested under Node.
  */
 
 export { jsonBytes } from '../../shared/draw-size';
@@ -65,6 +66,53 @@ export function createRateLimiter(
       }
       used += 1;
       return true;
+    },
+  };
+}
+
+/** What each actor of one pack did lately, over a sliding window. */
+export interface ActorWindow {
+  /** How many more `actorId` may do now. */
+  allowance(actorId: string): number;
+  /** Counts one now for each of `actorIds`. */
+  take(actorIds: Iterable<string>): void;
+}
+
+/**
+ * A sliding window of `windowMs` by `now`: `allowance` is `limit` less what
+ * an actor took less than `windowMs` ago. Actors with nothing left in it
+ * are forgotten.
+ */
+export function createActorWindow(
+  now: () => number,
+  limit: number,
+  windowMs: number,
+): ActorWindow {
+  const times = new Map<string, number[]>();
+  /** Forgets what is out of the window at `at`. */
+  function prune(at: number): void {
+    for (const [actorId, list] of times) {
+      while (list.length > 0 && at - (list[0] as number) >= windowMs) {
+        list.shift();
+      }
+      if (list.length === 0) {
+        times.delete(actorId);
+      }
+    }
+  }
+  return {
+    allowance(actorId) {
+      prune(now());
+      return limit - (times.get(actorId)?.length ?? 0);
+    },
+    take(actorIds) {
+      const at = now();
+      prune(at);
+      for (const actorId of actorIds) {
+        const list = times.get(actorId) ?? [];
+        list.push(at);
+        times.set(actorId, list);
+      }
     },
   };
 }

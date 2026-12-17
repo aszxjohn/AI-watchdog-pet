@@ -5,7 +5,8 @@ import { paramValuesSchema } from './params';
 
 /**
  * Messages the stage sends a pack (API 1.0; 1.1 adds a `frame` actor's
- * `motion` and the `grab` and `proximity` events, see PACK_API_VERSION).
+ * `motion` and the `grab`, `proximity` and `hit` events, see
+ * PACK_API_VERSION).
  * Stage and pack address actors only by `actorId`; `characterId` only
  * picks a character's look and parameters, and one character may have
  * several actors at once. A pack never sees session keys, sources,
@@ -176,15 +177,35 @@ export const proximityEventSchema = z.strictObject({
 });
 
 /**
+ * What a `hit` was with (API 1.1): a generic object of the stage's, or an
+ * image of the pack that fired it (`custom`; which one is not said).
+ */
+export const HIT_PROJECTILE_KINDS = ['generic', 'custom'] as const;
+
+/**
+ * Something `byActorId` fired (`stage.fire`) hit `actorId`'s hitbox since
+ * the previous tick (API 1.1, Story 4.6; any pack's actors). `byActorId`
+ * may have left the stage by then. Never where, nor whose they are, nor
+ * the `projectiles` key.
+ */
+export const hitEventSchema = z.strictObject({
+  type: z.literal('hit'),
+  actorId: actorIdSchema,
+  byActorId: actorIdSchema,
+  projectile: z.enum(HIT_PROJECTILE_KINDS),
+});
+
+/**
  * A `frame` event. API 1.0 has only `enter` and `leave`; 1.1 adds `grab`
- * (GRAB_API_VERSION) and `proximity` (PROXIMITY_API_VERSION), which a 1.0
- * pack is not sent.
+ * (GRAB_API_VERSION), `proximity` (PROXIMITY_API_VERSION) and `hit`
+ * (HIT_API_VERSION), which a 1.0 pack is not sent.
  */
 export const frameEventSchema = z.discriminatedUnion('type', [
   enterEventSchema,
   leaveEventSchema,
   grabEventSchema,
   proximityEventSchema,
+  hitEventSchema,
 ]);
 
 export type FrameEvent = z.infer<typeof frameEventSchema>;

@@ -61,6 +61,12 @@ import 'pixi.js/unsafe-eval';
 //   scaleFactor;
 // - PixiJS's resolution follows the canvas's display (`canvas.scaleFactor`,
 //   renderer/display.ts).
+// - What the packs fire (Story 4.6: `stage.fire`, which pack-host passes on
+//   to world/wander-stage.ts) flies and hits in world/projectiles.ts: the
+//   `hit` events go with each tick, after `proximity`, and each display
+//   frame renderer/projectile-layer.ts draws what is in flight, in a layer
+//   between the characters' and the name tags', with the packs' textures
+//   or the stage's own drawings. `drawnProjectiles` says how many.
 // - While the canvas's WebGL context is lost (context-loss.ts, from its
 //   events or already lost once PixiJS initialised), nothing is drawn: the
 //   render loop stops, PixiJS stops following the window's size, the world
@@ -87,6 +93,10 @@ import { createPackLog } from './pack-host/log';
 import { createMissingLog } from './renderer/missing-log';
 import { capFrameRate, followResolution } from './renderer/display';
 import { createParticleSystem } from './renderer/particles';
+import {
+  createProjectileLayer,
+  type ProjectileLayer,
+} from './renderer/projectile-layer';
 import {
   badgeTextures,
   createPixiStage,
@@ -148,6 +158,10 @@ const packHost =
         clock,
         looks,
         motion: (actorId) => wanderer.motion(actorId),
+        // What the packs fire (Story 4.6).
+        onCall: (packId, call) => {
+          wandering.onCall(packId, call);
+        },
       });
 
 // Wandering's wiring: each tick, then the packs; each frame's placing.
@@ -159,6 +173,9 @@ const wandering = createWanderStage({
   time: () => world.time(),
   // The one held is drawn on top (Story 4.4).
   held: () => grab.held(),
+  // What is fired is drawn with the pack's image only once that is there.
+  imageReady: (packId, version, asset, frame) =>
+    textures.get(packId, version, asset, frame) !== undefined,
 });
 
 const world = createWorld({
@@ -233,6 +250,9 @@ let view: StageView | undefined;
 /** The drawing, once the canvas has initialised. */
 let stage: PixiStage | undefined;
 
+/** The drawing of what is in flight (Story 4.6), once it has too. */
+let projectileLayer: ProjectileLayer | undefined;
+
 /** Sets a data attribute of the body, for DevTools, when it changes. */
 function show(key: string, value: string): void {
   if (document.body.dataset[key] !== value) {
@@ -259,6 +279,7 @@ function installedLooks(current: StageView): PackLook[] {
 function drawFrame(dtMs = 0): void {
   if (
     stage === undefined ||
+    projectileLayer === undefined ||
     view === undefined ||
     packHost === undefined ||
     context.isLost()
@@ -289,6 +310,7 @@ function drawFrame(dtMs = 0): void {
   show('drawnBitmaps', String(counts.bitmaps));
   show('drawnPlaceholders', String(counts.placeholders));
   show('drawnBadges', String(counts.badges));
+  show('drawnProjectiles', String(projectileLayer.draw(scene.projectiles)));
   // The placeholders' opacity this frame (the e2e tests see it move).
   show(
     'placeholderAlpha',
@@ -387,9 +409,11 @@ async function initCanvas(): Promise<InitialisedCanvas> {
       'gl' in app.renderer ? app.renderer.gl.isContextLost() : false,
   });
   const layer = new Container();
+  // What is in flight (Story 4.6): above every character.
+  const flightLayer = new Container();
   // The name tags (Story 3.8): above every character.
   const badgeLayer = new Container();
-  app.stage.addChild(layer, badgeLayer);
+  app.stage.addChild(layer, flightLayer, badgeLayer);
   stage = createPixiStage(
     layer,
     (packId, version, asset, frame) =>
@@ -402,6 +426,11 @@ async function initCanvas(): Promise<InitialisedCanvas> {
       layer: badgeLayer,
       textures: badgeTextures(() => document.createElement('canvas')),
     },
+  );
+  projectileLayer = createProjectileLayer(
+    flightLayer,
+    (packId, version, asset, frame) =>
+      textures.get(packId, version, asset, frame),
   );
   // Before the render the Application adds itself (a lower priority).
   app.ticker.add(onRenderFrame);

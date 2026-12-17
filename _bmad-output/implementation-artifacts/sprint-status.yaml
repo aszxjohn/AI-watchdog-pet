@@ -29,7 +29,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 # - Retrospective appends its action items to action_items; the status view surfaces open ones
 generated: 11-03-2026 15:49
-last_updated: 12-16-2026 13:54
+last_updated: 12-16-2026 18:01
 project: gundam-pet
 project_key: NOKEY
 tracking_system: file-system
@@ -75,7 +75,7 @@ development_status:
   4-4-左鍵捏起來拖走: done
   4-5-進場離場-靠近碰撞與狀態廣播: done
   4-10-狀態廣播: backlog # 從 4.5 拆出，在 4.7 之前做
-  4-6-發射物件與被擊中: backlog
+  4-6-發射物件與被擊中: review
   4-7-同包角色的特殊互動: backlog
   4-8-包請角色停下-恢復遊走與轉向: backlog
   4-9-招式-舞台照包宣告的節奏移動角色: backlog

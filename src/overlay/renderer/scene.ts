@@ -71,9 +71,13 @@
  * - The scene's `resolution` is the canvas display's scaleFactor: what
  *   pixi-stage.ts paints the badges' text at; its `canvasWidth` is the
  *   world's width, which pixi-stage.ts keeps the badges within.
+ * - What is in flight (Story 4.6, `projectiles`: world/projectiles.ts's) is
+ *   drawn as it is given (projectile-layer.ts, above every actor and below
+ *   the badges), clipped to no actor's `bounds`, and takes no mouse.
  * - While StageView's `power.paused` (Story 4.3: 暫停), the scene is empty,
- *   as with no actor: nothing drawn (no placeholder, particle or badge
- *   either) and nothing takes the mouse, so every click goes through.
+ *   as with no actor: nothing drawn (no placeholder, particle, badge or
+ *   anything in flight either) and nothing takes the mouse, so every click
+ *   goes through.
  */
 import {
   type SessionKey,
@@ -106,6 +110,7 @@ import {
   type WorldPoint,
   type WorldSize,
 } from '../world/layout';
+import type { FlyingProjectile } from '../world/projectiles';
 import { mappedState } from '../world/states';
 import type { WanderMember, WorldRect } from '../world/wander';
 
@@ -200,6 +205,11 @@ export interface Scene {
    * kept within it. 0 in a scene with no actor.
    */
   readonly canvasWidth: number;
+  /**
+   * What is in flight (Story 4.6), in the order fired; none in a scene with
+   * no actor.
+   */
+  readonly projectiles: readonly FlyingProjectile[];
   /** What takes the mouse, top last. */
   readonly areas: readonly HitArea<SessionKey>[];
   /**
@@ -254,6 +264,11 @@ export interface SceneInput {
    * drawn on top of every other actor; none by default.
    */
   readonly held?: string | undefined;
+  /**
+   * What is in flight now (Story 4.6, world/projectiles.ts), in the order
+   * fired; nothing by default.
+   */
+  readonly projectiles?: readonly FlyingProjectile[];
 }
 
 /** A sprite command with every field given. */
@@ -340,6 +355,7 @@ const EMPTY: Scene = Object.freeze({
   actors: [],
   resolution: 1,
   canvasWidth: 0,
+  projectiles: [],
   areas: [],
   missing: new Set<string>(),
 });
@@ -449,7 +465,7 @@ export function mirrorBox(box: LocalBox): LocalBox {
 }
 
 /** `point` mirrored left to right about the local origin (never −0). */
-function mirrorPoint(point: LocalPoint): LocalPoint {
+export function mirrorPoint(point: LocalPoint): LocalPoint {
   return { ...point, x: 0 - point.x };
 }
 
@@ -457,7 +473,7 @@ function mirrorPoint(point: LocalPoint): LocalPoint {
  * Whether the stage mirrors an actor of `look`'s pack facing `facing`: a
  * pack before 1.1 cannot know the facing (see the module comment).
  */
-function stageMirrors(
+export function stageMirrors(
   look: Pick<PackLook, 'manifest'>,
   facing: Facing,
 ): boolean {
@@ -492,6 +508,7 @@ export function buildScene({
   place = rowLayout,
   facing = () => 'left',
   held,
+  projectiles = [],
 }: SceneInput): Scene {
   const { canvas } = view;
   // 暫停 (Story 4.3): nothing drawn, nothing takes the mouse.
@@ -580,6 +597,7 @@ export function buildScene({
     actors: drawn.map(({ actor }) => actor),
     resolution: canvas.scaleFactor,
     canvasWidth: canvas.bounds.width,
+    projectiles,
     areas: drawn
       .filter(
         ({ actor }) =>

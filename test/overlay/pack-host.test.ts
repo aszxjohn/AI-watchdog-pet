@@ -6,6 +6,7 @@
  * MessageChannel. Since Story 3.9 a failed sandbox is told to main, which
  * answers whether to rebuild it (yes, unless a test says otherwise).
  */
+import { isDeepStrictEqual } from 'node:util';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   createDomSandboxFrames,
@@ -32,6 +33,8 @@ import {
   PACK_MESSAGE_MAX_BYTES,
   PACK_MESSAGE_RATE_LIMIT,
   PACK_MESSAGE_RATE_WINDOW_MS,
+  PROJECTILE_FIRE_LIMIT,
+  PROJECTILE_FIRE_WINDOW_MS,
   SANDBOX_IDLE_MS,
   STAGE_LOG_MAX_LENGTH,
   STAGE_LOG_RATE_LIMIT,
@@ -920,15 +923,22 @@ describe('I/O matrix', () => {
     alpha?.onMessage({
       type: 'stage.fire',
       actorId: 'a1',
-      target: 'b1',
+      from: { x: 0, y: -60 },
       object: 'spark',
+      target: 'b1',
     });
 
     expect(t.calls).toStrictEqual([
       [ALPHA, { type: 'stage.face', actorId: 'a1', direction: 'left' }],
       [
         ALPHA,
-        { type: 'stage.fire', actorId: 'a1', target: 'b1', object: 'spark' },
+        {
+          type: 'stage.fire',
+          actorId: 'a1',
+          from: { x: 0, y: -60 },
+          object: 'spark',
+          target: 'b1',
+        },
       ],
     ]);
     expect(t.logs).toStrictEqual([
@@ -1006,6 +1016,86 @@ describe('I/O matrix', () => {
       },
       { kind: 'sandbox-destroyed', packId: ALPHA, reason: 'idle' },
     ]);
+  });
+
+  // Story 4.6: stage.fire's from, and its limit for each actor.
+  it.each<[string, object]>([
+    ['no from', {}],
+    ['a from without y', { from: { x: 1 } }],
+    ['a NaN from, as the bootstrap sends it', { from: null, angle: 90 }],
+    ['a from with an extra field', { from: { x: 1, y: 2, z: 3 } }],
+  ])(
+    '沒帶 from: a stage.fire with %s is dropped whole and logged with the pack id',
+    async (_label, shot) => {
+      const t = setup();
+      await showReady(t, [actor('a1', ALPHA)]);
+      t.logs.length = 0;
+
+      t.frames[0]?.handlers.onMessage({
+        type: 'stage.fire',
+        actorId: 'a1',
+        ...shot,
+      });
+
+      expect(t.calls).toStrictEqual([]);
+      expect(t.logs).toStrictEqual([
+        {
+          kind: 'messages-dropped',
+          packId: ALPHA,
+          reason: 'invalid',
+          count: 1,
+        },
+      ]);
+    },
+  );
+
+  it(`次數超過: past ${PROJECTILE_FIRE_LIMIT} stage.fire calls of one actor in ${PROJECTILE_FIRE_WINDOW_MS} ms the rest are dropped, logged with the pack id; another actor, and other calls, go through all the same`, async () => {
+    const t = setup();
+    await showReady(t, [actor('a1', ALPHA), actor('a2', ALPHA)]);
+    t.logs.length = 0;
+    const call = { type: 'stage.fire', from: { x: 0, y: -60 } };
+    const fire = (actorId: string) => {
+      t.frames[0]?.handlers.onMessage({ ...call, actorId });
+    };
+    const firedBy = (actorId: string) =>
+      t.calls.filter(([, sent]) =>
+        isDeepStrictEqual(sent, { ...call, actorId }),
+      ).length;
+
+    for (let i = 0; i < PROJECTILE_FIRE_LIMIT; i += 1) {
+      fire('a1');
+      t.clock.advance(100);
+    }
+    expect(firedBy('a1')).toBe(PROJECTILE_FIRE_LIMIT);
+    expect(t.logs).toStrictEqual([]);
+
+    fire('a1');
+    fire('a2');
+    t.frames[0]?.handlers.onMessage({
+      type: 'stage.face',
+      actorId: 'a1',
+      direction: 'left',
+    });
+    expect(firedBy('a1')).toBe(PROJECTILE_FIRE_LIMIT);
+    expect(firedBy('a2')).toBe(1);
+    expect(t.calls.at(-1)).toStrictEqual([
+      ALPHA,
+      { type: 'stage.face', actorId: 'a1', direction: 'left' },
+    ]);
+    expect(t.logs).toStrictEqual([
+      {
+        kind: 'messages-dropped',
+        packId: ALPHA,
+        reason: 'fire-rate-limited',
+        count: 1,
+      },
+    ]);
+
+    // The first leaves the window: one more goes through, not two.
+    t.clock.advance(PROJECTILE_FIRE_WINDOW_MS - 100 * PROJECTILE_FIRE_LIMIT);
+    fire('a1');
+    fire('a1');
+    expect(firedBy('a1')).toBe(PROJECTILE_FIRE_LIMIT + 1);
   });
 
   it(`stage.log: written with the pack id, cut to ${STAGE_LOG_MAX_LENGTH}; past ${STAGE_LOG_RATE_LIMIT} in ${STAGE_LOG_RATE_WINDOW_MS} ms the rest are dropped`, async () => {

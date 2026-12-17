@@ -357,6 +357,7 @@ describe('Story 3.6: no-draw reports and the drawing lines', () => {
       'not-own-actor',
       'log-rate-limited',
       'not-ready',
+      'fire-rate-limited',
       'too-many-commands',
       'unknown-asset',
       'unknown-frame',

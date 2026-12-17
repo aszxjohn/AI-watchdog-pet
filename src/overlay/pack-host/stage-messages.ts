@@ -36,11 +36,12 @@
  *   pack gets no `motion`, and nothing but `frame` carries it.
  * - The events of API 1.1 go to a pack declaring the API version each came
  *   in or later, like the other events: `grab` (Story 4.4, world/grab.ts:
- *   any pack's actor picked up or put down; GRAB_API_VERSION) and
+ *   any pack's actor picked up or put down; GRAB_API_VERSION),
  *   `proximity` (Story 4.5, from overlay/world: two actors, any pack's,
- *   came close or touched, or stopped; PROXIMITY_API_VERSION). A 1.0 pack
- *   is sent only `enter` and `leave` (the others are not kept for it
- *   either).
+ *   came close or touched, or stopped; PROXIMITY_API_VERSION) and `hit`
+ *   (Story 4.6, from overlay/world: something one actor fired hit
+ *   another, any pack's; HIT_API_VERSION). A 1.0 pack is sent only
+ *   `enter` and `leave` (the others are not kept for it either).
  * - Never sent: fixed parameters, session keys, sources, confidence,
  *   another pack's `characterId`, where an actor is.
  */
@@ -52,6 +53,7 @@ import {
   type FrameActorMotion,
   type FrameEvent,
   GRAB_API_VERSION,
+  HIT_API_VERSION,
   MOTION_API_VERSION,
   type PackCharacter,
   type ParamValues,
@@ -192,6 +194,7 @@ const EVENT_API_VERSIONS: Readonly<
   leave: null,
   grab: GRAB_API_VERSION,
   proximity: PROXIMITY_API_VERSION,
+  hit: HIT_API_VERSION,
 };
 
 /**

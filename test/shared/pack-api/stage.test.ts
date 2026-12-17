@@ -16,8 +16,10 @@ const CALLS = {
   'stage.fire': {
     type: 'stage.fire',
     actorId: 'a1',
-    target: 'a2',
+    from: { x: -28, y: -70.5 },
     object: 'spark',
+    angle: -90,
+    target: 'a2',
   },
   'stage.hold': { type: 'stage.hold', actorId: 'a1', on: true },
   'stage.face': { type: 'stage.face', actorId: 'a1', direction: 'left' },
@@ -58,12 +60,51 @@ describe('stage.* calls (Story 3.5)', () => {
     ],
     ['a hold that is not a boolean', { ...CALLS['stage.hold'], on: 1 }],
     ['an unknown direction', { ...CALLS['stage.face'], direction: 'up' }],
-    ['a fire without a target', { ...CALLS['stage.fire'], target: undefined }],
-    [
-      'a projectile key that is not an id',
-      { ...CALLS['stage.fire'], object: 'A B' },
-    ],
+    ['a fire at no actor id', { ...CALLS['stage.fire'], target: '' }],
+    ['a fire at null', { ...CALLS['stage.fire'], target: null }],
+    ['an object that is not a string', { ...CALLS['stage.fire'], object: 1 }],
+    ['an angle that is not a number', { ...CALLS['stage.fire'], angle: '90' }],
+    ['an infinite angle', { ...CALLS['stage.fire'], angle: Infinity }],
+    ['a fire with an extra field', { ...CALLS['stage.fire'], speed: 900 }],
   ])('rejects %s', (_label, value) => {
     expectRejected(stageCallSchema, value);
+  });
+});
+
+// Story 4.6: what stage.fire takes.
+describe('I/O matrix', () => {
+  const FIRE = {
+    type: 'stage.fire',
+    actorId: 'a1',
+    from: { x: 0, y: -60 },
+  } as const;
+
+  it.each<[string, unknown]>([
+    ['照面向: from alone', FIRE],
+    ['照角度: an angle', { ...FIRE, angle: 90 }],
+    ['朝目標: a target', { ...FIRE, target: 'b1' }],
+    [
+      '通用物件: an object that is no key of the pack, not even an id,',
+      { ...FIRE, object: 'No Such Thing' },
+    ],
+  ])('%s is a valid call', (_label, call) => {
+    expectRoundTrip(stageCallSchema, call);
+  });
+
+  it.each<[string, unknown]>([
+    ['none', undefined],
+    ['null', null],
+    ['no y', { x: 1 }],
+    ['NaN', { x: NaN, y: 0 }],
+    ['an infinity', { x: 0, y: Infinity }],
+    ['a string', '0,0'],
+    ['a string in it', { x: '1', y: 0 }],
+    ['an extra field', { x: 1, y: 2, z: 3 }],
+  ])('沒帶 from: a from that is %s is no valid call', (_label, from) => {
+    const { from: _from, ...rest } = FIRE;
+    expectRejected(
+      stageCallSchema,
+      from === undefined ? rest : { ...rest, from },
+    );
   });
 });

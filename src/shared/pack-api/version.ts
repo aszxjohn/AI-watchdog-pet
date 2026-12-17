@@ -20,10 +20,12 @@ export interface ApiVersionParts {
  * In 1.0 a `frame` carries only the `enter` and `leave` events and no actor
  * `motion`; the stage mirrors a 1.0 pack's actor that faces right. 1.1 adds
  * a `frame` actor's `motion` (Story 4.1), and the pack draws the facing
- * itself, the `grab` event with `motion.held` (Story 4.4), and the
- * `proximity` event (Story 4.5: coming close, touching). Later Epic 4
- * stories add the rest of 1.1 (the other events: another actor's state
- * changing, a hit) without raising the minor again.
+ * itself, the `grab` event with `motion.held` (Story 4.4), the
+ * `proximity` event (Story 4.5: coming close, touching), and the `hit`
+ * event, `stage.fire`'s `from` and `angle` and a manifest projectile's
+ * `speed` and `range` (Story 4.6). Later Epic 4 stories add the rest of
+ * 1.1 (another actor's state changing, moves) without raising the minor
+ * again.
  */
 export const PACK_API_VERSION: ApiVersionParts = Object.freeze({
   major: 1,
@@ -91,6 +93,16 @@ export const GRAB_API_VERSION: ApiVersionParts = Object.freeze({
  * others' packs).
  */
 export const PROXIMITY_API_VERSION: ApiVersionParts = Object.freeze({
+  major: 1,
+  minor: 1,
+});
+
+/**
+ * The API version the `hit` event came in (Story 4.6). A pack declaring an
+ * older minor is not sent `hit` (its actors are hit all the same, and it
+ * may fire).
+ */
+export const HIT_API_VERSION: ApiVersionParts = Object.freeze({
   major: 1,
   minor: 1,
 });

@@ -370,3 +370,6 @@
 - source_spec: `_bmad-output/implementation-artifacts/spec-4-5-enter-leave-proximity-broadcast.md`
   summary: 上面兩條 4.5 的延後項目已處理：狀態廣播排成 Story 4.10(在 4.7 之前做，規劃時的做法仍看上面那條);`ARCHITECTURE-SPINE.md`、`epics.md`、`epic-4-context.md` 已更新
   evidence: 2026-12-16 隨 4.5 完成標記一起改。注意:`epics.md` 的 4.5 標題改了，`sprint-status.yaml` 的 key 沿用原標題(主 session 與 A 線商定);之後重跑 sprint-planning 會把它當成改名，要把 `done` 帶到新 key。
+- source_spec: `_bmad-output/implementation-artifacts/spec-4-6-fire-and-hit.md`
+  summary: 圖層順序「角色 → 飛行物件 → 名牌」只靠 `src/overlay/main.ts` 的 `app.stage.addChild(layer, flightLayer, badgeLayer)`，沒有任何測試鎖住；順序寫反時飛行物件會畫在角色後面或蓋住名牌，所有測試照過（3.8 那條「名牌畫在所有角色之上」是同一個原因，現在多了一層，可以一起處理）
+  evidence: Story 4.6 審查 BH16、VG1（medium）。`projectile-layer.test.ts` 只有單獨一個圖層，`fire.spec.ts` 只看畫了幾個、圖有沒有交給 WebGL，跟順序無關。做法：把三個圖層的組裝抽成一個小函式，單元測試斷言 `parent.children` 的順序（PixiJS 在 Node 下就能跑）。

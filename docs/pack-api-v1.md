@@ -81,7 +81,7 @@ zip -r -X contract-pack.awpet contract-pack -x '*.DS_Store'
 | `entry` | 字串 | 入口程式的路徑，照 2.3 的寫法，結尾是 `.js` |
 | `assets` | 物件 | 素材 key → `{ "kind": "image" \| "spritesheet", "path": 路徑 }`。key 是 id 格式（2.2），`path` 照 2.3 的寫法 |
 | `characters` | 陣列 | 1～64 個角色，角色 id 不能重複，見第 3 節 |
-| `projectiles` | 物件（選填） | 飛行物件 id → `assets` 裡的 key。發射的行為在 Epic 4 才加入 |
+| `projectiles` | 物件（選填） | `stage.fire` 能丟的飛行物件（8.2）：飛行物件 id → `assets` 裡的 key，或 `{ "asset": key, "speed": 數字, "range": 數字 }`。`speed`（選填）是每秒飛幾個基準像素，50～3000，沒寫是 600；`range`（選填）是最遠飛幾個基準像素，50～8000，沒寫是 2000 |
 
 `assets` 的兩種素材：
 
@@ -147,7 +147,7 @@ zip -r -X contract-pack.awpet contract-pack -x '*.DS_Store'
 | `params` | 陣列 | 參數宣告，可以是空陣列，見第 4 節 |
 | `states` | 陣列 | 包自己會畫的狀態，至少 1 個、不重複 |
 | `fallback` | 物件（選填） | 缺少的狀態要改送哪個狀態，見 3.2 |
-| `hitbox` | 方框 | 滑鼠命中範圍，也是角色之間的碰撞範圍，見 3.3 |
+| `hitbox` | 方框 | 滑鼠命中範圍，也是角色之間的碰撞範圍、被飛行物件打中的範圍，見 3.3 |
 | `bounds` | 方框 | 繪圖範圍，超出的部分會被裁掉 |
 | `near` | 陣列（選填） | 靠近範圍：1～8 個方框，見 3.3 |
 | `anchor` | 點 | 名牌與狀態標記的位置 |
@@ -215,7 +215,7 @@ zip -r -X contract-pack.awpet contract-pack -x '*.DS_Store'
 
 方框是 `{ "x", "y", "width", "height" }`，`width`、`height` 必須大於 0；點是 `{ "x", "y" }`。
 
-- `hitbox`：滑鼠命中與穿透只看它（乘上「大小」），畫了什麼不影響；角色之間的碰撞與靠近（第 7 節的 `proximity`）也只看它。它必須整個在 `bounds` 裡面，邊可以重疊。
+- `hitbox`：滑鼠命中與穿透只看它（乘上「大小」），畫了什麼不影響；角色之間的碰撞與靠近（第 7 節的 `proximity`）、有沒有被飛行物件打中（第 7 節的 `hit`）也只看它。它必須整個在 `bounds` 裡面，邊可以重疊。
 - `bounds`：繪圖範圍，超出的內容會被裁掉。它跟著角色走，是近身的繪圖框，不是活動範圍：不要把身體畫偏來表現移動；衝刺這類位移在 v1.1 用招式交給舞台執行（第 9 節）。
 - `near`（選填）：靠近範圍，角色用它注意到別的角色走近（第 7 節的 `proximity` 事件，`kind` 是 `near`）。
   - **多個框算一個範圍：** 1～8 個方框，別的角色的 `hitbox` 跟其中任一個框重疊（邊碰到邊不算），就算在範圍裡；從一個框移到相鄰的另一個框、中間沒離開，不算進出。用多個框是為了貼近不規則的形狀（像遊戲的命中框），舞台不支援不規則的輪廓。
@@ -414,7 +414,7 @@ zip -r -X contract-pack.awpet contract-pack -x '*.DS_Store'
 - `actors[]`：己方每個 actor 一筆 `{ actorId, state }`；包宣告 API 1.1 以上時再加 `motion`。
   - `motion`（1.1）：`{ moving, facing, held }`，跟舞台這個 tick 畫角色的位置一致（5.1 的遊走）。`moving` 是角色是否正在走（`true` 或 `false`）；`facing` 是 `left` 或 `right`，往右走時是 `right`、往左走時是 `left`，幾乎垂直地走或停下時保持原值，一開始是 `left`；`held` 是角色是否正被使用者用滑鼠捏著（`true` 或 `false`），只代表被使用者的滑鼠捏著，跟 `stage.hold`（8.2，包讓自己的角色停住）無關；捏著時 `moving` 一定是 `false`、`facing` 不變。舞台還沒替角色找到位置時送 `{ moving: false, facing: 'left', held: false }`。包依 `motion` 選動畫格與面向，不要自己計時位移，也拿不到座標。
   - 只有 `frame` 帶 `motion`；`init`、`spawn` 不帶。宣告 1.0 的包收不到 `motion`，面向由舞台鏡像（第 9 節）。
-- `events[]`：上一則 `frame` 之後的事件，包括這包被跳過的 tick 裡發生的（見 8.3）。一則 `frame` 最多帶 256 則事件，超過時只留最新的、從最舊的開始丟（例如這包很久沒回 `frame`，或很多角色同時互相靠近），所以 `leave`、`grab` 的 `end`、`proximity` 的 `end` 都可能收不到。v1.0 只有 `{ type: 'enter', actorId }` 與 `{ type: 'leave', actorId }`，代表任何一包的 actor 進場或離場。session 換角色時舞台會給它新的 `actorId`，所以換角色就是同一個 tick 裡有新 actor 的 `enter` 與舊 actor 的 `leave`。但每個 tick 都是先送全部的 `enter`、再送全部的 `leave`，其中可能有不相關的進場與離場，所以不能用來配對「誰換成了誰」。
+- `events[]`：上一則 `frame` 之後的事件，包括這包被跳過的 tick 裡發生的（見 8.3）。一則 `frame` 最多帶 256 則事件，超過時只留最新的、從最舊的開始丟（例如這包很久沒回 `frame`，或很多角色同時互相靠近），所以 `leave`、`grab` 的 `end`、`proximity` 的 `end`、`hit` 都可能收不到。v1.0 只有 `{ type: 'enter', actorId }` 與 `{ type: 'leave', actorId }`，代表任何一包的 actor 進場或離場。session 換角色時舞台會給它新的 `actorId`，所以換角色就是同一個 tick 裡有新 actor 的 `enter` 與舊 actor 的 `leave`。但每個 tick 都是先送全部的 `enter`、再送全部的 `leave`，其中可能有不相關的進場與離場，所以不能用來配對「誰換成了誰」。
   - `grab`（1.1）：`{ type: 'grab', actorId, phase }`，`phase` 是 `begin`（使用者在角色上按下左鍵把它捏起來，沒拖動也算）或 `end`（放開）。任何一包的 actor 被捏都會送，送給所有有 actor 而且宣告 API 1.1 以上的包，在下一則 `frame` 送達，排在同一個 tick 的 `enter`、`leave` 之後。舞台對每個 `begin` 都會送一個 `end`（因為上面的 256 則上限被丟掉的除外）：角色在被捏住時離場，也會送 `end`（排在它的 `leave` 之後）。但包在捏住的中途才開始（`init` 不補發歷史，沙盒重建後也是），可能只收到 `end` 而沒有 `begin`，第一則 `frame` 的 `motion.held` 也可能已經是 `true`；包沒有己方 actor 的期間收不到事件，可能漏掉別包角色的 `end`。所以己方角色是否被捏著，以 `motion.held` 為準。同一個 tick 內按下又放開時，`begin` 與 `end` 會在同一則 `frame` 送達，那時 `held` 已經是 `false`；要對每一次捏起來都有反應，請看 `grab` 事件，不要只看 `held`。宣告 1.0 的包收不到 `grab`，它的角色一樣可以被捏起來。包永遠收不到原始的滑鼠事件，也不知道角色被拖到哪裡；自己的角色被捏住時，`motion.held` 也是 `true`。
   - `proximity`（1.1）：`{ type: 'proximity', actorId, otherActorId, phase, kind }`，代表兩隻角色開始（`phase` 是 `begin`）或停止（`end`）靠近或碰到。`kind` 是：
     - `near`：`otherActorId` 的 `hitbox` 進入或離開 `actorId` 的靠近範圍（3.3 的 `near`）。只看 `actorId` 那隻的 `near`；反過來 `actorId` 在不在 `otherActorId` 的範圍裡，是另一則事件，看 `otherActorId` 的 `near`。所以包只要看 `actorId` 是不是己方的，就知道「己方角色注意到 `otherActorId` 了」。沒寫 `near` 的角色不會是 `near` 事件的 `actorId`。
@@ -425,6 +425,13 @@ zip -r -X contract-pack.awpet contract-pack -x '*.DS_Store'
     - 包在中途才開始時（沙盒重建後也是），`init` 送出時已經靠近或碰到的配對不會補 `begin`，`init` 也不會列出來，包無從得知。這些配對之後可能只收到 `end`，要等分開再靠近才有新的 `begin`。包沒有己方 actor 的期間收不到事件，也會這樣漏掉。
     - 狀態請依（`actorId`、`otherActorId`、`kind`）各自記。一隻角色可以同時靠近好幾隻，而且同一則 `frame` 裡，對 B 的 `begin` 可能排在對 C 的 `end` 前面；只記一個「目前對象」的話，收到 C 的 `end` 會把 B 清掉。沒記過的 `end` 直接忽略。
     - 事件只帶兩個 `actorId`，不帶座標、距離，也不帶對方是哪一包、哪個角色。宣告 1.0 的包收不到 `proximity`，它的角色一樣會被算進去。
+  - `hit`（1.1）：`{ type: 'hit', actorId, byActorId, projectile }`，代表 `byActorId` 用 `stage.fire`（8.2）丟出的東西打中了 `actorId`。`projectile` 是打中當下畫的樣子：`custom` 是發射那包自己的圖，`generic` 是舞台的通用物件。
+    - 一次打中一則；沒打中就沒有事件。什麼情況算打中見 8.2。
+    - 任何兩隻角色都算，同包的也算；送給所有有 actor 而且宣告 API 1.1 以上的包，被打中的與發射的那包也都會收到。在下一則 `frame` 送達，排在同一個 tick 的 `enter`、`leave`、`grab`、`proximity` 之後；同一個 tick 打中好幾次時，照發射的先後排。
+    - 舞台不替被打中的角色畫任何反應，也不移動它。要演什麼由包自己決定：看 `actorId` 是不是己方的。不處理也沒關係。
+    - `byActorId` 可能已經離場：東西還在飛的時候，發射的角色可以先走。
+    - 還沒有 `draw`、`draw` 是空的、或正在畫佔位的角色也會被打中（判斷的框跟 `proximity` 一樣）。
+    - 事件不帶座標，不帶 `projectiles` 的 key，也不帶任何一方是哪一包、哪個角色。宣告 1.0 的包收不到 `hit`，它的角色一樣會被打中。
 
 注意：
 
@@ -568,20 +575,61 @@ if (busy) {
 | `stage.log(…)` | 寫入運行紀錄，自動帶上包 id。有限速，超過的會被丟掉 |
 | `stage.canvas(actorId, width, height)` | 只限 `advancedBitmap` 的角色：取得這個 actor 的畫布的 2d context（見下） |
 | `stage.snapshot(actorId)` | 把這個 actor 的畫布內容變成 `ImageBitmap`，放進 `bitmap` 指令送出（見下） |
-| `stage.fire(fromActorId, { target, object })` | 發射飛行物件；`object` 是 `projectiles` 的 key。出發點 `from`（本地座標，例如槍口）是 1.1 規劃的內容，目前的舞台**還沒實作**：現在只取 `target` 與 `object`，等舞台實作後才必須帶 `from`（第 9 節） |
+| `stage.fire(fromActorId, { from, object, angle, target })` | 讓己方角色丟出一個直線飛的東西，打中別的角色時送 `hit` 事件；只有 `from` 必填（見下） |
 | `stage.hold(actorId, on)` | 讓己方角色停在原地或恢復遊走 |
 | `stage.face(actorId, 'left' \| 'right')` | 讓己方角色轉向 |
 
-`fire`、`hold`、`face` 在世界中的行為在 Epic 4 才加入，在那之前不要依賴它們。
+`hold`、`face` 的行為目前的舞台**還沒實作**：呼叫會被檢查，但角色不會有任何變化。在實作之前不要依賴它們。
 
-**`stage.fire`、`stage.hold`、`stage.face` 的參數（定案）：** 參數也照 8.1「送出的是抄本」的規則，在呼叫的當下抄成純資料再送出（`stage.fire` 只取第二個參數的 `target` 與 `object`）。以下情況當場丟 `TypeError`，什麼都不送出：
+**`stage.fire`、`stage.hold`、`stage.face` 的參數（定案）：** 參數也照 8.1「送出的是抄本」的規則，在呼叫的當下抄成純資料再送出（`stage.fire` 只取第二個參數的 `from`、`object`、`angle`、`target`，其他欄位忽略）。以下情況當場丟 `TypeError`，什麼都不送出：
 
 - 參數含 `ImageBitmap`。圖只能放在 `bitmap` 指令裡送。
-- 參數含抄不了的值，例如 `undefined`（包括沒給的參數）、函式、`Map`，或巢狀超過 8.1 的深度上限（送出的訊息本身算第 1 層，參數從第 2 層算起）。
+- 參數含抄不了的值，例如 `undefined`（包括沒給的參數；`stage.fire` 例外，見下）、函式、`Map`，或巢狀超過 8.1 的深度上限（送出的訊息本身算第 1 層，參數從第 2 層算起）。
 - 參數有循環參照。
 - 抄出來超過一則訊息的大小上限（64 KiB，以 JSON 的 UTF-8 位元組計，非 ASCII 字元一個算 2～4 bytes）。
 
 `stage.log` 的參數會先轉成文字，不受這條影響。
+
+`stage.fire` 的 `undefined`、`NaN`、`Infinity` 不丟 `TypeError`，免得少一個座標就讓整個 `frame` 失敗：第二個參數的 `object`、`angle`、`target` 是 `undefined` 時等於沒寫；其他地方（`fromActorId`、`from` 或它的 `x`、`y`）是 `undefined`，或任何一處是 `NaN`、`Infinity`，就是格式錯，這次呼叫由舞台丟棄（見下面的「不會發射的情況」）。
+
+**`stage.fire`（定案）：** 包決定從哪裡、朝哪裡、丟什麼；飛行、判斷打中、畫圖都歸舞台。
+
+```js
+// manifest.json："projectiles": { "zap": { "asset": "spark", "speed": 900, "range": 1500 } }
+// 宣告 1.1 的包，在 frame 處理函式裡：me 是己方的 actorId，other 是想打的那隻；
+// nextFireAt、hurtUntil 是包自己的變數，一開始都是 0
+const self = message.actors.find((actor) => actor.actorId === me);
+// me 已經離場時找不到：不檢查的話會丟例外，整個 frame 都失敗
+if (self !== undefined && message.t >= nextFireAt) {
+  nextFireAt = message.t + 3000;
+  // 槍口在身體前面：面向左時在左邊，面向右時換到右邊
+  const x = self.motion.facing === 'right' ? 28 : -28;
+  stage.fire(me, { from: { x, y: -70 }, object: 'zap', target: other });
+}
+for (const event of message.events) {
+  if (event.type === 'hit' && event.actorId === me) {
+    hurtUntil = message.t + 500; // 自己演被打中的樣子
+  }
+}
+```
+
+| 欄位 | 規則 | 省略時 |
+|---|---|---|
+| `from` | 出發點 `{ x, y }`，本地座標，例如槍口。可以在 `bounds` 外面 | 必填：沒有就不發射 |
+| `object` | 字串，`projectiles` 的 key | 丟通用物件 |
+| `angle` | 角度，單位是度（8.1 `sprite` 的 `rotation` 是弧度，兩個不一樣）：0 往右、90 往下、180 往左、-90（或 270）往上 | 看面向 |
+| `target` | 要朝它丟的 `actorId`，哪一包的角色都可以 | 看 `angle` |
+
+- **方向：** 有 `target` 就朝它 `hitbox` 的中心，沒有就照 `angle`，再沒有就水平往角色面向的那邊。`target` 已經離場、舞台還沒辦法放上它，或就是發射的角色自己時，當作沒寫。方向在發射的當下決定，之後直線飛、不轉彎，所以會走動的目標可能打不中。
+- **速度與射程：** 用 `projectiles` 裡寫的 `speed`、`range`，沒寫的用預設（600、2000）；丟的是沒給或不認得的 `object` 時也用預設。先乘上發射當下的「大小」，再夾在 2.1 的上下限裡：`speed` 2000 的東西，「大小」是 2 的角色丟出來是每秒 3000，不是 4000；`speed` 50 的，「大小」是 0.5 時仍是 50。較早版本的舞台不認得 `projectiles` 的物件寫法，會拒絕匯入這個包。
+- **圖：** 請畫成**朝右**。舞台把圖的中心對齊 `from`，1 個圖像素是 1 基準像素，再乘上「大小」，然後轉到飛行的方向；往左半邊飛時再上下翻一次，圖才不會倒過來。`object` 是 spritesheet 時只用第一格，不播動畫。圖的大小沒有另外的上限，只有第 1 節匯入的上限。飛行物件畫在所有角色之上、名牌之下，不受 `bounds` 裁切，也不接滑鼠。
+- **通用物件：** 沒給 `object`、它不是 `projectiles` 的 key，或圖還沒載好、載入失敗時，舞台改畫自己的東西：彩球、星星、石頭、葉子、紙團隨機一種，約 24 基準像素，再乘上「大小」。不會什麼都不丟，也不會報錯。`object` 是對的、只是圖還沒有時，只有樣子是通用的，速度與射程仍照 manifest。飛到一半圖沒了（包被移除或換版本），就改成通用的樣子飛完。
+- **打中：** 看的是飛行物件的**中心點**，不是圖的外框。中心點這個 tick 走過的整段路碰到別的角色的 `hitbox`，就算打中，**碰到邊也算**（跟 `proximity` 的 `touch` 不同）；飛得再快也不會穿過去。`hitbox` 跟滑鼠範圍、`proximity` 是同一組。打中的是路上最先碰到的那隻，不一定是 `target`：別的角色擋在中間就打中它。出發點已經在別的角色的 `hitbox` 裡時，下一個 tick 就打中那隻，通常還沒看到東西飛就結束了，就算它不是 `target` 也一樣。一個東西只打中一隻，打中就消失；永遠不會打中發射的角色自己，同一包的其他角色照樣會。
+- **沒打中：** 飛滿射程，或中心點離開畫布邊緣超過 100 DIP，就消失，沒有事件，包不會知道。乘上「大小」後長度超過約 200 DIP 的圖，消失時可能還有一截看得到。`from` 本身就在畫布外超過 100 DIP 的，就算朝畫面裡飛也會馬上消失（除非下一個 tick 就飛回 100 DIP 以內）。
+- **飛行中：** 發射的角色離場、包被移除，東西都繼續飛，也照樣能打中。系統睡眠、螢幕鎖定或使用者選「暫停」時停在原處（「暫停」時跟角色一起不畫），恢復後接著飛。畫面上沒有任何角色時全部消失。
+- **上限：** 同一個 actor 任何 1 秒內最多發射 5 次，多的丟棄，並記錄包 id 與 `fire-rate-limited`。同一個 actor 同時最多有 20 個在飛，再多就不發射，這種不記錄，但一樣算進那 5 次。
+- **不會發射的情況：** 沒帶 `from`（或根本沒有第二個參數）、`from` 的 `x`、`y` 不是有限的數字或有多的欄位、`object` 不是字串、`target` 不是 `actorId` 的格式（1～64 字元的字串）、`angle` 不是有限的數字。`target: null`、`object: null` 也是格式錯，不等於沒寫。這些都是整次呼叫丟棄，並記錄包 id 與 `invalid`；`fromActorId` 不是己方的 actor 時記 `not-own-actor`。`stage.fire` 沒有回傳值，包不會知道有沒有發射出去。舞台還沒替角色找到位置時也不發射，這種不記錄。
+- **宣告 1.0 的包：** 也可以發射，`from`、`angle` 與 `projectiles` 的兩種寫法都能用；`from` 一樣必填，只寫 `{ target, object }` 的舊寫法會被丟棄。它的角色一樣會被打中，但它收不到 `hit`。請照角色**面向左**來寫 `from` 與 `angle`（往前是 180）：角色面向右時，舞台把這兩個跟著畫面左右翻（第 9 節）。宣告 1.1 的包舞台不翻，由包依 `motion.facing` 自己給，如上面的範例。
 
 **`stage.canvas` 與 `stage.snapshot`（定案）：**
 
@@ -619,7 +667,7 @@ if (busy) {
 
 心跳與 `drawTimeoutMs` 只用 tick 計，不看牆上時間，而且只計舞台實際處理到這包的 tick：系統睡眠、螢幕鎖定、使用者選「暫停」、畫布的 WebGL context 遺失，以及這包的外觀（manifest 與素材資料）還沒載入的期間，都不計。開機逾時例外：它從建立沙盒起算 10 秒，看的是實際經過的時間，不是 tick。
 
-`stage.*` 呼叫超過頻率（8.2 的 `stage.log` 限速，以及每包的訊息頻率）時，只丟掉多出來的，本身不算執行失敗。但 `stage.*` 呼叫和 `draw` 共用每包的訊息頻率：一直把它用滿，`draw` 也會被丟掉，連續 `drawTimeoutMs` 沒有有效的 `draw` 時，這包就判為執行失敗。
+`stage.*` 呼叫超過頻率（8.2 的 `stage.log` 限速、`stage.fire` 每個 actor 的上限，以及每包的訊息頻率）時，只丟掉多出來的，本身不算執行失敗。但 `stage.*` 呼叫和 `draw` 共用每包的訊息頻率：一直把它用滿，`draw` 也會被丟掉，連續 `drawTimeoutMs` 沒有有效的 `draw` 時，這包就判為執行失敗。
 
 失敗時，舞台會這樣處理：
 
@@ -647,12 +695,12 @@ if (busy) {
   - 移除，或改變原本的意思：升 major。
 - 舞台只送包宣告的 minor 以內的訊息與欄位。即使如此，包仍必須**忽略不認得的訊息與欄位**。
 - 舞台目前實作 **1.1**，宣告 1.0 或 1.1 的包都能安裝與執行。
-- 1.1 **目前只實作了** `frame` 裡每個 actor 的 `motion` 的 `moving`、`facing` 與 `held`，以及 `grab`、`proximity` 事件（第 7 節）；`proximity` 用到的 manifest 角色 `near`（3.3）宣告 1.0 的包也可以寫。以下 1.1 的內容還沒實作，會在後續版本陸續補齊（不再升 minor）：`motion` 的其他欄位（招式進度）；其他互動事件（被擊中、別的角色狀態改變）；招式（manifest `moves`、`stateMoves` 與 `stage.move`）；`stage.fire` 的出發點 `from` 與角度；`projectiles` 的物件寫法（`{ asset, speed, range }`）。
-- 還沒實作的就**不要用**：manifest 帶了 `moves`、`stateMoves`，或 `projectiles` 用物件寫法，目前的舞台會當成格式錯誤拒絕匯入，直到舞台實作為止；還沒實作的事件舞台也還不會送。
+- 1.1 **目前只實作了** `frame` 裡每個 actor 的 `motion` 的 `moving`、`facing` 與 `held`，`grab`、`proximity`、`hit` 事件（第 7 節），`stage.fire` 的 `from` 與 `angle`（8.2），以及 `projectiles` 的物件寫法（2.1）。`proximity` 用到的 manifest 角色 `near`（3.3）、`stage.fire` 的這兩個欄位與 `projectiles` 的物件寫法，宣告 1.0 的包也可以用。以下 1.1 的內容還沒實作，會在後續版本陸續補齊（不再升 minor）：`motion` 的其他欄位（招式進度）；其他互動事件（別的角色狀態改變）；招式（manifest `moves`、`stateMoves` 與 `stage.move`）。
+- 還沒實作的就**不要用**：manifest 帶了 `moves`、`stateMoves`，目前的舞台會當成格式錯誤拒絕匯入，直到舞台實作為止；還沒實作的事件舞台也還不會送。
 
-**宣告 1.0 的包往右走時由舞台鏡像：** 1.0 的包收不到 `motion`，看不到面向，所以舞台假設 1.0 的包都把角色畫成**面向左**。角色面向右時，舞台以本地原點（腳底中心）為軸把整隻角色左右翻轉：sprite、`bitmap`、粒子、佔位、`bounds` 裁切、`hitbox`（滑鼠與碰撞範圍）、`near` 都跟著翻（x 變成 −x），名牌的位置用翻過的 `anchor`，但名牌上的字不翻。面向左時照原樣畫。宣告 1.1 的包舞台不翻，由包依 `motion.facing` 自己換圖。所以 1.0 的包若有左右不對稱的文字或圖案，往右走時會是反的；要避免就宣告 1.1 自己處理面向。
+**宣告 1.0 的包往右走時由舞台鏡像：** 1.0 的包收不到 `motion`，看不到面向，所以舞台假設 1.0 的包都把角色畫成**面向左**。角色面向右時，舞台以本地原點（腳底中心）為軸把整隻角色左右翻轉：sprite、`bitmap`、粒子、佔位、`bounds` 裁切、`hitbox`（滑鼠、碰撞與被打中的範圍）、`near`、`stage.fire` 的 `from` 與 `angle` 都跟著翻（x 變成 −x，`angle` 0 與 180 對調），名牌的位置用翻過的 `anchor`，但名牌上的字不翻。面向左時照原樣畫。宣告 1.1 的包舞台不翻，由包依 `motion.facing` 自己換圖。所以 1.0 的包若有左右不對稱的文字或圖案，往右走時會是反的；要避免就宣告 1.1 自己處理面向。
 
-**宣告 1.1 的包：** 舞台不會替它翻 `bounds`、`hitbox`、`anchor`，兩個面向都用 manifest 寫的同一組。所以請讓這三個以 x = 0 左右對稱，或寬到兩個面向的畫面都放得下；否則角色面向右時，畫面可能被 `bounds` 裁掉、滑鼠範圍、碰撞範圍或名牌位置對不上身體。`near` 例外：不論 1.0、1.1，角色面向右時舞台都會把它翻轉（3.3）。
+**宣告 1.1 的包：** 舞台不會替它翻 `bounds`、`hitbox`、`anchor`，兩個面向都用 manifest 寫的同一組。所以請讓這三個以 x = 0 左右對稱，或寬到兩個面向的畫面都放得下；否則角色面向右時，畫面可能被 `bounds` 裁掉、滑鼠範圍、碰撞範圍、被打中的範圍或名牌位置對不上身體。`stage.fire` 的 `from` 與 `angle` 也不翻，由包依面向給。`near` 例外：不論 1.0、1.1，角色面向右時舞台都會把它翻轉（3.3）。
 
 **更新已安裝的包：**
 
@@ -694,9 +742,9 @@ if (busy) {
 
 以下細節在後續版本實作時確定，屆時會更新本文件。在那之前，請不要依賴這些行為的任何一種結果：
 
-- **`stage`：** 各方法的確切呼叫方式（沙盒實作時確定），以及 `stage.random` 回傳值的範圍。
+- **`stage`：** 各方法的確切呼叫方式（沙盒實作時確定；`stage.fire`、`stage.canvas`、`stage.snapshot` 已定案，見 8.2），以及 `stage.random` 回傳值的範圍。
 - **訊息：** 訊息到達的順序，例如同一個 tick 的 `spawn`、`params`、`meta` 與 `frame` 誰先誰後。
 - **handlers：** 哪些處理函式必須提供，以及 `handlers` 有不認得的鍵時怎麼處理。範例包六種都有寫，鍵也只用訊息名稱。
 - **沙盒：** `sandboxIdleMs` 的時間數值。
 
-已定案、移到正文的：佔位時 `frame` 送的狀態（原狀態）、佔位的範圍與滑鼠（都在 3.2）；`drawTimeoutMs` 與心跳逾時的數值、超過上限何時算執行失敗（8.1、8.4）；`draw` 漏掉己方 actor 的處理、sprite 的座標與像素換算、spritesheet JSON 的欄位、粒子 preset 的清單與 `params`、發射器與粒子數的上限、`bitmap` 的上限與規則（都在 8.1）；`stage.canvas` 與 `stage.snapshot` 的呼叫方式（8.2）。圖片格式也已定案：v1.0 只收 PNG（第 1 節）。
+已定案、移到正文的：佔位時 `frame` 送的狀態（原狀態）、佔位的範圍與滑鼠（都在 3.2）；`drawTimeoutMs` 與心跳逾時的數值、超過上限何時算執行失敗（8.1、8.4）；`draw` 漏掉己方 actor 的處理、sprite 的座標與像素換算、spritesheet JSON 的欄位、粒子 preset 的清單與 `params`、發射器與粒子數的上限、`bitmap` 的上限與規則（都在 8.1）；`stage.canvas`、`stage.snapshot` 的呼叫方式與 `stage.fire` 的欄位與行為（8.2）。圖片格式也已定案：v1.0 只收 PNG（第 1 節）。

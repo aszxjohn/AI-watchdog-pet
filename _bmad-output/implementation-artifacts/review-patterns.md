@@ -86,3 +86,4 @@
 - 補充出處（5.1 下段審查）：RP-14 再現（spec-5-1-wander-params VG1、B1：九宮格與單選鈕的 `App.tsx` 接線只有 e2e 驗得到，第一版 e2e 只點了勾選框）。
 - 補充出處（4.4 審查）：RP-14 再現（spec-4-4-grab-drag VG、BH：overlay `main.ts` 的滑鼠監聽、`event.buttons`、`grab.onView` 接線沒有測試跑到，repo 也沒有驅動滑鼠的 e2e）；RP-25 再現（同 BH：`docs/pack-api-v1.md` 3.3 節前後順序沒跟著改、`grab` 段落把舞台送出的配對寫成包一定收得到）。
 - 補充出處（4.5 審查）：RP-16 再現（spec-4-5-enter-leave-proximity-broadcast VG1、VG2：碰撞測試所有框的 y 都相同，拿掉上下方向的比較仍全過；假的 wanderer 不看 `t`，用錯時間取位置也全過）；RP-25 再現（同 BH、ECH：`docs/pack-api-v1.md` 保證「每個 begin 都有 end」，沒提每則 `frame` 的事件上限）；RP-26 再現（同 BH：架構 AD-18 與 `epics.md` 仍寫舊設計，已記 deferred-work）。
+- 補充出處（4.6 審查）：RP-16 再現（spec-4-6-fire-and-hit VG2、VG3：測試用的射程比預設短不了多少、「圖沒好」的案例用沒寫速度的寫法，拿掉 manifest 的 `range` 或改用預設速度仍全過）；RP-14 再現（同 VG1、VG4：overlay `main.ts` 的圖層順序與 `imageReady` 永遠回 true，e2e 分不出來）；RP-25 再現（同 BH1、VG-O1：常數註解寫「已看不到」但大圖不成立，測試標題沒跟著行為改）。
