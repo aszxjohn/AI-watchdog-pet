@@ -29,7 +29,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 # - Retrospective appends its action items to action_items; the status view surfaces open ones
 generated: 11-03-2026 15:49
-last_updated: 12-16-2026 18:03
+last_updated: 12-17-2026 14:05
 project: gundam-pet
 project_key: NOKEY
 tracking_system: file-system
@@ -74,7 +74,7 @@ development_status:
   4-3-右鍵角色選單: done
   4-4-左鍵捏起來拖走: done
   4-5-進場離場-靠近碰撞與狀態廣播: done
-  4-10-狀態廣播: review # 從 4.5 拆出，在 4.7 之前做
+  4-10-狀態廣播: done # 從 4.5 拆出，在 4.7 之前做；main CI 2026-12-17 全綠（含在 B7 那次）
   4-6-發射物件與被擊中: review
   4-11-指定對象的互動: backlog # 使用者 2026-12-16 新增，在 4.7 之前做
   4-7-同包角色的特殊互動: backlog
@@ -209,7 +209,7 @@ action_items:
     epic: 2
     action: "B7 2.5 之前整理轉接器與 store 的重複、拆分 log-adapter.ts，F4、F5 一起修（AV2、AV3）"
     owner: "開發：2.5 前置 story"
-    status: in-progress
+    status: done
     ref: "_bmad-output/implementation-artifacts/epic-2-retro-2026-11-13.md"
   - id: "epic-2-retro-b8-e2e-owner"
     epic: 2
