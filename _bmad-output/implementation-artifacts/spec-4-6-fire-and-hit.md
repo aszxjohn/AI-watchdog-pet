@@ -6,7 +6,7 @@ status: 'in-review'
 baseline_commit: 'b1ab482c831ebf8b1c2c8c9bf71603931067ea83'
 route: 'dispatch'
 review_loop_iteration: 0
-user_preview: pending
+user_preview: approved
 context:
   - '{project-root}/_bmad-output/implementation-artifacts/epic-4-context.md'
 ---
@@ -184,7 +184,7 @@ context:
 - `npm run typecheck`、`npm run lint`、`npm run depcruise`、`npm run codemap:check`:通過。
 - 整套 `npm run e2e`:47 個全過，含新的 `fire.spec.ts`。
 - 預覽包(放在 repo 外的共用筆記資料夾 `4-6-preview/`)用正式建置實際跑過一次：三隻上台、同時最多 3 個在飛、被打中有噴紙片、沒有丟棄或失敗的紀錄。那支臨時測試已刪。
-- **還沒做：** 使用者預覽(`user_preview: pending`)、commit、合併 4.10(方法見下一段)。預覽後要改就走「小改」，改完重跑上面的檢查。
+- **2026-12-17：** 已與 4.10、B7 合併，檢查與 e2e 全過。使用者決定直接通過預覽（`user_preview: approved`）；預覽時畫面上只有一隻角色，沒有看到互丟與被打中的畫面，之後不喜歡再走「小改」。
 
 ## 與 4.10 合併（明天，4.10 先進 main）
 
