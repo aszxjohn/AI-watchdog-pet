@@ -158,6 +158,50 @@ export const MANIFEST_CHARACTERS_MAX = 64;
 export const NEAR_BOXES_MAX = 8;
 
 /**
+ * How fast a projectile may fly (Story 4.6): base pixels a second, times
+ * the 大小 of the actor that fires it. The world holds the result to the
+ * same range. PROJECTILE_SPEED_DEFAULT (constants.ts) when not given.
+ */
+export const PROJECTILE_SPEED_MIN = 50;
+
+/** See PROJECTILE_SPEED_MIN. */
+export const PROJECTILE_SPEED_MAX = 3000;
+
+/**
+ * How far a projectile may fly (Story 4.6): base pixels, times the 大小 of
+ * the actor that fires it. The world holds the result to the same range.
+ * PROJECTILE_RANGE_DEFAULT (constants.ts) when not given.
+ */
+export const PROJECTILE_RANGE_MIN = 50;
+
+/** See PROJECTILE_RANGE_MIN. */
+export const PROJECTILE_RANGE_MAX = 8000;
+
+/**
+ * One of a manifest's `projectiles` (Story 4.6): the key in `assets` it is
+ * drawn with, alone or with how fast and how far it flies.
+ */
+export const projectileSchema = z.union([
+  idSchema,
+  z.strictObject({
+    asset: idSchema,
+    speed: z
+      .number()
+      .min(PROJECTILE_SPEED_MIN)
+      .max(PROJECTILE_SPEED_MAX)
+      .exactOptional(),
+    range: z
+      .number()
+      .min(PROJECTILE_RANGE_MIN)
+      .max(PROJECTILE_RANGE_MAX)
+      .exactOptional(),
+  }),
+]);
+
+/** A projectile in its long form. */
+export type PackProjectile = Exclude<z.infer<typeof projectileSchema>, string>;
+
+/**
  * One character. Its own fields only: unique parameter keys and states,
  * `fallback`, the hitbox inside the bounds and asset references are checked
  * by manifestSchema.
@@ -210,7 +254,7 @@ type ManifestFields = {
   readonly entry: string;
   readonly assets: Readonly<Record<string, { readonly path: string }>>;
   readonly characters: readonly PackCharacter[];
-  readonly projectiles?: Readonly<Record<string, string>>;
+  readonly projectiles?: Readonly<Record<string, string | PackProjectile>>;
 };
 
 /** Whether `inner` lies wholly inside `outer`; edges may touch. */
@@ -333,11 +377,13 @@ function checkManifest(manifest: ManifestFields, ctx: z.RefinementCtx): void {
     }
   });
 
-  for (const [id, key] of Object.entries(manifest.projectiles ?? {})) {
-    if (!hasAsset(key)) {
+  for (const [id, value] of Object.entries(manifest.projectiles ?? {})) {
+    const short = typeof value === 'string';
+    if (!hasAsset(short ? value : value.asset)) {
       issue('missing-projectile-asset', 'a projectile is a key in assets', [
         'projectiles',
         id,
+        ...(short ? [] : ['asset']),
       ]);
     }
   }
@@ -354,9 +400,28 @@ export const manifestSchema = z
     /** Images and spritesheets by key; draw commands name them by key. */
     assets: withoutProtoKey(z.record(idSchema, assetSchema)),
     characters: z.array(characterSchema).min(1).max(MANIFEST_CHARACTERS_MAX),
-    /** Projectile id → the key in `assets` it is drawn with (Epic 4). */
-    projectiles: withoutProtoKey(z.record(idSchema, idSchema)).exactOptional(),
+    /** What `stage.fire` may name as its `object`, by id (Story 4.6). */
+    projectiles: withoutProtoKey(
+      z.record(idSchema, projectileSchema),
+    ).exactOptional(),
   })
   .superRefine(checkManifest);
 
 export type PackManifest = z.infer<typeof manifestSchema>;
+
+/**
+ * The projectile `key` names in `manifest`, in its long form whichever way
+ * it is written; undefined when it is not one of its own keys (`key` may
+ * be any string a pack sent: `constructor`, say).
+ */
+export function projectileOf(
+  manifest: Pick<PackManifest, 'projectiles'>,
+  key: string,
+): PackProjectile | undefined {
+  const { projectiles } = manifest;
+  if (projectiles === undefined || !Object.hasOwn(projectiles, key)) {
+    return undefined;
+  }
+  const value = projectiles[key];
+  return typeof value === 'string' ? { asset: value } : value;
+}

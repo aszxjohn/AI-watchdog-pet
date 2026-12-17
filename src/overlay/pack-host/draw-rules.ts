@@ -53,6 +53,7 @@ import {
   isImageBitmap,
   jsonBytes,
 } from '../../shared/draw-size';
+import { type ActorWindow, createActorWindow } from './rules';
 
 export { countDrawCommands, countEmitters } from '../../shared/draw-size';
 
@@ -248,51 +249,13 @@ export function closeBitmaps(data: unknown): void {
 export const BITMAP_WINDOW_MS = 1000;
 
 /**
- * Each actor's bitmaps of one pack over a sliding window (pack-host's,
- * Story 3.6's last part).
- */
-export interface BitmapWindow {
-  /** How many more bitmaps `actorId` may send now. */
-  allowance(actorId: string): number;
-  /** Counts one bitmap now for each of `actorIds`. */
-  take(actorIds: Iterable<string>): void;
-}
-
-/**
- * A sliding window of `windowMs` by `now`: `allowance` is `limit` less the
- * bitmaps an actor sent less than `windowMs` ago. Actors with none left in
- * it are forgotten.
+ * Each actor's bitmaps of one pack (Story 3.6's last part): at most `limit`
+ * in any `windowMs` by `now`.
  */
 export function createBitmapWindow(
   now: () => number,
   limit: number = BITMAP_MAX_PER_SECOND,
   windowMs: number = BITMAP_WINDOW_MS,
-): BitmapWindow {
-  const times = new Map<string, number[]>();
-  /** Forgets what is out of the window at `at`. */
-  function prune(at: number): void {
-    for (const [actorId, list] of times) {
-      while (list.length > 0 && at - (list[0] as number) >= windowMs) {
-        list.shift();
-      }
-      if (list.length === 0) {
-        times.delete(actorId);
-      }
-    }
-  }
-  return {
-    allowance(actorId) {
-      prune(now());
-      return limit - (times.get(actorId)?.length ?? 0);
-    },
-    take(actorIds) {
-      const at = now();
-      prune(at);
-      for (const actorId of actorIds) {
-        const list = times.get(actorId) ?? [];
-        list.push(at);
-        times.set(actorId, list);
-      }
-    },
-  };
+): ActorWindow {
+  return createActorWindow(now, limit, windowMs);
 }

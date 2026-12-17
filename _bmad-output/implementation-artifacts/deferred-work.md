@@ -388,3 +388,6 @@
 - source_spec: `_bmad-output/implementation-artifacts/spec-epic-2-b7-adapter-cleanup.md`
   summary: `_bmad/custom/bmad-build.toml` 的並行規則還留著已完成的 Story 5.3 提醒，檔頭註解也還寫兩條線是 Epic 4 與 Epic 5
   evidence: 2026-12-16 B7 審查 B13（low）。`:55` 同一行先說 Epic 5 已完成，後面仍要求「Story 5.3 … before writing its spec, check lane A's changes」；`:8-9` 的說明也過時。規則檔由主 session 更新時一起改。
+- source_spec: `_bmad-output/implementation-artifacts/spec-4-6-fire-and-hit.md`
+  summary: 圖層順序「角色 → 飛行物件 → 名牌」只靠 `src/overlay/main.ts` 的 `app.stage.addChild(layer, flightLayer, badgeLayer)`，沒有任何測試鎖住；順序寫反時飛行物件會畫在角色後面或蓋住名牌，所有測試照過（3.8 那條「名牌畫在所有角色之上」是同一個原因，現在多了一層，可以一起處理）
+  evidence: Story 4.6 審查 BH16、VG1（medium）。`projectile-layer.test.ts` 只有單獨一個圖層，`fire.spec.ts` 只看畫了幾個、圖有沒有交給 WebGL，跟順序無關。做法：把三個圖層的組裝抽成一個小函式，單元測試斷言 `parent.children` 的順序（PixiJS 在 Node 下就能跑）。

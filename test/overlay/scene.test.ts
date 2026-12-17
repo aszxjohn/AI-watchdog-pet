@@ -2,8 +2,8 @@
  * overlay/renderer (Stories 3.6 to 3.9): what is drawn each display
  * frame (buildScene: placing, mapping, the latest draws, the placeholder,
  * a pack in trouble, the badges, clipping, order, the areas that take the
- * mouse, nothing while paused), the missing-character log, and the
- * texture store with a fake backend.
+ * mouse, what is in flight, nothing while paused), the missing-character
+ * log, and the texture store with a fake backend.
  */
 import { describe, expect, it, vi } from 'vitest';
 import { packLook, type PackLook } from '../../src/overlay/looks';
@@ -30,6 +30,7 @@ import {
   type TextureBackend,
 } from '../../src/overlay/renderer/textures';
 import { rowLayout } from '../../src/overlay/world/layout';
+import type { FlyingProjectile } from '../../src/overlay/world/projectiles';
 import {
   STAGE_ROW_BOTTOM_MARGIN,
   STAGE_ROW_GAP,
@@ -843,6 +844,43 @@ describe('I/O matrix', () => {
     expect(
       buildScene(input({ ...setup, power: { ...awake, paused: false } })),
     ).toStrictEqual(scene);
+  });
+});
+
+// Story 4.6: what is in flight.
+describe('I/O matrix', () => {
+  it('打中、沒打中: what is in flight is drawn as given while there is an actor, and takes no mouse; none by default, while paused (暫停) or with no actor', () => {
+    const flying: FlyingProjectile[] = [
+      {
+        id: 1,
+        x: 700,
+        y: 400,
+        rotation: 0.5,
+        scale: 1.5,
+        image: null,
+        generic: 'leaf',
+      },
+    ];
+    const setup: Setup = {
+      actors: [actor('a1', `${ALPHA}/probe-one`)],
+      draws: { [ALPHA]: drawOf({ a1: [SPRITE] }) },
+    };
+    const shown = buildScene({ ...input(setup), projectiles: flying });
+
+    expect(shown.projectiles).toBe(flying);
+    expect(shown.areas).toHaveLength(1);
+    expect({ ...shown, projectiles: [] }).toStrictEqual(
+      buildScene(input(setup)),
+    );
+    const paused = { suspended: false, locked: false, paused: true };
+    for (const empty of [
+      input({ ...setup, power: paused }),
+      input({ actors: [] }),
+    ]) {
+      expect(
+        buildScene({ ...empty, projectiles: flying }).projectiles,
+      ).toStrictEqual([]);
+    }
   });
 });
 

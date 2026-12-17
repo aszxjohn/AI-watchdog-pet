@@ -1,5 +1,5 @@
 import { z } from '../zod-setup';
-import { idSchema } from './common';
+import { localPointSchema } from './manifest';
 import { actorIdSchema } from './messages';
 
 /**
@@ -10,7 +10,7 @@ import { actorIdSchema } from './messages';
  * sandbox and send nothing.
  *
  * The stage drops a whole call whose `actorId` is not one of the pack's
- * actors. `fire`, `hold` and `face` act on the world only from Epic 4.
+ * actors. `hold` and `face` act on the world only from Story 4.8.
  */
 
 /** `stage.log(…)`: one line for the run log; the stage adds the pack id. */
@@ -20,14 +20,27 @@ export const stageLogCallSchema = z.strictObject({
 });
 
 /**
- * `stage.fire(fromActorId, { target, object })`: one of the pack's actors
- * fires `object` (a `projectiles` key) at the actor `target`.
+ * `stage.fire(fromActorId, { from, object, angle, target })` (Story 4.6):
+ * one of the pack's actors fires something in a straight line. Without a
+ * valid `from` the stage drops the whole call.
  */
 export const stageFireCallSchema = z.strictObject({
   type: z.literal('stage.fire'),
   actorId: actorIdSchema,
-  target: actorIdSchema,
-  object: idSchema,
+  /** Where it starts, in `actorId`'s local coordinates. */
+  from: localPointSchema,
+  /**
+   * A `projectiles` key. Any string passes: one that is not a key of the
+   * pack's, like none at all, fires a generic object of the stage's.
+   */
+  object: z.string().exactOptional(),
+  /** Degrees, 0 to the right, 90 down; used when there is no `target`. */
+  angle: z.number().exactOptional(),
+  /**
+   * The actor (any pack's) it is aimed at. One that is not on stage counts
+   * as none: then by `angle`, then the way `actorId` faces.
+   */
+  target: actorIdSchema.exactOptional(),
 });
 
 /** `stage.hold(actorId, on)`: the actor stays put (true) or wanders again. */

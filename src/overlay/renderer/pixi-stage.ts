@@ -615,7 +615,7 @@ export interface PixiStage {
  * Makes `layer`'s children `order`, only when they differ: PixiJS redoes
  * its render instructions after a change of children.
  */
-function reorder(layer: Container, order: readonly Container[]): void {
+export function reorder(layer: Container, order: readonly Container[]): void {
   const children = layer.children;
   if (
     children.length !== order.length ||

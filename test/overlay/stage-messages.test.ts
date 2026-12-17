@@ -2,10 +2,10 @@
  * pack-host's stage messages (Story 3.6): what one pack is sent at each
  * tick, from what it was sent before (composeTick), with each actor's
  * `motion` for a pack declaring API 1.1 (Story 4.1), `held` and the `grab`
- * events in it (Story 4.4), and the `proximity` (Story 4.5) and
- * `state-broadcast` (Story 4.10) events. Every message is also checked
- * against the pack API's stageMessageSchema and for what a pack must never
- * see.
+ * events in it (Story 4.4), and the `proximity` (Story 4.5), `hit`
+ * (Story 4.6) and `state-broadcast` (Story 4.10) events. Every message is
+ * also checked against the pack API's stageMessageSchema and for what a
+ * pack must never see.
  */
 import { describe, expect, it } from 'vitest';
 import { FRAME_EVENTS_MAX } from '../../src/shared/constants';
@@ -998,6 +998,23 @@ describe('I/O matrix', () => {
     ]);
     expect(JSON.stringify(old)).not.toContain('proximity');
     expect(JSON.stringify(old)).not.toContain('state-broadcast');
+  });
+
+  it('1.0 包: a pack declaring 1.0 whose actor is hit gets no hit event, only its frame as before; a 1.1 pack gets it, about another pack’s actors too (Story 4.6)', () => {
+    const events: FrameEvent[] = [
+      { type: 'hit', actorId: 'a1', byActorId: 'b1', projectile: 'custom' },
+      { type: 'hit', actorId: 'b2', byActorId: 'b1', projectile: 'generic' },
+    ];
+    const one = [actor('a1', `${PACK}/probe-one`)];
+    const secondFrame = (apiVersion: string): StageMessage[] => {
+      const state = newPackStageState();
+      tick(state, input(one, { apiVersion }));
+      answer(state);
+      return tick(state, input(one, { apiVersion, t: 33, events }));
+    };
+
+    expect(lastFrameEvents(secondFrame('1.1'))).toStrictEqual(events);
+    expect(lastFrameEvents(secondFrame('1.0'))).toStrictEqual([]);
   });
 
   it('隱私: two packs on stage, both 1.1: what each is sent, the proximity and state-broadcast events about both packs’ actors included, has no session key and none of the other pack’s packId, characterId or display name; every event has only type, actorId, otherActorId, phase, kind and state', () => {

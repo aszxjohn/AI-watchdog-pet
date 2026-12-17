@@ -1957,6 +1957,7 @@ describe('I/O matrix', () => {
     t.alpha.handlers.onMessage({
       type: 'stage.fire',
       actorId: 'a1',
+      from: { x: 0, y: 0 },
       target: 'a2',
       object: { image: asShot },
     });

@@ -483,3 +483,42 @@ export const WANDER_DIRECTIONS = 16;
  * character, where it stands or where it is heading, counts for much less.
  */
 export const WANDER_PERSONAL_SPACE_HEIGHTS = 2;
+
+/**
+ * How fast what `stage.fire` fires flies when its manifest projectile names
+ * no `speed`, or it has none (Story 4.6): base pixels a second, times the
+ * 大小 of the actor that fires it. The range a manifest may name is the pack
+ * API's (PROJECTILE_SPEED_MIN, PROJECTILE_SPEED_MAX).
+ */
+export const PROJECTILE_SPEED_DEFAULT = 600;
+
+/**
+ * How far it flies when its manifest projectile names no `range`, or it has
+ * none (Story 4.6): base pixels, times the 大小 of the actor that fires it
+ * (PROJECTILE_RANGE_MIN, PROJECTILE_RANGE_MAX).
+ */
+export const PROJECTILE_RANGE_DEFAULT = 2000;
+
+/**
+ * Most `stage.fire` calls one actor may make in PROJECTILE_FIRE_WINDOW_MS
+ * (Story 4.6): a sliding window by when pack-host received each; one more
+ * is dropped (`fire-rate-limited`).
+ */
+export const PROJECTILE_FIRE_LIMIT = 5;
+
+/** See PROJECTILE_FIRE_LIMIT. */
+export const PROJECTILE_FIRE_WINDOW_MS = 1000;
+
+/**
+ * Most projectiles of one actor in flight at once (Story 4.6): one more is
+ * not fired, so slow ones do not pile up.
+ */
+export const PROJECTILES_IN_FLIGHT_MAX = 20;
+
+/**
+ * How far past the canvas's edge a projectile's centre may be, in DIP,
+ * before the world removes it (Story 4.6). An image at most about twice that
+ * long (× 大小) is out of sight by then; a longer one, which a pack may
+ * have, goes while part of it still shows.
+ */
+export const PROJECTILE_EXIT_MARGIN = 100;

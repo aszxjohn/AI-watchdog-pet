@@ -379,6 +379,8 @@ describe('I/O matrix', () => {
       placeholderAlpha: 'none',
       // The name tags too (Story 3.8).
       drawnBadges: '0',
+      // What is in flight too (Story 4.6).
+      drawnProjectiles: '0',
       // The particles too (Story 3.6's second last part).
       particleEmitters: '0',
       liveParticles: '0',
