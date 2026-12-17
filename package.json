@@ -26,6 +26,7 @@
     "depcruise": "depcruise src test prototypes --config .dependency-cruiser.cjs",
     "codemap": "node scripts/gen-codemap.mjs",
     "codemap:check": "node scripts/gen-codemap.mjs --check",
+    "default-pack": "node scripts/gen-default-pack.mjs",
     "e2e": "node scripts/e2e-build.mjs && playwright test",
     "proto:sandbox": "vite build --config prototypes/sandbox/vite.config.mts && node prototypes/sandbox/main.cjs"
   },

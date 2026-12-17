@@ -4,13 +4,13 @@
  *
  * It packages the app with Electron Forge's API into a temporary folder.
  * Packaging removes `.vite/` at the repo root and writes the production
- * Vite build there (main and its sandbox document, the preloads, the
- * renderers), which is what `electron .` runs and what the Playwright
- * tests launch: do not run it while `npm start` runs, which uses the same
- * folder. Packaging takes Electron from Electron's download cache, as
- * `npm run package` does. The packaged app itself is deleted right away:
- * its fuses (no Node inspector) keep Playwright from attaching to it.
- * Nothing is written to `out/`.
+ * Vite build there (main with its sandbox document and the pack the app
+ * ships with, the preloads, the renderers), which is what `electron .`
+ * runs and what the Playwright tests launch: do not run it while
+ * `npm start` runs, which uses the same folder. Packaging takes Electron
+ * from Electron's download cache, as `npm run package` does. The packaged
+ * app itself is deleted right away: its fuses (no Node inspector) keep
+ * Playwright from attaching to it. Nothing is written to `out/`.
  */
 import { api } from '@electron-forge/core';
 import { existsSync } from 'node:fs';
@@ -28,6 +28,7 @@ const EXPECTED = [
   '.vite/build/overlay.cjs',
   '.vite/build/sandbox.html',
   '.vite/build/sandbox-csp.json',
+  '.vite/build/default-pack.awpet',
   '.vite/renderer/panels/index.html',
   '.vite/renderer/overlay/index.html',
 ];

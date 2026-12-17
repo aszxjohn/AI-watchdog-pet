@@ -230,6 +230,13 @@ export const SANDBOX_DOCUMENT_FILE = 'sandbox.html';
 export const SANDBOX_CSP_FILE = 'sandbox-csp.json';
 
 /**
+ * The character pack the app ships with (Story 3.10): its `.awpet` next to
+ * main.cjs in the build (the main build zips resources/default-pack/ into
+ * it). main installs it once, at the first start.
+ */
+export const DEFAULT_PACK_FILE = 'default-pack.awpet';
+
+/**
  * How long a pack's sandbox stays after its last actor left the stage
  * (Story 3.5): an actor of the pack coming back within it keeps the
  * sandbox; otherwise the overlay removes the sandbox's iframe.

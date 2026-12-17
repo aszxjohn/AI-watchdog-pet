@@ -18,7 +18,7 @@ import { fileURLToPath } from 'node:url';
 import { resolveBin } from './resolve-bin.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const CODE_DIRS = ['src', 'test', 'prototypes', 'scripts'];
+const CODE_DIRS = ['src', 'test', 'prototypes', 'scripts', 'resources'];
 const ROOT_CONFIG_FILE = /\.(?:[cm]?[jt]s)$/;
 
 const fix = process.argv.slice(2).includes('--fix');

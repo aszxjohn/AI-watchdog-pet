@@ -370,3 +370,12 @@
 - source_spec: `_bmad-output/implementation-artifacts/spec-4-5-enter-leave-proximity-broadcast.md`
   summary: 上面兩條 4.5 的延後項目已處理：狀態廣播排成 Story 4.10(在 4.7 之前做，規劃時的做法仍看上面那條);`ARCHITECTURE-SPINE.md`、`epics.md`、`epic-4-context.md` 已更新
   evidence: 2026-12-16 隨 4.5 完成標記一起改。注意:`epics.md` 的 4.5 標題改了，`sprint-status.yaml` 的 key 沿用原標題(主 session 與 A 線商定);之後重跑 sprint-planning 會把它當成改名，要把 `done` 帶到新 key。
+- source_spec: `_bmad-output/implementation-artifacts/spec-3-10-default-pack.md`
+  summary: 預設角色包之後出新版時，已經裝過的使用者拿不到；移除後也沒有地方可以裝回來（`.awpet` 只在 app 裡面，移除確認文字說的「重新匯入同一包」做不到），`index.json` 壞掉被改名後也不會自動補回。需要一個「更新／重新安裝內建角色包」的做法，並決定會不會蓋掉使用者自己匯入的版本
+  evidence: 3.10 審查 B5、E2（medium）。3.10 照使用者要求只自動裝一次，記號檔 `packs/default-pack.json` 已存下當時的 `packId` 與 `version` 供之後使用。目前的替代做法：移除前先按「匯出…」。
+- source_spec: `_bmad-output/implementation-artifacts/spec-3-10-default-pack.md`
+  summary: 4.8 的 `stage.hold` 合併後，讓睡著的膠囊小人停在原地睡，不再閉著眼走
+  evidence: 3.10 代決第 10 項。改 `resources/default-pack/default-buddies/entry.js`，狀態變成 `idle` 時 `hold`、離開時放開。
+- source_spec: `_bmad-output/implementation-artifacts/spec-3-10-default-pack.md`
+  summary: 需求與註解還寫著沒有預設角色包的舊行為：`SPEC.md` CAP-18 的成功條件「全新安裝啟動後，畫布是空的」；`src/main/packs/store.ts` 檔頭說只有它寫 `userData/packs/`（現在 `default-pack.ts` 也在那裡寫記號檔）
+  evidence: 3.10 審查 B15（low）。`SPEC.md` 不在這次允許修改的範圍；`store.ts` 當時 B7 正在改，等合併後再補。

@@ -47,9 +47,12 @@
  *    each change of `paused`), then the stage: the
  *    canvas on the chosen display (following
  *    display and settings changes) and the sleep / lock watch (sleep also
- *    goes to detection's clock), and last the `.awpet` files held until
- *    ready (see 6). On macOS, hiding the whole app hides the canvas too
- *    (accepted in Story 3.6: see canvas-window.ts).
+ *    goes to detection's clock), then the character pack the app ships
+ *    with, next to main.cjs too, installed at the first start only (Story
+ *    3.10: main/packs/default-pack.ts; nothing waits for it), and last the
+ *    `.awpet` files held until ready (see 6). On macOS, hiding the whole
+ *    app hides the canvas too (accepted in Story 3.6: see
+ *    canvas-window.ts).
  *    Each step that throws is logged as an error with its errorCode and the
  *    next one still runs, so a failure in any other step does not stop the
  *    tray from being created; only the session guards are different:
@@ -87,7 +90,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import started from 'electron-squirrel-startup';
-import { PRODUCT_NAME } from '../shared/constants';
+import { DEFAULT_PACK_FILE, PRODUCT_NAME } from '../shared/constants';
 import { appGetVersion } from '../shared/ipc';
 import { MAIN_PANEL_PAGE, type PanelPageId } from '../shared/panels';
 import { createClaudeCodeAdapter } from './detection/adapters/claude-code/claude-code';
@@ -96,6 +99,7 @@ import { createGeminiAdapter } from './detection/adapters/gemini/gemini';
 import { createDetection, watchSleep } from './detection/detection';
 import { registerIpcHandler } from './ipc/register';
 import { errorCode, initRunLog, logEvent } from './log/run-log';
+import { installDefaultPack } from './packs/default-pack';
 import { exportPack } from './packs/export';
 import { createPackExporter } from './packs/exporter';
 import { createPackImporter } from './packs/importer';
@@ -700,6 +704,18 @@ function startPrimaryInstance(): void {
       // clock without sleep compensation.
       startupStep('sleep', () => {
         watchSleep(powerMonitor, detection);
+      });
+      // The character pack the app ships with (Story 3.10), at the first
+      // start only, in one StageView batch as any install. It never
+      // rejects, and shows on the 角色包 page once it is in.
+      startupStep('default-pack', () => {
+        void installDefaultPack({
+          store: packs,
+          file: path.join(__dirname, DEFAULT_PACK_FILE),
+          inspect: inspectPack,
+          install: (store, plan) =>
+            stageView.batch(() => installPack(store, plan)),
+        });
       });
       // Last: the .awpet files that came before ready, now that the panel
       // can open.

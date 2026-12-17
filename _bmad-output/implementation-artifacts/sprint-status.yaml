@@ -29,7 +29,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 # - Retrospective appends its action items to action_items; the status view surfaces open ones
 generated: 11-03-2026 15:49
-last_updated: 12-16-2026 13:54
+last_updated: 12-16-2026 18:37
 project: gundam-pet
 project_key: NOKEY
 tracking_system: file-system
@@ -66,6 +66,7 @@ development_status:
   3-7-依狀態演出-後備與佔位: done
   3-8-名牌與狀態標記: done
   3-9-角色包當掉與換角色: done # （上）換角色、（中）當掉偵測與重啟、（下）第 4 次失敗的標記與管理頁原因、探針 e2e（當掉、卡死、角色包頁提示）全部完成，CI 2026-11-27 全綠；Story 3.9 完成，Epic 3 只剩回顧
+  3-10-預設角色包: review # 2026-12-16 使用者看到 4.6 預覽包的小人後提出
   epic-3-retrospective: optional
 
   epic-4: in-progress

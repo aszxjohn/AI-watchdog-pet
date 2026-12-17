@@ -21,6 +21,7 @@ import http from 'node:http';
 import type { AddressInfo, Socket } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
+import { DEFAULT_PACK_MARK_FILE } from '../../src/main/packs/default-pack';
 import {
   PACK_RESTART_LIMIT,
   STAGE_LOG_MAX_LENGTH,
@@ -56,8 +57,13 @@ export interface E2eDirs {
   readonly logs: string;
 }
 
-/** Makes the temporary folders of one run. */
-export function makeDirs(): E2eDirs {
+/**
+ * Makes the temporary folders of one run. The pack the app ships with
+ * counts as installed before (Story 3.10: its mark is there), so that only
+ * the test's own pack is in the pool; with `firstStart` it does not, and
+ * the app installs it.
+ */
+export function makeDirs({ firstStart = false } = {}): E2eDirs {
   const root = fs.realpathSync(
     fs.mkdtempSync(path.join(os.tmpdir(), 'awp-e2e-')),
   );
@@ -65,6 +71,12 @@ export function makeDirs(): E2eDirs {
   const userData = path.join(root, 'user-data');
   fs.mkdirSync(home);
   fs.mkdirSync(userData);
+  if (!firstStart) {
+    const packs = path.join(userData, 'packs');
+    fs.mkdirSync(packs);
+    // Only that it exists counts.
+    fs.writeFileSync(path.join(packs, DEFAULT_PACK_MARK_FILE), '{}\n');
+  }
   return { root, home, userData, logs: path.join(userData, 'logs') };
 }
 
@@ -471,12 +483,12 @@ export const LAUNCH_TIMEOUT_MS = 60_000;
 
 /**
  * Launches the production build in `.vite/` (`electron .`) with the
- * run's userData, HOME and USERPROFILE, and `awpet` as a launch argument
- * (the app imports it once ready).
+ * run's userData, HOME and USERPROFILE, and `awpet`, if given, as a launch
+ * argument (the app imports it once ready, and opens the panel).
  */
 export async function launchStage(
   dirs: E2eDirs,
-  awpet: string,
+  awpet?: string,
 ): Promise<ElectronApplication> {
   const env: Record<string, string> = {};
   for (const [name, value] of Object.entries(process.env)) {
@@ -487,7 +499,11 @@ export async function launchStage(
   env.HOME = dirs.home;
   env.USERPROFILE = dirs.home;
   return _electron.launch({
-    args: ['.', `--user-data-dir=${dirs.userData}`, awpet],
+    args: [
+      '.',
+      `--user-data-dir=${dirs.userData}`,
+      ...(awpet === undefined ? [] : [awpet]),
+    ],
     cwd: ROOT,
     env,
     timeout: LAUNCH_TIMEOUT_MS,
