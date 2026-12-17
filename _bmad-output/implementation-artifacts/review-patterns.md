@@ -86,3 +86,4 @@
 - 補充出處（5.1 下段審查）：RP-14 再現（spec-5-1-wander-params VG1、B1：九宮格與單選鈕的 `App.tsx` 接線只有 e2e 驗得到，第一版 e2e 只點了勾選框）。
 - 補充出處（4.4 審查）：RP-14 再現（spec-4-4-grab-drag VG、BH：overlay `main.ts` 的滑鼠監聽、`event.buttons`、`grab.onView` 接線沒有測試跑到，repo 也沒有驅動滑鼠的 e2e）；RP-25 再現（同 BH：`docs/pack-api-v1.md` 3.3 節前後順序沒跟著改、`grab` 段落把舞台送出的配對寫成包一定收得到）。
 - 補充出處（4.5 審查）：RP-16 再現（spec-4-5-enter-leave-proximity-broadcast VG1、VG2：碰撞測試所有框的 y 都相同，拿掉上下方向的比較仍全過；假的 wanderer 不看 `t`，用錯時間取位置也全過）；RP-25 再現（同 BH、ECH：`docs/pack-api-v1.md` 保證「每個 begin 都有 end」，沒提每則 `frame` 的事件上限）；RP-26 再現（同 BH：架構 AD-18 與 `epics.md` 仍寫舊設計，已記 deferred-work）。
+- 補充出處（4.8 審查）：RP-14 再現（spec-4-8-hold-and-face：overlay `main.ts` 的 `onSandboxGone` 接線單元測試跑不到，改用 `face.spec.ts` 讓沙盒故意失敗來驗）；RP-25 再現（同 BH1、BH5、BH11、ECH1：作者文件漏寫垂直走也會停、`init` 裡呼叫晚一則 `frame` 生效，註解只提「不遊走」）；RP-26 再現（同 BH8：`epics.md` 與 epic-4-context 寫「不生效」，實作是記住最後一次）。

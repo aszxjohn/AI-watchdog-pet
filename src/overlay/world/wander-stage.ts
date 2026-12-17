@@ -24,11 +24,17 @@
  *   do too) and faces them as it last said (`left` for one it has not
  *   placed), and says which one the user holds (Story 4.4, grab.ts's
  *   `held`), which renderer/scene.ts draws on top.
+ * - The packs' `stage.hold` and `stage.face` calls (Story 4.8), already
+ *   checked by the pack host (an actor of the pack's own), go to the
+ *   wanderer. A pack's sandbox gone, its actors on StageView's stage are
+ *   on hold no longer: the one built next does not know what the last one
+ *   asked for.
  */
-import type { FrameEvent } from '../../shared/pack-api';
+import type { FrameEvent, StageCall } from '../../shared/pack-api';
 import type { StageView } from '../../shared/stage-view';
 import type { PackLook } from '../looks';
 import type { PackHost } from '../pack-host/host';
+import { actorsByPack } from '../pack-host/rules';
 import {
   mirrorBox,
   placedHitbox,
@@ -66,6 +72,13 @@ export interface WanderStage {
   /** buildScene's `place`, `facing` and `held`, for one display frame. */
   placing(): Required<Pick<SceneInput, 'place' | 'facing'>> &
     Pick<SceneInput, 'held'>;
+  /**
+   * The pack host's `onCall`: a pack's `stage.hold` or `stage.face` acts on
+   * its actor; any other call does nothing here.
+   */
+  onCall(packId: string, call: StageCall): void;
+  /** The pack host's `onSandboxGone`: the pack's actors are on hold no longer. */
+  onSandboxGone(packId: string): void;
 }
 
 export function createWanderStage({
@@ -146,6 +159,21 @@ export function createWanderStage({
         facing: (actorId) => wanderer.motion(actorId)?.facing ?? 'left',
         held: held(),
       };
+    },
+
+    onCall(packId, call) {
+      if (call.type === 'stage.hold') {
+        wanderer.hold(call.actorId, call.on);
+      } else if (call.type === 'stage.face') {
+        wanderer.face(call.actorId, call.direction, time());
+      }
+    },
+
+    onSandboxGone(packId) {
+      const own = actorsByPack(view()?.actors ?? []).get(packId) ?? [];
+      for (const actorId of own) {
+        wanderer.hold(actorId, false);
+      }
     },
   };
 }

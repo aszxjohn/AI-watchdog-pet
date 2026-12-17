@@ -23,7 +23,9 @@ import 'pixi.js/unsafe-eval';
 //   touched, sent as `proximity` events with that tick; each display frame
 //   places them where they are at the world's stage time, which stands
 //   still while paused, and a 1.0 pack's actor facing right is drawn
-//   mirrored;
+//   mirrored. A pack's `stage.hold` and `stage.face` (Story 4.8) go from
+//   pack-host through wander-stage.ts to wander.ts, which keeps its actor
+//   standing or turns it; its sandbox gone, its actors wander again;
 // - world/grab.ts picks an actor up with the left button (Story 4.4):
 //   canvas-input.ts hands it the button going down on an actor, the moves
 //   while held (`buttons` with them, to find a missed release) and the
@@ -148,6 +150,13 @@ const packHost =
         clock,
         looks,
         motion: (actorId) => wanderer.motion(actorId),
+        // The packs' stage.hold and stage.face (Story 4.8).
+        onCall: (packId, call) => {
+          wandering.onCall(packId, call);
+        },
+        onSandboxGone: (packId) => {
+          wandering.onSandboxGone(packId);
+        },
       });
 
 // Wandering's wiring: each tick, then the packs; each frame's placing.

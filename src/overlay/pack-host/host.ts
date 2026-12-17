@@ -38,8 +38,12 @@
  *   reason in PACK_DROP_LOG_INTERVAL_MS, the next line counting those in
  *   between. `stage.log` has its own rate (STAGE_LOG_RATE_LIMIT) and goes
  *   to the run log, cut to STAGE_LOG_MAX_LENGTH, with the pack id; `fire`,
- *   `hold` and `face` go to `onCall` (their world behaviour is Epic 4),
- *   and only once the sandbox has reported ready (before it: `not-ready`).
+ *   `hold` and `face` go to `onCall` (world/wander-stage.ts acts on `hold`
+ *   and `face`, Story 4.8; nothing on `fire` yet), and only once the
+ *   sandbox has reported ready (before it: `not-ready`).
+ * - A sandbox's iframe removed (failed, destroyed) is told to
+ *   `onSandboxGone` (Story 4.8), before any new one of the pack is built:
+ *   what its calls asked for lasts no longer than it does.
  *
  * Story 3.6, the stage's side of a ready sandbox:
  * - Each world tick (tick()) sends every ready pack whose look has come
@@ -270,8 +274,17 @@ export interface PackHostOptions {
    * actor is then sent standing, facing left).
    */
   readonly motion?: (actorId: string) => FrameActorMotion | undefined;
-  /** Hears each accepted `fire`, `hold` and `face` (Epic 4 acts on them). */
+  /**
+   * Hears each accepted `fire`, `hold` and `face` (world/wander-stage.ts
+   * acts on `hold` and `face`, Story 4.8).
+   */
   readonly onCall?: (packId: string, call: StageCall) => void;
+  /**
+   * Hears that a pack's sandbox is gone: its iframe removed, for a failure
+   * or any other reason, with no call of it to come and no new sandbox of
+   * the pack built yet (Story 4.8).
+   */
+  readonly onSandboxGone?: (packId: string) => void;
   /** Where a `packs:log` that failed is reported (the console). */
   readonly logError?: (message: string, ...details: unknown[]) => void;
 }
@@ -395,6 +408,7 @@ export function createPackHost({
   looks = NO_LOOKS,
   motion = () => undefined,
   onCall = () => {},
+  onSandboxGone = () => {},
   logError = console.error,
 }: PackHostOptions): PackHost {
   const sandboxes = new Map<string, Sandbox>();
@@ -432,6 +446,7 @@ export function createPackHost({
     } catch (error) {
       logError(`[overlay] could not remove a sandbox iframe`, error);
     }
+    onSandboxGone(sandbox.packId);
   }
 
   function flushDrops(sandbox: Sandbox): void {

@@ -29,7 +29,7 @@
 - **靠近與碰撞：** 邊緣觸發（`begin`／`end`），任一方離場時補 `end`。`near` 的範圍由角色包在 manifest 的角色 `near` 宣告（1～8 個框，照面向左來寫，乘「大小」、面向右時翻轉），只看 `actorId` 那隻的範圍，沒宣告就沒有 `near`。`touch` 是兩個 hitbox 重疊，兩個方向各一則。
 - **狀態廣播：** 只在已在場的 actor 狀態改變時送 `actorId` 與 8 狀態碼之一（不經 `fallback`）；進場當下（含換角色）的狀態不送。要有隱私測試。
 - **發射：** `from`（本地座標）必填，缺或錯就整則丟棄並記 `packId`；方向依 `target`→`angle`（0＝右、90＝下）→面向。直線、飛遍整個畫布、不受射方 `bounds` 裁切、不打中自己；每 actor 每秒次數有上限。物件無效或素材失敗改丟隨機通用物件，絕不什麼都不丟。命中送 `hit`（`actorId`、`byActorId`、`projectile` 為 `generic`／`custom`）。
-- **包影響移動只有** `stage.hold`、`stage.face`、`stage.move`，只對己方 actor 有效（否則整則丟棄並記 `packId`）；`hold(false)`、`face` 在不遊走或被捏時無效。包拿不到座標、不能指定位置。
+- **包影響移動只有** `stage.hold`、`stage.face`、`stage.move`，只對己方 actor 有效（否則整則丟棄並記 `packId`）；`hold(false)`、`face` 在不遊走或被捏時無效(4.8:`hold` 會記住最後一次，放開或重新打開遊走後才照走;`face` 不補轉)。包拿不到座標、不能指定位置。
 
 ## Technical Decisions
 
