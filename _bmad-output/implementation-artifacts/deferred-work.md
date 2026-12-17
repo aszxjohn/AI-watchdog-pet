@@ -391,3 +391,12 @@
 - source_spec: `_bmad-output/implementation-artifacts/spec-4-6-fire-and-hit.md`
   summary: 圖層順序「角色 → 飛行物件 → 名牌」只靠 `src/overlay/main.ts` 的 `app.stage.addChild(layer, flightLayer, badgeLayer)`，沒有任何測試鎖住；順序寫反時飛行物件會畫在角色後面或蓋住名牌，所有測試照過（3.8 那條「名牌畫在所有角色之上」是同一個原因，現在多了一層，可以一起處理）
   evidence: Story 4.6 審查 BH16、VG1（medium）。`projectile-layer.test.ts` 只有單獨一個圖層，`fire.spec.ts` 只看畫了幾個、圖有沒有交給 WebGL，跟順序無關。做法：把三個圖層的組裝抽成一個小函式，單元測試斷言 `parent.children` 的順序（PixiJS 在 Node 下就能跑）。
+- source_spec: `_bmad-output/implementation-artifacts/spec-3-10-default-pack.md`
+  summary: 預設角色包之後出新版時，已經裝過的使用者拿不到；移除後也沒有地方可以裝回來（`.awpet` 只在 app 裡面，移除確認文字說的「重新匯入同一包」做不到），`index.json` 壞掉被改名後也不會自動補回。需要一個「更新／重新安裝內建角色包」的做法，並決定會不會蓋掉使用者自己匯入的版本
+  evidence: 3.10 審查 B5、E2（medium）。3.10 照使用者要求只自動裝一次，記號檔 `packs/default-pack.json` 已存下當時的 `packId` 與 `version` 供之後使用。目前的替代做法：移除前先按「匯出…」。
+- source_spec: `_bmad-output/implementation-artifacts/spec-3-10-default-pack.md`
+  summary: 4.8 的 `stage.hold` 合併後，讓睡著的膠囊小人停在原地睡，不再閉著眼走
+  evidence: 3.10 代決第 10 項。改 `resources/default-pack/default-buddies/entry.js`，狀態變成 `idle` 時 `hold`、離開時放開。
+- source_spec: `_bmad-output/implementation-artifacts/spec-3-10-default-pack.md`
+  summary: 需求與註解還寫著沒有預設角色包的舊行為：`SPEC.md` CAP-18 的成功條件「全新安裝啟動後，畫布是空的」；`src/main/packs/store.ts` 檔頭說只有它寫 `userData/packs/`（現在 `default-pack.ts` 也在那裡寫記號檔）
+  evidence: 3.10 審查 B15（low）。`SPEC.md` 不在這次允許修改的範圍；`store.ts` 當時 B7 正在改，等合併後再補。

@@ -116,9 +116,11 @@ function compareNames(
 
 /**
  * Every file under `root`, by its `/`-separated path inside it, read into
- * memory and sorted by path. Throws what failed.
+ * memory and sorted by path. Throws what failed. The build zips the pack
+ * the app ships with through this and zipOf too
+ * (scripts/default-pack-plugin.ts, Story 3.10).
  */
-function readFiles(
+export function readFiles(
   fs: PackExportFs,
   root: string,
 ): readonly (readonly [string, Buffer])[] {
@@ -141,7 +143,7 @@ function readFiles(
 }
 
 /** The zip of `files` under the root folder `packId` (see the module comment). */
-async function zipOf(
+export async function zipOf(
   packId: string,
   files: readonly (readonly [string, Buffer])[],
 ): Promise<Buffer> {

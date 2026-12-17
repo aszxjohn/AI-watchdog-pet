@@ -90,3 +90,4 @@
 - 補充出處（Epic 2 B7 審查）：RP-07、RP-22 再現（spec-epic-2-b7-adapter-cleanup E1、E2：補讀只掛在監看器的 `ready`，實測 chokidar 掃描中遇到 EMFILE 只送 `error`、永遠不 `ready`；等外部回呼才做的事要有不等它的路）；RP-03（同 B2：資料夾消失再回來，監看器錯誤沒清）；RP-25（同 B11、VO2：抽共用後檔頭說明與測試註解沒跟著改）。
 - 補充出處（4.6 審查）：RP-16 再現（spec-4-6-fire-and-hit VG2、VG3：測試用的射程比預設短不了多少、「圖沒好」的案例用沒寫速度的寫法，拿掉 manifest 的 `range` 或改用預設速度仍全過）；RP-14 再現（同 VG1、VG4：overlay `main.ts` 的圖層順序與 `imageReady` 永遠回 true，e2e 分不出來）；RP-25 再現（同 BH1、VG-O1：常數註解寫「已看不到」但大圖不成立，測試標題沒跟著行為改）。
 - 補充出處（4.8 審查）：RP-14 再現（spec-4-8-hold-and-face：overlay `main.ts` 的 `onSandboxGone` 接線單元測試跑不到，改用 `face.spec.ts` 讓沙盒故意失敗來驗）；RP-25 再現（同 BH1、BH5、BH11、ECH1：作者文件漏寫垂直走也會停、`init` 裡呼叫晚一則 `frame` 生效，註解只提「不遊走」）；RP-26 再現（同 BH8：`epics.md` 與 epic-4-context 寫「不生效」，實作是記住最後一次）。
+- 補充出處（3.10 審查）：RP-16 再現（spec-3-10-default-pack VG G4、G5：走路、被捏、面向右的測試只看身體圖，身體左右對稱，拿掉動作或鏡像仍全過）；RP-15 再現（同 G3、G7：測試自己寫死參數與 `stage.fire` 的欄位，沒有用 manifest 的預設值和沙盒真的 `fire`）；RP-14 再現（同 G1、G2：入口程式的 `spawn`、`params` 沒有測試送過）。

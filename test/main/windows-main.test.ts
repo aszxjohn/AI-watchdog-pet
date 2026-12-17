@@ -9,6 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { DEFAULT_PACK_FILE } from '../../src/shared/constants';
 
 type Listener = (...args: unknown[]) => void;
 
@@ -18,6 +19,14 @@ interface ImporterOptions {
   readonly inspect: unknown;
   install(store: unknown, plan: unknown): unknown;
   chooseFile(): Promise<string | null>;
+}
+
+/** What main.ts passed to installDefaultPack. */
+interface DefaultPackOptions {
+  readonly store: { fake: string };
+  readonly file: string;
+  readonly inspect: unknown;
+  install(store: unknown, plan: unknown): unknown;
 }
 
 /** What main.ts passed to createPackExporter. */
@@ -82,6 +91,8 @@ const state = vi.hoisted(() => {
     importerOptions: undefined as ImporterOptions | undefined,
     /** What main.ts passed to createPackExporter. */
     exporterOptions: undefined as ExporterOptions | undefined,
+    /** What main.ts passed to installDefaultPack. */
+    defaultPackOptions: undefined as DefaultPackOptions | undefined,
     /** The `packs:remove` callback main.ts passed to registerPackHandlers. */
     removeHandler: undefined as ((packId: string) => unknown) | undefined,
     /** What main.ts passed to registerPackSandboxHandlers. */
@@ -182,6 +193,7 @@ const state = vi.hoisted(() => {
       s.panelOptions = undefined;
       s.importerOptions = undefined;
       s.exporterOptions = undefined;
+      s.defaultPackOptions = undefined;
       s.removeHandler = undefined;
       s.sandboxHandlers = undefined;
       s.packProtocolBuildDir = undefined;
@@ -460,6 +472,16 @@ vi.mock('../../src/main/packs/exporter', () => ({
     state.order.push(`createPackExporter ${options.store.fake}`);
     state.exporterOptions = options;
     return { fake: 'exporter' };
+  },
+}));
+
+vi.mock('../../src/main/packs/default-pack', () => ({
+  // The real one never rejects; a throw here is the step itself failing.
+  installDefaultPack: (options: DefaultPackOptions) => {
+    state.order.push(`installDefaultPack ${options.store.fake}`);
+    state.defaultPackOptions = options;
+    state.maybeFail('installDefaultPack');
+    return Promise.resolve();
   },
 }));
 
@@ -910,6 +932,7 @@ function readySteps(): string[] {
     'watchDisplays',
     'watchPower',
     'watchSleep',
+    'installDefaultPack packs',
   ];
 }
 
@@ -1026,7 +1049,7 @@ describe('the primary instance', () => {
     expect(state.logs[0]).toMatch(/^app: start version=1\.0\.0 /);
   });
 
-  it('once ready: session guards, application menu, app:// handler, pack:// handler, Dock hidden, tray, then the canvas and the power and sleep watch; no panel', async () => {
+  it('once ready: session guards, application menu, app:// handler, pack:// handler, Dock hidden, tray, the canvas, the power and sleep watch, then the pack the app ships with; no panel', async () => {
     await startMain();
     state.order = [];
     await becomeReady();
@@ -1044,6 +1067,7 @@ describe('the primary instance', () => {
     ['canvas', 'watchDisplays'],
     ['power', 'watchPower'],
     ['sleep', 'watchSleep'],
+    ['default-pack', 'installDefaultPack'],
   ])(
     'once ready, a failing startup step (%s) is logged with its errorCode and the other steps still run, the tray included',
     async (step, call) => {
@@ -1780,6 +1804,32 @@ describe('the packs sandboxes (Story 3.5)', () => {
         '../../src/main',
       ),
     );
+  });
+});
+
+describe('the pack the app ships with (Story 3.10)', () => {
+  it("is installed from the build folder, next to main.cjs, with main/packs' check and store; the install runs in one StageView batch", async () => {
+    await startMain();
+    await becomeReady();
+    // The copy main.ts imported (startMain reset the module registry).
+    const { inspectPack } = await import('../../src/main/packs/inspect');
+    const options = state.defaultPackOptions;
+    expect(options?.store).toStrictEqual({ fake: 'packs' });
+    // main.ts's own folder: next to main.cjs once built.
+    expect(options?.file).toBe(
+      path.join(String(state.packProtocolBuildDir), DEFAULT_PACK_FILE),
+    );
+    expect(options?.inspect).toBe(inspectPack);
+    state.order = [];
+
+    expect(
+      options?.install({ fake: 'packs' }, { packId: 'sample-pack' }),
+    ).toStrictEqual({ ok: true, packId: 'sample-pack', version: '1.0.0' });
+    expect(state.order).toStrictEqual([
+      'stageView.batch begins',
+      'installPack packs sample-pack',
+      'stageView.batch ends',
+    ]);
   });
 });
 

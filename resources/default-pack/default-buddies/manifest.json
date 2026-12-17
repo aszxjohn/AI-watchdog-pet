@@ -1,0 +1,95 @@
+{
+  "id": "default-buddies",
+  "name": "膠囊小人",
+  "version": "1.0.0",
+  "apiVersion": "1.1",
+  "entry": "entry.js",
+  "assets": {
+    "buddies": { "kind": "spritesheet", "path": "img/buddies.json" },
+    "plane": { "kind": "image", "path": "img/plane.png" }
+  },
+  "characters": [
+    {
+      "id": "blue",
+      "name": "小藍",
+      "height": 100,
+      "params": [
+        {
+          "key": "paper-plane",
+          "label": "做完工作時偶爾丟紙飛機",
+          "type": "bool",
+          "default": true
+        }
+      ],
+      "states": [
+        "waiting",
+        "thinking",
+        "working",
+        "approval",
+        "decision",
+        "done",
+        "idle",
+        "error"
+      ],
+      "hitbox": { "x": -26, "y": -100, "width": 52, "height": 100 },
+      "bounds": { "x": -72, "y": -160, "width": 144, "height": 164 },
+      "near": [{ "x": -110, "y": -100, "width": 136, "height": 100 }],
+      "anchor": { "x": 0, "y": -124 }
+    },
+    {
+      "id": "green",
+      "name": "小綠",
+      "height": 100,
+      "params": [
+        {
+          "key": "paper-plane",
+          "label": "做完工作時偶爾丟紙飛機",
+          "type": "bool",
+          "default": true
+        }
+      ],
+      "states": [
+        "waiting",
+        "thinking",
+        "working",
+        "approval",
+        "decision",
+        "done",
+        "idle",
+        "error"
+      ],
+      "hitbox": { "x": -26, "y": -100, "width": 52, "height": 100 },
+      "bounds": { "x": -72, "y": -160, "width": 144, "height": 164 },
+      "near": [{ "x": -110, "y": -100, "width": 136, "height": 100 }],
+      "anchor": { "x": 0, "y": -124 }
+    },
+    {
+      "id": "yellow",
+      "name": "小黃",
+      "height": 100,
+      "params": [
+        {
+          "key": "paper-plane",
+          "label": "做完工作時偶爾丟紙飛機",
+          "type": "bool",
+          "default": true
+        }
+      ],
+      "states": [
+        "waiting",
+        "thinking",
+        "working",
+        "approval",
+        "decision",
+        "done",
+        "idle",
+        "error"
+      ],
+      "hitbox": { "x": -26, "y": -100, "width": 52, "height": 100 },
+      "bounds": { "x": -72, "y": -160, "width": 144, "height": 164 },
+      "near": [{ "x": -110, "y": -100, "width": 136, "height": 100 }],
+      "anchor": { "x": 0, "y": -124 }
+    }
+  ],
+  "projectiles": { "plane": "plane" }
+}
