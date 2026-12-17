@@ -235,11 +235,13 @@ export type Facing = z.infer<typeof facingSchema>;
 /**
  * How the stage is moving an actor this tick (API 1.1, Story 4.1), in step
  * with where the stage draws it: whether it is walking (`moving`) and which
- * way it faces (`facing`: `left` or `right` as it last walked; a vertical
- * walk or a stop keeps the facing) and whether the user holds it with the
- * mouse (`held`, Story 4.4: then it is not `moving`, and keeps its
- * facing). The stage alone moves actors; a pack picks its frames by this
- * and never times a move itself, nor learns where the actor is.
+ * way it faces (`facing`: `left` or `right` as it last walked, or as its
+ * pack last turned it with `stage.face`, Story 4.8; a vertical walk or a
+ * stop keeps the facing) and whether the user holds it with the mouse
+ * (`held`, Story 4.4: then it is not `moving`, and keeps its facing; its
+ * pack's `stage.hold` is not this, only not `moving`). The stage alone
+ * moves actors; a pack picks its frames by this and never times a move
+ * itself, nor learns where the actor is.
  */
 export const frameActorMotionSchema = z.strictObject({
   moving: z.boolean(),

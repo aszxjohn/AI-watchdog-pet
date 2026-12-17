@@ -30,7 +30,7 @@
  *   point. One whose hitbox does not fit the area stands at its centre.
  * - Facing: `right` for a walk to the right, `left` to the left; a walk
  *   about straight up or down, and a stop, keep it; every actor starts
- *   facing `left`.
+ *   facing `left`. Its pack may turn it too (`face`, below).
  * - Legs: a stop (`at` until `untilT`) or a walk (`from` to `to`, `startT`
  *   to `endT`), in stage time (world.ts's `t`, ms). `step` alone picks the
  *   next leg, once a tick; `positions` only reads, so a frame drawn between
@@ -44,9 +44,22 @@
  *   its hitbox does not fit. Meanwhile a `step` only puts it back in when
  *   the area shrinks (or at the centre when it no longer fits). `drop`
  *   leaves it where it is, standing as one that starts wandering again
- *   does: a stop first, then on from there (with `enabled` false it just
- *   stands there). Held, its motion is `held`, not `moving`, the facing
- *   kept.
+ *   does: a stop first, then on from there (with `enabled` false, or on
+ *   hold (below), it just stands there). Held, its motion is `held`, not
+ *   `moving`, the facing kept.
+ * - Told by its pack (Story 4.8, the `stage.hold` and `stage.face` calls
+ *   that wander-stage.ts hands on): `hold(true)` keeps the actor standing
+ *   where it is from the next `step`, `hold(false)` lets it wander on from
+ *   there, a stop first. It only notes what the pack last asked of the
+ *   actor (gone with it), so it counts while the user holds the actor or
+ *   has its wandering off too, but shows only once neither is so: held by
+ *   the user comes first, then `enabled` false, then the pack's hold. An
+ *   actor `enabled` false or on hold stays put (`staysPut`, the one place
+ *   that says so). `face` turns it at once, to the side it does not face;
+ *   walking, about straight up or down too, it stops where it is then (no
+ *   walking backwards), as one that starts wandering again does. `face`
+ *   does nothing to one held by the user, with `enabled` false or not
+ *   placed yet, and is not made up for later.
  */
 import {
   WANDER_DIRECTIONS,
@@ -126,9 +139,9 @@ export interface Wanderer {
   /** Each actor's local origin at stage time `t`, in world coordinates. */
   positions(t: number): ReadonlyMap<string, WorldPoint>;
   /**
-   * How an actor moves as of the last `step`, or since then picked up or
-   * put down (for its `frame`, and its facing for drawing); undefined for
-   * one not on stage.
+   * How an actor moves as of the last `step`, or since then picked up, put
+   * down or turned (for its `frame`, and its facing for drawing); undefined
+   * for one not on stage.
    */
   motion(actorId: string): FrameActorMotion | undefined;
   /**
@@ -145,10 +158,27 @@ export interface Wanderer {
   dragTo(actorId: string, origin: WorldPoint): void;
   /**
    * Puts a held actor down where it is: from the next `step` it stands a
-   * while, then wanders on from there (or, not wandering, stands there).
-   * Nothing for one not held.
+   * while, then wanders on from there (or, not wandering or on hold,
+   * stands there). Nothing for one not held.
    */
   drop(actorId: string): void;
+  /**
+   * Its pack asks an actor to stay put, or no longer to (Story 4.8): from
+   * the next `step` it stands where it is, or stands a while and wanders on
+   * from there. The last one asked counts; the same again changes nothing.
+   * It may come before the first `step` with the actor; one gone from the
+   * stage loses it.
+   */
+  hold(actorId: string, on: boolean): void;
+  /**
+   * Its pack turns an actor to face `facing` at stage time `t` (Story 4.8):
+   * at once, stopping where it is then if it was walking, whichever way
+   * (from the next `step` it stands a while, then wanders on). Nothing for
+   * one facing that way already, held by the user, not wandering (its
+   * `wander.enabled` as of the last `step`), not placed yet or not on
+   * stage.
+   */
+  face(actorId: string, facing: Facing, t: number): void;
 }
 
 /**
@@ -179,7 +209,11 @@ type Leg =
   | {
       readonly kind: 'stop';
       readonly at: WorldPoint;
-      /** Infinity: it stands until told otherwise (not wandering). */
+      /**
+       * Infinity: it stands until told otherwise (not wandering, on hold,
+       * held, or not fitting), or, just put down or turned mid-walk, until
+       * the next `step` gives it a stop.
+       */
       readonly untilT: number;
     }
   | {
@@ -195,6 +229,8 @@ interface Walker {
   facing: Facing;
   /** Held by the user (Story 4.4): its leg is a stop until `drop`. */
   held: boolean;
+  /** Its `wander.enabled` as of the last `step`: off, `face` does nothing. */
+  wanders: boolean;
   /** Where its origin may be as of the last `step`; null: it does not fit. */
   range: Range | null;
 }
@@ -319,6 +355,16 @@ export function createWanderer({
   random = Math.random,
 }: WanderOptions = {}): Wanderer {
   const walkers = new Map<string, Walker>();
+  /**
+   * The actors their pack asked to stay put (`hold`, Story 4.8; not `held`,
+   * the user's). Not on the walker: a pack may ask before there is one.
+   */
+  const onHold = new Set<string>();
+
+  /** Whether an actor not held by the user stays put: no wandering. */
+  function staysPut(member: WanderMember): boolean {
+    return !member.wander.enabled || onHold.has(member.key);
+  }
 
   function between(min: number, max: number): number {
     return min + random() * (max - min);
@@ -494,6 +540,7 @@ export function createWanderer({
         leg: { kind: 'stop', at: centreOf(area, reach), untilT: Infinity },
         facing: 'left',
         held: false,
+        wanders: member.wander.enabled,
         range,
       };
     }
@@ -508,10 +555,11 @@ export function createWanderer({
       leg: {
         kind: 'stop',
         at,
-        untilT: member.wander.enabled ? t + pauseOf(member) : Infinity,
+        untilT: staysPut(member) ? Infinity : t + pauseOf(member),
       },
       facing: 'left',
       held: false,
+      wanders: member.wander.enabled,
       range,
     };
   }
@@ -525,6 +573,7 @@ export function createWanderer({
     t: number,
   ): void {
     walker.range = range;
+    walker.wanders = member.wander.enabled;
     if (walker.held) {
       // Held: it stays where it is dragged; only back in if the area shrank.
       const at = positionAt(walker.leg, t);
@@ -551,13 +600,13 @@ export function createWanderer({
       };
       return;
     }
-    const { enabled } = member.wander;
+    const staying = staysPut(member);
     const here = positionAt(walker.leg, t);
     if (!inside(range, here) || !inside(range, destinationOf(walker.leg))) {
       // The area or the actor's size changed: back in, and a new point.
       const back = clampInto(range, here);
       walker.leg =
-        walker.leg.kind === 'walk' && enabled
+        walker.leg.kind === 'walk' && !staying
           ? walkFrom(walker, back, t, member, area, reach, range)
           : {
               kind: 'stop',
@@ -566,14 +615,15 @@ export function createWanderer({
             };
     }
     const { leg } = walker;
-    if (!enabled) {
+    if (staying) {
       if (leg.kind === 'walk' || leg.untilT !== Infinity) {
         walker.leg = { kind: 'stop', at: positionAt(leg, t), untilT: Infinity };
       }
       return;
     }
     if (leg.kind === 'stop' && leg.untilT === Infinity) {
-      // Wandering again, or fitting again: a stop first.
+      // Wandering again (on hold no longer, put down, turned mid-walk: the
+      // same), or fitting again: a stop first.
       walker.leg = { ...leg, untilT: t + pauseOf(member) };
     } else if (leg.kind === 'walk' && t >= leg.endT) {
       walker.leg = { kind: 'stop', at: leg.to, untilT: t + pauseOf(member) };
@@ -588,6 +638,11 @@ export function createWanderer({
       for (const key of walkers.keys()) {
         if (!onStage.has(key) && !placed.has(key)) {
           walkers.delete(key);
+        }
+      }
+      for (const key of onHold) {
+        if (!onStage.has(key) && !placed.has(key)) {
+          onHold.delete(key);
         }
       }
       for (const member of members) {
@@ -660,6 +715,35 @@ export function createWanderer({
         at: destinationOf(walker.leg),
         untilT: Infinity,
       };
+    },
+
+    hold(actorId, on) {
+      if (on) {
+        onHold.add(actorId);
+      } else {
+        onHold.delete(actorId);
+      }
+    },
+
+    face(actorId, facing, t) {
+      const walker = walkers.get(actorId);
+      if (
+        walker === undefined ||
+        walker.held ||
+        !walker.wanders ||
+        walker.facing === facing
+      ) {
+        return;
+      }
+      walker.facing = facing;
+      if (walker.leg.kind === 'walk') {
+        // As `drop`: the next update turns it into a pause first.
+        walker.leg = {
+          kind: 'stop',
+          at: positionAt(walker.leg, t),
+          untilT: Infinity,
+        };
+      }
     },
   };
 }

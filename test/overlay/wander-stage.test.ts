@@ -4,9 +4,10 @@
  * tick steps and in which order, and where a display frame places and
  * faces the actors, and which one it says is held (Story 4.4); the
  * `proximity` events (Story 4.5) each tick adds after its own, from the
- * actors' hitboxes and `near` boxes × 大小, mirrored as they face; and
+ * actors' hitboxes and `near` boxes × 大小, mirrored as they face;
  * `stage.fire` (Story 4.6): where it is fired from and at, with what, and
- * the `hit` events each tick adds after those.
+ * the `hit` events each tick adds after those; the packs' `hold` and
+ * `face` calls, and a pack's sandbox gone (Story 4.8).
  */
 import { describe, expect, it } from 'vitest';
 import { packLook, type PackLook } from '../../src/overlay/looks';
@@ -166,6 +167,8 @@ function setup(
   const steps: Step[] = [];
   const ticks: WorldTick[] = [];
   const positionsAt: number[] = [];
+  /** What the wanderer's `hold` and `face` got, in order. */
+  const told: unknown[][] = [];
   const placed = new Map<string, WorldPoint>([['a1', { x: 300, y: 700 }]]);
   const motions = new Map<string, FrameActorMotion>([
     ['a1', { moving: true, facing: 'right', held: false }],
@@ -186,6 +189,12 @@ function setup(
     grab: () => false,
     dragTo: () => {},
     drop: () => {},
+    hold: (...args) => {
+      told.push(['hold', ...args]);
+    },
+    face: (...args) => {
+      told.push(['face', ...args]);
+    },
   };
   let view = 'view' in options ? options.view : viewOf();
   let holding: string | undefined;
@@ -216,6 +225,7 @@ function setup(
     steps,
     ticks,
     positionsAt,
+    told,
     placed,
     motions,
     images,
@@ -863,5 +873,44 @@ describe('I/O matrix', () => {
     const none = setup({ view: undefined });
     none.stage.onCall(ALPHA, fire());
     expect(none.stage.placing().projectiles).toStrictEqual([]);
+  });
+});
+
+// Story 4.8: the pack host's onCall and onSandboxGone.
+describe('I/O matrix', () => {
+  it('轉向: a pack’s stage.hold and stage.face go to the wanderer, face with the world’s stage time now; stage.fire does not', () => {
+    const t = setup();
+
+    t.stage.onCall(ALPHA, { type: 'stage.hold', actorId: 'a1', on: true });
+    t.stage.onCall(ALPHA, {
+      type: 'stage.face',
+      actorId: 'a2',
+      direction: 'right',
+    });
+    t.stage.onCall(ALPHA, {
+      type: 'stage.fire',
+      actorId: 'a1',
+      from: { x: 0, y: 0 },
+      target: 'a2',
+      object: 'spark',
+    });
+
+    expect(t.told).toStrictEqual([
+      ['hold', 'a1', true],
+      ['face', 'a2', 'right', 1234],
+    ]);
+  });
+
+  it('沙盒沒了: every actor of that pack on stage is on hold no longer, and no other pack’s; nothing with no StageView yet', () => {
+    const t = setup();
+    t.stage.onSandboxGone(ALPHA);
+    expect(t.told).toStrictEqual([
+      ['hold', 'a1', false],
+      ['hold', 'a2', false],
+    ]);
+
+    const early = setup({ view: undefined });
+    early.stage.onSandboxGone(ALPHA);
+    expect(early.told).toStrictEqual([]);
   });
 });

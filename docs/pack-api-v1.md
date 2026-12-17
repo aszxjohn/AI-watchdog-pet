@@ -317,8 +317,9 @@ zip -r -X contract-pack.awpet contract-pack -x '*.DS_Store'
 - **出場：** 新角色出現在偏好格內、盡量離別的角色遠的地方，先停一段時間再開始走。
 - **`enabled` 關閉：** 角色停在出場的位置不動；走到一半才關，就停在當下的位置。
 - **暫停：** 系統睡眠、螢幕鎖定，或使用者從角色的右鍵選單或選單列／系統匣選「暫停」時，舞台時間停止，角色停在原處（使用者暫停時角色也會隱藏），恢復後從原處繼續。
-- **被捏起來：** 使用者在角色的 `hitbox` 上按下左鍵就把它捏起來（沒拖動也算），角色停止遊走、跟著游標移動（捏在哪裡就拎著哪裡），範圍跟遊走一樣，拖到邊上就停在邊上；被捏的角色畫在所有角色之上。放開左鍵時角色留在放下的位置，照平常先停一段時間，再從那裡繼續走（`enabled` 關閉的就停在那裡）。被捏住期間 `motion.moving` 是 `false`、面向不變（第 7 節）。
-- **面向：** 往右走面向右、往左走面向左；幾乎垂直地走或停下時保持原本的面向；一開始面向左。宣告 API 1.1 的包從 `frame` 的 `motion` 知道角色是否在走、面向哪邊、是否被捏起來，自己換圖（第 7 節）；宣告 1.0 的包看不到面向，由舞台替它左右鏡像（第 9 節）。
+- **被捏起來：** 使用者在角色的 `hitbox` 上按下左鍵就把它捏起來（沒拖動也算），角色停止遊走、跟著游標移動（捏在哪裡就拎著哪裡），範圍跟遊走一樣，拖到邊上就停在邊上；被捏的角色畫在所有角色之上。放開左鍵時角色留在放下的位置，照平常先停一段時間，再從那裡繼續走（`enabled` 關閉的，或被包用 `stage.hold` 停住的，就停在那裡）。被捏住期間 `motion.moving` 是 `false`、面向不變（第 7 節）。
+- **包請角色停下：** 包可以用 `stage.hold` 讓己方角色停在原地、之後再恢復遊走（8.2），例如坐下來工作時。使用者的設定與滑鼠優先：被捏著的角色跟著游標，`enabled` 關閉的角色本來就停著，`stage.hold(actorId, false)` 不會讓它走起來。
+- **面向：** 往右走面向右、往左走面向左；幾乎垂直地走或停下時保持原本的面向；一開始面向左。包也可以用 `stage.face` 讓己方角色轉向（8.2）。宣告 API 1.1 的包從 `frame` 的 `motion` 知道角色是否在走、面向哪邊、是否被捏起來，自己換圖（第 7 節）；宣告 1.0 的包看不到面向，由舞台替它左右鏡像（第 9 節）。
 
 使用者可以在面板的角色編輯頁逐角色調整 `scale`、`inPool`、`badges`（例如關掉名牌與標記）與 `wander` 的四個欄位（是否遊走、偏好區域、活動量、速度），每個欄位各自顯示值的來源，也可以各自還原成 manifest 的 `defaults` 或舞台預設；調整值只存在舞台的設定裡，不寫進角色包，也不會傳給包。使用者存過的 `scale` 一律算使用者的設定，即使當時剛好等於 `defaults.scale`；`wander` 各欄只有改成跟目前值不同時才會存，存了之後算使用者的設定。之後包的新版本改了 `defaults`，這些存過的欄位仍照使用者存的值，直到使用者按該欄的「還原預設」。`wander` 逐欄合併：使用者只改了速度時，其他欄位仍照 manifest 的 `defaults` 與舞台預設。這些欄位一樣可以用編輯頁的「在畫面上預覽」（示範模式）先看效果，草稿會即時套用在預覽角色上。
 
@@ -414,7 +415,7 @@ zip -r -X contract-pack.awpet contract-pack -x '*.DS_Store'
 - `t`：舞台時間，毫秒，≥ 0。這是包**唯一**的時鐘。
 - `dt`：與上一個 `frame` 相隔的毫秒數，≥ 0。
 - `actors[]`：己方每個 actor 一筆 `{ actorId, state }`；包宣告 API 1.1 以上時再加 `motion`。
-  - `motion`（1.1）：`{ moving, facing, held }`，跟舞台這個 tick 畫角色的位置一致（5.1 的遊走）。`moving` 是角色是否正在走（`true` 或 `false`）；`facing` 是 `left` 或 `right`，往右走時是 `right`、往左走時是 `left`，幾乎垂直地走或停下時保持原值，一開始是 `left`；`held` 是角色是否正被使用者用滑鼠捏著（`true` 或 `false`），只代表被使用者的滑鼠捏著，跟 `stage.hold`（8.2，包讓自己的角色停住）無關；捏著時 `moving` 一定是 `false`、`facing` 不變。舞台還沒替角色找到位置時送 `{ moving: false, facing: 'left', held: false }`。包依 `motion` 選動畫格與面向，不要自己計時位移，也拿不到座標。
+  - `motion`（1.1）：`{ moving, facing, held }`，跟舞台這個 tick 畫角色的位置一致（5.1 的遊走）。`moving` 是角色是否正在走（`true` 或 `false`）；`facing` 是 `left` 或 `right`，往右走時是 `right`、往左走時是 `left`，幾乎垂直地走或停下時保持原值，一開始是 `left`，包用 `stage.face`（8.2）轉向後，通常下一則 `frame` 就是新的方向。兩個例外：在 `init` 或 `spawn` 裡呼叫時，同一個 tick 的 `frame` 已經一起送出，所以再晚一則（`stage.hold` 與 `moving` 也是）；沒被 `stage.hold` 停住的角色剛好在那個 tick 開始走時，以走的方向為準；`held` 是角色是否正被使用者用滑鼠捏著（`true` 或 `false`），只代表被使用者的滑鼠捏著，跟 `stage.hold`（8.2，包讓自己的角色停住）無關（被 `stage.hold` 停住時只是 `moving` 為 `false`）；捏著時 `moving` 一定是 `false`、`facing` 不變。舞台還沒替角色找到位置時送 `{ moving: false, facing: 'left', held: false }`。包依 `motion` 選動畫格與面向，不要自己計時位移，也拿不到座標。
   - 只有 `frame` 帶 `motion`；`init`、`spawn` 不帶。宣告 1.0 的包收不到 `motion`，面向由舞台鏡像（第 9 節）。
 - `events[]`：上一則 `frame` 之後的事件，包括這包被跳過的 tick 裡發生的（見 8.3）。一則 `frame` 最多帶 256 則事件，超過時只留最新的、從最舊的開始丟（例如這包很久沒回 `frame`，或很多角色同時互相靠近），所以 `leave`、`grab` 的 `end`、`proximity` 的 `end`、`hit`、`state-broadcast` 都可能收不到。v1.0 只有 `{ type: 'enter', actorId }` 與 `{ type: 'leave', actorId }`，代表任何一包的 actor 進場或離場。session 換角色時舞台會給它新的 `actorId`，所以換角色就是同一個 tick 裡有新 actor 的 `enter` 與舊 actor 的 `leave`。但每個 tick 都是先送全部的 `enter`、再送全部的 `leave`，其中可能有不相關的進場與離場，所以不能用來配對「誰換成了誰」。
   - `grab`（1.1）：`{ type: 'grab', actorId, phase }`，`phase` 是 `begin`（使用者在角色上按下左鍵把它捏起來，沒拖動也算）或 `end`（放開）。任何一包的 actor 被捏都會送，送給所有有 actor 而且宣告 API 1.1 以上的包，在下一則 `frame` 送達，排在同一個 tick 的 `enter`、`leave` 之後。舞台對每個 `begin` 都會送一個 `end`（因為上面的 256 則上限被丟掉的除外）：角色在被捏住時離場，也會送 `end`（排在它的 `leave` 之後）。但包在捏住的中途才開始（`init` 不補發歷史，沙盒重建後也是），可能只收到 `end` 而沒有 `begin`，第一則 `frame` 的 `motion.held` 也可能已經是 `true`；包沒有己方 actor 的期間收不到事件，可能漏掉別包角色的 `end`。所以己方角色是否被捏著，以 `motion.held` 為準。同一個 tick 內按下又放開時，`begin` 與 `end` 會在同一則 `frame` 送達，那時 `held` 已經是 `false`；要對每一次捏起來都有反應，請看 `grab` 事件，不要只看 `held`。宣告 1.0 的包收不到 `grab`，它的角色一樣可以被捏起來。包永遠收不到原始的滑鼠事件，也不知道角色被拖到哪裡；自己的角色被捏住時，`motion.held` 也是 `true`。
@@ -588,10 +589,8 @@ if (busy) {
 | `stage.canvas(actorId, width, height)` | 只限 `advancedBitmap` 的角色：取得這個 actor 的畫布的 2d context（見下） |
 | `stage.snapshot(actorId)` | 把這個 actor 的畫布內容變成 `ImageBitmap`，放進 `bitmap` 指令送出（見下） |
 | `stage.fire(fromActorId, { from, object, angle, target })` | 讓己方角色丟出一個直線飛的東西，打中別的角色時送 `hit` 事件；只有 `from` 必填（見下） |
-| `stage.hold(actorId, on)` | 讓己方角色停在原地或恢復遊走 |
-| `stage.face(actorId, 'left' \| 'right')` | 讓己方角色轉向 |
-
-`hold`、`face` 的行為目前的舞台**還沒實作**：呼叫會被檢查，但角色不會有任何變化。在實作之前不要依賴它們。
+| `stage.hold(actorId, on)` | 讓己方角色停在原地（`true`）或恢復遊走（`false`），見下 |
+| `stage.face(actorId, 'left' \| 'right')` | 讓己方角色轉向，走到一半時會先停下，見下 |
 
 **`stage.fire`、`stage.hold`、`stage.face` 的參數（定案）：** 參數也照 8.1「送出的是抄本」的規則，在呼叫的當下抄成純資料再送出（`stage.fire` 只取第二個參數的 `from`、`object`、`angle`、`target`，其他欄位忽略）。以下情況當場丟 `TypeError`，什麼都不送出：
 
@@ -643,6 +642,17 @@ for (const event of message.events) {
 - **不會發射的情況：** 沒帶 `from`（或根本沒有第二個參數）、`from` 的 `x`、`y` 不是有限的數字或有多的欄位、`object` 不是字串、`target` 不是 `actorId` 的格式（1～64 字元的字串）、`angle` 不是有限的數字。`target: null`、`object: null` 也是格式錯，不等於沒寫。這些都是整次呼叫丟棄，並記錄包 id 與 `invalid`；`fromActorId` 不是己方的 actor 時記 `not-own-actor`。`stage.fire` 沒有回傳值，包不會知道有沒有發射出去。舞台還沒替角色找到位置時也不發射，這種不記錄。
 - **宣告 1.0 的包：** 也可以發射，`from`、`angle` 與 `projectiles` 的兩種寫法都能用；`from` 一樣必填，只寫 `{ target, object }` 的舊寫法會被丟棄。它的角色一樣會被打中，但它收不到 `hit`。請照角色**面向左**來寫 `from` 與 `angle`（往前是 180）：角色面向右時，舞台把這兩個跟著畫面左右翻（第 9 節）。宣告 1.1 的包舞台不翻，由包依 `motion.facing` 自己給，如上面的範例。
 
+**`stage.hold` 與 `stage.face`（定案）：** 宣告 1.0 的包也能用。只對己方角色有效，`actorId` 是別包的角色時整則丟棄並記錄包 id。兩個都不給座標，也不能指定位置。
+
+- **優先順序：** 被使用者捏著 > 使用者關掉「是否遊走」（`wander.enabled` 的有效值是 `false`，包自己在 `defaults` 關掉的也算） > 包的 `stage.hold` > 遊走。想讓角色站著不走、又能轉向，請讓遊走維持開啟，改用 `stage.hold(actorId, true)`。
+- **`stage.hold(actorId, true)`：** 角色從下一個 tick 起停在當下的位置，直到 `stage.hold(actorId, false)`。停住的角色被使用者拖走，就停在放下的地方。
+- **`stage.hold(actorId, false)`：** 被 `hold` 停住的角色照平常先停一段時間（5.1 的 `activity`），再從原地走，不會馬上動。沒被停住的角色照原樣繼續，不會因此停下。
+- **舞台記得最後一次的 `hold`：** 角色被捏著、或使用者關掉遊走時呼叫也會記住，只是當下看不出效果；等使用者放開角色或重新打開遊走，就照最後一次的走。重複呼叫同一個值跟呼叫一次一樣。
+- **`stage.face`：** 站著的角色馬上轉向，位置不變。走路中的角色（幾乎垂直地走也算）被轉到目前沒面向的那一邊時，會就地停下、轉過去，照平常先停一段時間再走（角色不會倒退走）；本來就面向那邊的，沒有變化。角色被捏著、使用者關掉遊走，或舞台還沒替角色找到位置時沒有效果，事後也不補轉（`hold` 在這些時候都會記住）。要固定面向的 1.1 包，等使用者放下角色、`motion.held` 變回 `false` 後再呼叫一次 `stage.face`；宣告 1.0 的包收不到 `motion`，做不到這點。
+- **面向不會鎖住：** 角色之後自己走起來，面向就照走的方向（5.1）。要固定面向，先 `stage.hold(actorId, true)` 再 `stage.face`。
+- **只在狀態改變時呼叫：** 例如進入某個狀態時 `hold(true)`、離開時 `hold(false)`。不要每一格都呼叫 `stage.face`：角色每次往另一邊走都會被叫停，而且這些呼叫跟 `draw` 共用每包的訊息頻率（8.4）。
+- **沙盒重建後要重新呼叫：** 包的沙盒沒了（執行失敗、換版本、移除）時，它停住的角色全部恢復遊走，因為新的沙盒不知道舊的說過什麼。收到 `init` 後，該停住的角色請再 `hold` 一次。角色離場時，它的 `hold` 也跟著消失。
+
 **`stage.canvas` 與 `stage.snapshot`（定案）：**
 
 - `stage.canvas(actorId, width, height)` 回傳這個 actor 專用畫布的 2d context。第一次呼叫時建立畫布；之後尺寸一樣就回傳同一個 context，尺寸不同就改成新尺寸。改尺寸會清空畫布，也會把 2d 的狀態（transform、`fillStyle`、`font` 等）重設成預設值，改完要重新設定。`width`、`height` 是 1～512 的整數，單位是像素。
@@ -683,7 +693,7 @@ for (const event of message.events) {
 
 失敗時，舞台會這樣處理：
 
-1. 移除這包的沙盒，它的角色不論狀態都改演佔位（3.2 的外觀），並回報執行失敗。
+1. 移除這包的沙盒，它的角色不論狀態都改演佔位（3.2 的外觀），被 `stage.hold` 停住的恢復遊走（8.2），並回報執行失敗。
 2. 前 3 次失敗：自動重建沙盒，保留原本的 `actorId`，重新送 `init`（現場所有 actor）。重建的沙盒開機期間，角色仍演佔位，直到它回第一則有效的 `draw`。
 3. 次數以同一包的同一個版本、在本次執行中計算（開機失敗也算一次）。第 4 次失敗起不再重建，並把這個版本標為失敗：
    - 它等同沒有上場：離開池子，畫面上它的角色立刻換成池子裡的其他角色（新的 `actorId`）；池子沒有別的角色時，角色收回，session 仍留在清單。「上場」的勾選與設定都不變。
@@ -759,4 +769,4 @@ for (const event of message.events) {
 - **handlers：** 哪些處理函式必須提供，以及 `handlers` 有不認得的鍵時怎麼處理。範例包六種都有寫，鍵也只用訊息名稱。
 - **沙盒：** `sandboxIdleMs` 的時間數值。
 
-已定案、移到正文的：佔位時 `frame` 送的狀態（原狀態）、佔位的範圍與滑鼠（都在 3.2）；`drawTimeoutMs` 與心跳逾時的數值、超過上限何時算執行失敗（8.1、8.4）；`draw` 漏掉己方 actor 的處理、sprite 的座標與像素換算、spritesheet JSON 的欄位、粒子 preset 的清單與 `params`、發射器與粒子數的上限、`bitmap` 的上限與規則（都在 8.1）；`stage.canvas`、`stage.snapshot` 的呼叫方式與 `stage.fire` 的欄位與行為（8.2）。圖片格式也已定案：v1.0 只收 PNG（第 1 節）。
+已定案、移到正文的：佔位時 `frame` 送的狀態（原狀態）、佔位的範圍與滑鼠（都在 3.2）；`drawTimeoutMs` 與心跳逾時的數值、超過上限何時算執行失敗（8.1、8.4）；`draw` 漏掉己方 actor 的處理、sprite 的座標與像素換算、spritesheet JSON 的欄位、粒子 preset 的清單與 `params`、發射器與粒子數的上限、`bitmap` 的上限與規則（都在 8.1）；`stage.canvas` 與 `stage.snapshot` 的呼叫方式、`stage.fire` 的欄位與行為、`stage.hold` 與 `stage.face` 的行為（都在 8.2）。圖片格式也已定案：v1.0 只收 PNG（第 1 節）。

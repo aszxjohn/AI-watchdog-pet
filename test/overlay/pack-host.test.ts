@@ -135,6 +135,11 @@ function setup(
   const order: string[] = [];
   const frames: FakeFrame[] = [];
   const calls: unknown[][] = [];
+  /**
+   * The packs `onSandboxGone` told of, in order, each with how many times
+   * an entry had been asked for by then (Story 4.8).
+   */
+  const gone: [packId: string, requests: number][] = [];
   /** What `packs:runtime-failed` was called with, in order (Story 3.9). */
   const failures: PackRuntimeFailure[] = [];
   const consoleErrors: string[] = [];
@@ -207,6 +212,9 @@ function setup(
     onCall: (packId, call) => {
       calls.push([packId, call]);
     },
+    onSandboxGone: (packId) => {
+      gone.push([packId, requests.length]);
+    },
     logError: (message) => {
       consoleErrors.push(message);
     },
@@ -220,6 +228,7 @@ function setup(
     order,
     frames,
     calls,
+    gone,
     failures,
     consoleErrors,
   };
@@ -1303,6 +1312,64 @@ describe('I/O matrix', () => {
 interface HandedPort {
   postMessage(message: unknown): void;
 }
+
+// Story 4.8: what a pack's hold and face last, and whose actors they take.
+describe('I/O matrix', () => {
+  it('沙盒沒了: a sandbox that failed is told gone at once, before the one that replaces it is built; a call still coming from it goes nowhere', async () => {
+    const t = setup();
+    await showReady(t, [actor('a1', ALPHA), actor('b1', BRAVO)]);
+    expect(t.gone).toStrictEqual([]);
+
+    t.frames[0]?.handlers.onWorkerError();
+
+    expect(t.frames[0]?.removed).toBe(true);
+    expect(t.gone).toStrictEqual([[ALPHA, 2]]);
+    t.frames[0]?.handlers.onMessage({
+      type: 'stage.hold',
+      actorId: 'a1',
+      on: true,
+    });
+    expect(t.calls).toStrictEqual([]);
+    await settle();
+    expect(t.requests).toStrictEqual([[ALPHA], [BRAVO], [ALPHA]]);
+    expect(t.gone).toHaveLength(1);
+  });
+
+  it('沙盒沒了: a sandbox of the old version is told gone before one for the new version is built', async () => {
+    const t = setup();
+    await showReady(t, [actor('a1', ALPHA)]);
+
+    t.host.onView(
+      view([actor('a1', ALPHA)], [{ ...stagePack(ALPHA), version: '1.1.0' }]),
+    );
+
+    expect(t.gone).toStrictEqual([[ALPHA, 1]]);
+    expect(t.requests).toStrictEqual([[ALPHA], [ALPHA]]);
+  });
+
+  it('不是自己的角色: stage.hold or stage.face with another pack’s actor is dropped whole, with one line naming the pack', async () => {
+    for (const call of [
+      { type: 'stage.hold', actorId: 'b1', on: true },
+      { type: 'stage.face', actorId: 'b1', direction: 'right' },
+    ]) {
+      const t = setup();
+      await showReady(t, [actor('a1', ALPHA), actor('b1', BRAVO)]);
+      t.logs.length = 0;
+
+      t.frames[0]?.handlers.onMessage(call);
+
+      expect(t.calls).toStrictEqual([]);
+      expect(t.logs).toStrictEqual([
+        {
+          kind: 'messages-dropped',
+          packId: ALPHA,
+          reason: 'not-own-actor',
+          count: 1,
+        },
+      ]);
+    }
+  });
+});
 
 describe('a pack updated while its actors stay', () => {
   it('its sandbox of the old version goes at once and one for the new version is built', async () => {

@@ -36,6 +36,11 @@
  *   placed), and says which one the user holds (Story 4.4, grab.ts's
  *   `held`), which renderer/scene.ts draws on top, and where what is in
  *   flight is at that time too.
+ * - The packs' `stage.hold` and `stage.face` calls (Story 4.8), already
+ *   checked by the pack host (an actor of the pack's own), go to the
+ *   wanderer. A pack's sandbox gone, its actors on StageView's stage are
+ *   on hold no longer: the one built next does not know what the last one
+ *   asked for.
  */
 import {
   type FrameEvent,
@@ -45,6 +50,7 @@ import {
 import type { StageView } from '../../shared/stage-view';
 import type { PackLook } from '../looks';
 import type { PackHost } from '../pack-host/host';
+import { actorsByPack } from '../pack-host/rules';
 import {
   mirrorBox,
   mirrorPoint,
@@ -101,8 +107,9 @@ export interface WanderStage {
   /** The world's `onTick`. */
   onTick(tick: WorldTick): void;
   /**
-   * The pack host's `onCall`: `call`, from one of `packId`'s actors. Only
-   * `stage.fire` does anything.
+   * The pack host's `onCall`: `call`, from one of `packId`'s actors. Its
+   * `stage.fire` is fired; its `stage.hold` and `stage.face` act on its
+   * actor; any other call does nothing here.
    */
   onCall(packId: string, call: StageCall): void;
   /**
@@ -111,6 +118,8 @@ export interface WanderStage {
    */
   placing(): Required<Pick<SceneInput, 'place' | 'facing' | 'projectiles'>> &
     Pick<SceneInput, 'held'>;
+  /** The pack host's `onSandboxGone`: the pack's actors are on hold no longer. */
+  onSandboxGone(packId: string): void;
 }
 
 export function createWanderStage({
@@ -210,6 +219,14 @@ export function createWanderStage({
     },
 
     onCall(packId, call) {
+      if (call.type === 'stage.hold') {
+        wanderer.hold(call.actorId, call.on);
+        return;
+      }
+      if (call.type === 'stage.face') {
+        wanderer.face(call.actorId, call.direction, time());
+        return;
+      }
       const current = view();
       if (call.type !== 'stage.fire' || current === undefined) {
         return;
@@ -270,6 +287,13 @@ export function createWanderStage({
         held: held(),
         projectiles: projectiles.flying(time()),
       };
+    },
+
+    onSandboxGone(packId) {
+      const own = actorsByPack(view()?.actors ?? []).get(packId) ?? [];
+      for (const actorId of own) {
+        wanderer.hold(actorId, false);
+      }
     },
   };
 }

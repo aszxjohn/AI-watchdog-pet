@@ -426,13 +426,13 @@ function probeHandlers(frame: string): string {
 
 /**
  * A probe entry that tries nothing and reports nothing: its factory only
- * returns the handlers, with `frame` (a function expression's source,
- * HEALTHY_FRAME, CRASHING_FRAME or STUCK_FRAME) as the `frame` handler.
- * ASCII only, no `import(`, `eval(` or `require(`, so the import check
- * takes it.
+ * returns the handlers, with `frame` (the source of an expression for a
+ * function: HEALTHY_FRAME, CRASHING_FRAME, STUCK_FRAME or a test's own,
+ * which may use `stage`) as the `frame` handler. ASCII only, no `import(`,
+ * `eval(` or `require(`, so the import check takes it.
  */
 export function probeEntryWithFrame(frame: string): string {
-  return `(function () {
+  return `(function (stage) {
   'use strict';
 ${probeHandlers(frame)}
 })
@@ -442,20 +442,25 @@ ${probeHandlers(frame)}
 /**
  * Writes the probe pack at `version` to
  * `<dir>/sandbox-probe-<version>.awpet`: the contract test pack
- * (test/helpers/awpet.ts) under the probe's id and that version. Its entry
- * is `entry`: the escape probe aimed at a probe server (probeEntrySource),
- * or an entry's source (probeEntryWithFrame).
+ * (test/helpers/awpet.ts) under the probe's id and that version, declaring
+ * `apiVersion` (the contract pack's 1.0 by default). Its entry is `entry`:
+ * the escape probe aimed at a probe server (probeEntrySource), or an
+ * entry's source (probeEntryWithFrame).
  */
 export async function writeProbePack(
   dir: string,
   entry: ProbeServer | string,
   version = '1.0.0',
+  apiVersion?: '1.1',
 ): Promise<string> {
   const files: Map<string, Buffer | string> = contractPackFiles();
   const manifest = contractManifest();
   manifest.id = PROBE_PACK_ID;
   manifest.name = 'Sandbox probe';
   manifest.version = version;
+  if (apiVersion !== undefined) {
+    manifest.apiVersion = apiVersion;
+  }
   files.set('manifest.json', manifestBytes(manifest));
   files.set(
     String(manifest.entry),

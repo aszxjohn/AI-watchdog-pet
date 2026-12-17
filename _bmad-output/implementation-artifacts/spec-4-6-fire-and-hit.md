@@ -2,7 +2,7 @@
 title: 'Story 4.6 發射物件與被擊中'
 type: 'feature'
 created: '2026-12-16'
-status: 'in-review'
+status: 'done'
 baseline_commit: 'b1ab482c831ebf8b1c2c8c9bf71603931067ea83'
 route: 'dispatch'
 review_loop_iteration: 0
