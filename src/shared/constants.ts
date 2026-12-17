@@ -177,6 +177,10 @@ export const BAD_LINE_STREAK_DEGRADED = 20;
  * removed while running), its adapter checks for it this often; once it is
  * there again, the adapter watches it and replays it as at start. A file
  * watcher does not report a removed folder coming back.
+ *
+ * Also how long after its watcher failed (reported an error, or could not
+ * start) an adapter starts a new one in its place, again and again until
+ * one works.
  */
 export const RECORDS_FOLDER_RECHECK_MS = 30_000;
 

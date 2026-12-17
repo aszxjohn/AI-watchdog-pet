@@ -87,3 +87,4 @@
 - 補充出處（4.4 審查）：RP-14 再現（spec-4-4-grab-drag VG、BH：overlay `main.ts` 的滑鼠監聽、`event.buttons`、`grab.onView` 接線沒有測試跑到，repo 也沒有驅動滑鼠的 e2e）；RP-25 再現（同 BH：`docs/pack-api-v1.md` 3.3 節前後順序沒跟著改、`grab` 段落把舞台送出的配對寫成包一定收得到）。
 - 補充出處（4.5 審查）：RP-16 再現（spec-4-5-enter-leave-proximity-broadcast VG1、VG2：碰撞測試所有框的 y 都相同，拿掉上下方向的比較仍全過；假的 wanderer 不看 `t`，用錯時間取位置也全過）；RP-25 再現（同 BH、ECH：`docs/pack-api-v1.md` 保證「每個 begin 都有 end」，沒提每則 `frame` 的事件上限）；RP-26 再現（同 BH：架構 AD-18 與 `epics.md` 仍寫舊設計，已記 deferred-work）。
 - 補充出處（4.10 審查）：RP-16 再現（spec-4-10-state-broadcast VG1、BH1：「每個 tick 只算一次、每個 1.1 包都收到」的測試只有一包宣告 1.1，改成每個沙盒各算一次仍會全過；收件者是「所有包」的功能，測試至少要有兩個收得到的包）；RP-25 再現（同 ECH、BH：`docs/pack-api-v1.md` 新增第 7 節的說明時，3.2 的 `fallback`、2.1 的 `apiVersion` 沒跟著改，也沒寫查不到 `actorId` 時怎麼辦）。
+- 補充出處（Epic 2 B7 審查）：RP-07、RP-22 再現（spec-epic-2-b7-adapter-cleanup E1、E2：補讀只掛在監看器的 `ready`，實測 chokidar 掃描中遇到 EMFILE 只送 `error`、永遠不 `ready`；等外部回呼才做的事要有不等它的路）；RP-03（同 B2：資料夾消失再回來，監看器錯誤沒清）；RP-25（同 B11、VO2：抽共用後檔頭說明與測試註解沒跟著改）。

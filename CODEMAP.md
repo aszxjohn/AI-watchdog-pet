@@ -37,14 +37,14 @@ Covers src/, the non-test helpers under test/, and scripts/. Grep this file befo
 
 - `src/main/detection/adapters/claude-code/claude-code.ts` — the Claude Code adapter, transcript half (Story 2.4). — exports: ClaudeCodeAdapterOptions, createClaudeCodeAdapter
 - `src/main/detection/adapters/claude-code/paths.ts` — which files under Claude Code's projects folder are transcripts (Story 2.4). — exports: WATCH_DEPTH, TranscriptPath, transcriptAt, isSessionFolder, isSessionTranscript, subagentsFolder, isSubagentTranscript, shouldWatch
-- `src/main/detection/adapters/claude-code/translate.ts` — one Claude Code transcript record in, the shared events it stands for out (Story 2.4). — exports: INTERRUPT_TEXTS, TranscriptKind, NameSource, TranscriptState, NEW_TRANSCRIPT, RecordContext, Translation, translateRecord, currentNameEvent
+- `src/main/detection/adapters/claude-code/translate.ts` — one Claude Code transcript record in, the shared events it stands for out (Story 2.4). — exports: INTERRUPT_TEXTS, TranscriptKind, Transcript, RecordContext, NameSource, TranscriptState, NEW_TRANSCRIPT, translateRecord, currentNameEvent
 
 ## src/main/detection/adapters/cursor
 
 - `src/main/detection/adapters/cursor/cursor.ts` — the Cursor adapter (Story 2.7). — exports: CursorAdapterOptions, createCursorAdapter
 - `src/main/detection/adapters/cursor/paths.ts` — which files under Cursor's projects folder (`~/.cursor/projects`, the root) are agent transcripts (Story 2.7). — exports: WATCH_DEPTH, TranscriptPath, isSubagentTranscript, sessionTranscriptName, TRANSCRIPTS_FOLDER, SUBAGENTS_FOLDER, transcriptAt, shouldWatch
 - `src/main/detection/adapters/cursor/project-name.ts` — a Cursor session's display name, from its project folder's name under `~/.cursor/projects`, the slug (Story 2.7). — exports: NAME_SEPARATORS, PROJECT_NAME_MAX_STATS, StatPath, findProjectFolder, createProjectNames
-- `src/main/detection/adapters/cursor/translate.ts` — one Cursor agent transcript record in, the shared events it stands for out (Story 2.7). — exports: USER_ABORTED, TURN_ENDED, TranscriptKind, TranscriptState, NEW_TRANSCRIPT, RecordContext, Translation, toolUsesOf, endedInError, translateRecord, currentNameEvent
+- `src/main/detection/adapters/cursor/translate.ts` — one Cursor agent transcript record in, the shared events it stands for out (Story 2.7). — exports: USER_ABORTED, TURN_ENDED, TranscriptKind, Transcript, RecordContext, TranscriptState, NEW_TRANSCRIPT, toolUsesOf, endedInError, translateRecord, currentNameEvent
 
 ## src/main/detection/adapters/demo
 
@@ -54,14 +54,25 @@ Covers src/, the non-test helpers under test/, and scripts/. Grep this file befo
 
 - `src/main/detection/adapters/gemini/gemini.ts` — the Gemini CLI adapter (Story 2.6). — exports: GeminiAdapterOptions, createGeminiAdapter
 - `src/main/detection/adapters/gemini/paths.ts` — which files under Gemini CLI's temporary folder (`~/.gemini/tmp`, the root) are chat logs (Story 2.6). — exports: WATCH_DEPTH, ChatPath, isSessionLog, isSubagentLog, chatAt, shouldWatch
-- `src/main/detection/adapters/gemini/translate.ts` — one Gemini CLI chat log record in, the shared events it stands for out (Story 2.6). — exports: REQUEST_CANCELLED, PENDING_TOOL, ChatKind, ChatState, NEW_CHAT, RecordContext, Translation, headerSessionId, startChat, hasText, isFunctionResponse, translateRecord, currentNameEvent
+- `src/main/detection/adapters/gemini/translate.ts` — one Gemini CLI chat log record in, the shared events it stands for out (Story 2.6). — exports: REQUEST_CANCELLED, PENDING_TOOL, ChatKind, ChatLog, RecordContext, ChatState, NEW_CHAT, headerSessionId, startChat, hasText, isFunctionResponse, translateRecord, currentNameEvent
 
 ## src/main/detection/adapters/jsonl
 
-- `src/main/detection/adapters/jsonl/log-adapter.ts` — the part of an adapter that follows an AI tool's transcripts, JSON Lines files the tool appends records to, under one records folder (Story 2.4; shared since S… — exports: ReadFacts, ReadContext, RecordTranslation, ScanGroup, ReadGate, JsonlLogAdapterOptions, createJsonlLogAdapter
-- `src/main/detection/adapters/jsonl/read.ts` — reading a transcript file a piece at a time (Story 2.4; shared since Story 2.6), read-only. — exports: TranscriptStats, TranscriptDirent, TranscriptFs, LineCarry, NO_CARRY, tailRead, splitLines, readRange
-- `src/main/detection/adapters/jsonl/records.ts` — reading one line of a transcript as a record, and the record fields whose reading does not depend on the source's format (Story 2.4; shared since Story 2.6). — exports: Fields, isObject, timestampOf, displayNameOf, folderNameOf, parseRecordLine
-- `src/main/detection/adapters/jsonl/watcher.ts` — following a records folder for changes (Story 2.4; shared since Story 2.6). — exports: WatchHandlers, TranscriptWatcher, WatchedStats, WatchOptions, WatchTranscripts, watchWithChokidar, partsBelow, WatchedKind, shouldFollow
+- `src/main/detection/adapters/jsonl/events.ts` — what every event translated from a transcript's record carries, whatever the source (shared since the Epic 2 cleanup, B7). — exports: commonFields, CommonFields
+- `src/main/detection/adapters/jsonl/health.ts` — the health of an adapter that follows transcripts, and what it is made of. — exports: HealthTracker, createHealthTracker
+- `src/main/detection/adapters/jsonl/line-hashes.ts` — telling the lines of a transcript read before from new ones once it got smaller (`rereadShrunk`, Story 2.7: a source whose tool may write a transcript anew, wh… — exports: LineHashes, startHashes, matchAgain, readBefore
+- `src/main/detection/adapters/jsonl/log-adapter.ts` — the part of an adapter that follows an AI tool's transcripts, JSON Lines files the tool appends records to, under one records folder (Story 2.4; shared since S… — exports: createJsonlLogAdapter
+- `src/main/detection/adapters/jsonl/read-plan.ts` — which parts of a transcript are read now, and whether what is in them is replayed. — exports: ReadPosition, ReadSegment, ReadPlan, ReadPlanInput, planRead
+- `src/main/detection/adapters/jsonl/read-segments.ts` — reading the segments ./read-plan names of an open transcript, one after the other, and translating their lines into shared events. — exports: SegmentsRead, SegmentReaderHost, ReadSegments, createSegmentReader
+- `src/main/detection/adapters/jsonl/read.ts` — reading a transcript file a piece at a time, and finding transcripts (Story 2.4; shared since Story 2.6), read-only. — exports: TranscriptStats, TranscriptDirent, TranscriptFs, LineCarry, NO_CARRY, tailRead, splitLines, readRange, firstLine, listFolder, statsOf, realFolder
+- `src/main/detection/adapters/jsonl/reader.ts` — the transcripts an adapter follows and reading them (Story 2.4; shared since Story 2.6). — exports: ReadReason, ReaderHost, TranscriptReader, createTranscriptReader
+- `src/main/detection/adapters/jsonl/records.ts` — reading one line of a transcript as a record, and the record fields whose reading does not depend on the source's format (Story 2.4; shared since Story 2.6). — exports: Fields, isObject, timestampOf, idOf, displayNameOf, folderNameOf, parseRecordLine
+- `src/main/detection/adapters/jsonl/scan.ts` — the transcripts under the records folder, as the source's scan lists them, with their stats. — exports: Found, FoundGroup, scanTranscripts, recentOf
+- `src/main/detection/adapters/jsonl/source-calls.ts` — the adapter's run log lines, and calling the callbacks the source handed in, which may throw (see ./source for what the adapter does then; Story 2.6). — exports: AdapterLog, createAdapterLog, CallSource, createCallSource
+- `src/main/detection/adapters/jsonl/source.ts` — what a source hands the shared JSON Lines adapter (./log-adapter) as its own (Story 2.4; shared since Story 2.6): which files are transcripts and what each one… — exports: ReadFacts, ReadContext, RecordTranslation, ListFolder, ScanGroup, ReadGate, JsonlLogAdapterOptions
+- `src/main/detection/adapters/jsonl/subagents.ts` — for the sources whose subagents write transcripts of their own, next to their session's (shared since the Epic 2 cleanup, B7): the initial scan in two groups, … — exports: Entry, FolderEntries, ProjectTranscripts, transcriptsIn, scanProjects, createSubagentGate
+- `src/main/detection/adapters/jsonl/trailing-reads.ts` — reading a transcript once more a moment after a change of it was read (Story 2.6). — exports: TrailingReads, createTrailingReads
+- `src/main/detection/adapters/jsonl/watcher.ts` — following a records folder for changes (Story 2.4; shared since Story 2.6). — exports: WatchHandlers, TranscriptWatcher, WatchedStats, WatchOptions, WatchTranscripts, watchWithChokidar, CurrentWatcher, createCurrentWatcher, partsBelow, WatchedKind, shouldFollow
 
 ## src/main/ipc
 
@@ -98,9 +109,11 @@ Covers src/, the non-test helpers under test/, and scripts/. Grep this file befo
 
 ## src/main/persist
 
+- `src/main/persist/debounced-write.ts` — the delay main/settings and main/pool share between a change and writing their file (settings.json, assignments.json). — exports: DebouncedWrite, createDebouncedWrite
 - `src/main/persist/files.ts` — the file handling main/settings and main/pool share for the small JSON files each of them owns (settings.json, assignments.json). — exports: AtomicWriteFs, BrokenFileFs, writeFileAtomic, brokenBackupPath, renameBroken
-- `src/main/persist/migrate.ts` — Forward-only migrations of a versioned JSON file (AD-23), shared by main/settings and main/pool. — exports: FileMigration, FileMigrations, MigrationOutcome, isPlainObject, migrateFile
+- `src/main/persist/migrate.ts` — Forward-only migrations of a versioned JSON file (AD-23), which main/persist/versioned-file runs for main/settings, main/pool and main/packs. — exports: FileMigration, FileMigrations, MigrationOutcome, isPlainObject, migrateFile
 - `src/main/persist/quit.ts` — what main/settings and main/pool share for the app quit. — exports: flushOnQuit
+- `src/main/persist/versioned-file.ts` — reading one of the small versioned JSON files main/settings, main/pool and main/packs each own (settings.json, assignments.json, index.json). — exports: VersionedFileFs, VersionedFileOptions, VersionedFileRead, readVersionedFile
 
 ## src/main/pool
 
@@ -114,7 +127,7 @@ Covers src/, the non-test helpers under test/, and scripts/. Grep this file befo
 
 - `src/main/settings/characters.ts` — main/settings' characters (Story 3.6, AD-23): works out each character's effective parameters and fixed parameters and offers them to StageView as its `charact… — exports: CharactersListener, CharactersOptions, CharactersSource, createCharacters
 - `src/main/settings/ipc.ts` — exports: SETTINGS_RENDERERS, SettingsPatchBatch, registerSettingsHandlers
-- `src/main/settings/migrations.ts` — Forward-only migrations of settings.json (AD-23). — exports: isPlainObject, MigrationOutcome, SettingsMigration, SettingsMigrations, SETTINGS_MIGRATIONS, migrateSettings
+- `src/main/settings/migrations.ts` — Forward-only migrations of settings.json (AD-23). — exports: SettingsMigration, SettingsMigrations, SETTINGS_MIGRATIONS
 - `src/main/settings/store.ts` — main/settings (FR23, AD-23): the only owner and writer of settings.json. — exports: SettingsFs, SettingsStoreOptions, SettingsListener, SettingsStore, applySettingsOps, loadSettings
 
 ## src/main/stage-view
@@ -253,6 +266,7 @@ Covers src/, the non-test helpers under test/, and scripts/. Grep this file befo
 - `test/helpers/fake-bitmaps.ts` — Stand-ins for the browser's ImageBitmap and OffscreenCanvas (Story 3.6's last part), which Node does not have: — exports: FakeImageBitmap, stubImageBitmap, FakeCanvas, FakeOffscreenCanvas, fakeOffscreenCanvas
 - `test/helpers/fake-clock.ts` — A fake monotonic clock and wall clock, with fake timers on the monotonic one, for main/detection. — exports: MONO_START, WALL_START, FakeClock, fakeClock
 - `test/helpers/fake-electron.ts` — A stand-in for the electron APIs that src/main/ipc/*, src/main/stage-view and the preloads touch, wired together the way Electron is: — exports: listeners, rendererListeners, exposed, protocolHandlers, protocol, app, FakeWebContents, createFakeWebContents, sender, ipcMain, ipcRenderer, contextBridge, resetFakeElectron, rendererListenerCount
+- `test/helpers/fake-settings.ts` — main/settings as main/detection sees it: the default settings, which a test patches with set(), telling the listeners. — exports: fakeSettings
 - `test/helpers/jsonl-adapter.ts` — Helpers for testing an adapter built on the shared JSON Lines core (src/main/detection/adapters/jsonl; Story 2.6, moved here from the Claude Code adapter's tes… — exports: REAL_WATCH_WAIT_MS, REAL_WATCH_TEST_MS, readAll, fakeWatcher, filesUnder, fingerprintFiles, diagnose, startReal, stopReal, arrives
 - `test/helpers/manual-patch.ts` — A stand-in for the panels' `window.awp.settings.patch` whose replies the test hands out one by one, so it can look at a page's state while a patch is on its wa… — exports: PatchReply, manualPatch, manualCall
 - `test/helpers/sandbox-boot-check.cjs`

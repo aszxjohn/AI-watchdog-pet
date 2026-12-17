@@ -74,11 +74,11 @@ import {
   type AtomicWriteFs,
   type BrokenFileFs,
 } from '../persist/files';
+import type { FileMigrations } from '../persist/migrate';
 import {
-  isPlainObject,
-  migrateFile,
-  type FileMigrations,
-} from '../persist/migrate';
+  readVersionedFile,
+  type VersionedFileFs,
+} from '../persist/versioned-file';
 
 /** The index's file name inside the packs folder. */
 export const PACKS_INDEX_FILE = 'index.json';
@@ -134,8 +134,7 @@ export interface PacksDirEntry {
 }
 
 /** The parts of node:fs the store uses; tests inject failures. */
-export interface PacksFs extends AtomicWriteFs, BrokenFileFs {
-  readFileSync(file: string, encoding: 'utf8'): string;
+export interface PacksFs extends AtomicWriteFs, BrokenFileFs, VersionedFileFs {
   readdirSync(dir: string, options: { withFileTypes: true }): PacksDirEntry[];
   rmSync(target: string, options: { recursive: true; force: true }): void;
 }
@@ -325,60 +324,32 @@ export function loadPacks({
   }
 
   function load(): Loaded {
-    let text: string;
-    try {
-      text = fs.readFileSync(file, 'utf8');
-    } catch (error) {
-      const code = errorCode(error);
-      if (code === 'ENOENT') {
+    const read = readVersionedFile({ fs, file, schemaVersion, migrations });
+    switch (read.kind) {
+      case 'missing':
         log(`no ${PACKS_INDEX_FILE}; no packs installed`);
         return { entries: NO_PACKS, outcome: 'missing', canWrite: true };
-      }
-      log(
-        `cannot read ${PACKS_INDEX_FILE} (${code}); starting with no packs installed and not writing ${PACKS_INDEX_FILE} this run`,
-        'error',
-      );
-      return { entries: NO_PACKS, outcome: 'unreadable', canWrite: false };
+      case 'unreadable':
+        log(
+          `cannot read ${PACKS_INDEX_FILE} (${read.code}); starting with no packs installed and not writing ${PACKS_INDEX_FILE} this run`,
+          'error',
+        );
+        return { entries: NO_PACKS, outcome: 'unreadable', canWrite: false };
+      case 'broken':
+        return setAside(read.reason);
+      case 'usable':
+        if (read.migratedFrom !== undefined) {
+          log(
+            `migrated ${PACKS_INDEX_FILE} from schemaVersion ${read.migratedFrom} to ${schemaVersion}`,
+          );
+        }
+        return readContent(read.data);
     }
+  }
 
-    // An editor may have saved the file with a UTF-8 BOM; JSON.parse rejects it.
-    if (text.charCodeAt(0) === 0xfeff) {
-      text = text.slice(1);
-    }
-
-    let data: unknown;
-    try {
-      data = JSON.parse(text);
-    } catch {
-      // The SyntaxError message quotes the file, so it is not logged.
-      return setAside('not valid JSON');
-    }
-    if (!isPlainObject(data)) {
-      return setAside('not a JSON object');
-    }
-    if (!Object.hasOwn(data, 'schemaVersion')) {
-      return setAside('schemaVersion is missing');
-    }
-    const version = data.schemaVersion;
-    if (
-      typeof version !== 'number' ||
-      !Number.isSafeInteger(version) ||
-      version < 1
-    ) {
-      return setAside('schemaVersion is not a positive integer');
-    }
-    let content: Record<string, unknown> = data;
-    if (version !== schemaVersion) {
-      const migrated = migrateFile(data, version, schemaVersion, migrations);
-      if (!migrated.ok) {
-        return setAside(migrated.reason);
-      }
-      log(
-        `migrated ${PACKS_INDEX_FILE} from schemaVersion ${version} to ${schemaVersion}`,
-      );
-      content = migrated.data;
-    }
-    // The version is settled above; the shared schema checks the rest.
+  /** Reads the content of an index whose `schemaVersion` is current. */
+  function readContent(content: Record<string, unknown>): Loaded {
+    // readVersionedFile settled the version; the shared schema checks the rest.
     const parsed = packIndexFileSchema.safeParse({
       ...content,
       schemaVersion: PACKS_SCHEMA_VERSION,

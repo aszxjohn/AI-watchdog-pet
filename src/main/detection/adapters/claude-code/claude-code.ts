@@ -18,19 +18,21 @@
  * - the translation of a record, and the display name sent again after a
  *   read of a session's own transcript (./translate);
  * - a subagent's records count only once its session's own transcript has
- *   been read; until then they are skipped.
+ *   been read; until then they are skipped (../jsonl/subagents).
  *
  * Read-only: it opens only the transcripts ./paths names, to read. The log
  * gets codes and counts only, never a path or a record's content.
  */
-import path from 'node:path';
-import {
-  makeSessionKey,
-  type SessionKey,
-} from '../../../../shared/detection-events';
+import { makeSessionKey } from '../../../../shared/detection-events';
 import type { DetectionAdapter } from '../../adapter';
-import { createJsonlLogAdapter, type ScanGroup } from '../jsonl/log-adapter';
-import type { TranscriptDirent, TranscriptFs } from '../jsonl/read';
+import { createJsonlLogAdapter } from '../jsonl/log-adapter';
+import type { TranscriptFs } from '../jsonl/read';
+import type { ListFolder, ScanGroup } from '../jsonl/source';
+import {
+  createSubagentGate,
+  scanProjects,
+  transcriptsIn,
+} from '../jsonl/subagents';
 import type { WatchTranscripts } from '../jsonl/watcher';
 import {
   isSessionFolder,
@@ -44,7 +46,7 @@ import {
 import {
   currentNameEvent,
   NEW_TRANSCRIPT,
-  type TranscriptKind,
+  type Transcript,
   type TranscriptState,
   translateRecord,
 } from './translate';
@@ -58,13 +60,6 @@ export interface ClaudeCodeAdapterOptions {
   readonly fs?: TranscriptFs;
   /** Starts the watcher (default chokidar). */
   readonly watch?: WatchTranscripts;
-}
-
-/** A transcript: its kind and the session it speaks for. */
-interface Transcript {
-  readonly kind: TranscriptKind;
-  /** `claude-code:<id>` (the parent's, for a subagent). */
-  readonly sessionKey: SessionKey;
 }
 
 /** What transcript `file` under `root` is; null when it is none. */
@@ -81,34 +76,18 @@ function locate(root: string, file: string): Transcript | null {
  * Every transcript under the projects folder `root`: sessions' first, then
  * subagents'.
  */
-function scan(
-  root: string,
-  list: (dir: string) => readonly TranscriptDirent[],
-): readonly ScanGroup[] {
-  const sessions: string[] = [];
-  const subagents: string[] = [];
-  for (const project of list(root)) {
-    if (!project.isDirectory()) {
-      continue;
-    }
-    const projectDir = path.join(root, project.name);
-    for (const entry of list(projectDir)) {
-      if (entry.isFile() && isSessionTranscript(entry.name)) {
-        sessions.push(path.join(projectDir, entry.name));
-      } else if (entry.isDirectory() && isSessionFolder(entry.name)) {
-        const dir = subagentsFolder(path.join(projectDir, entry.name));
-        for (const sub of list(dir)) {
-          if (sub.isFile() && isSubagentTranscript(sub.name)) {
-            subagents.push(path.join(dir, sub.name));
-          }
-        }
-      }
-    }
-  }
-  return [
-    { label: 'sessions', files: sessions },
-    { label: 'subagents', files: subagents },
-  ];
+function scan(root: string, list: ListFolder): readonly ScanGroup[] {
+  return scanProjects(root, list, (project, open) => {
+    const entries = open(project.fullPath);
+    return {
+      sessions: transcriptsIn(entries, isSessionTranscript),
+      subagents: entries.folders
+        .filter(({ name }) => isSessionFolder(name))
+        .flatMap(({ fullPath }) =>
+          transcriptsIn(open(subagentsFolder(fullPath)), isSubagentTranscript),
+        ),
+    };
+  });
 }
 
 export function createClaudeCodeAdapter({
@@ -116,8 +95,6 @@ export function createClaudeCodeAdapter({
   fs,
   watch,
 }: ClaudeCodeAdapterOptions): DetectionAdapter {
-  /** Sessions whose own transcript has been read: their subagents count. */
-  const readSessions = new Set<SessionKey>();
   return createJsonlLogAdapter<Transcript, TranscriptState>({
     source: SOURCE,
     logPrefix: SOURCE,
@@ -132,19 +109,10 @@ export function createClaudeCodeAdapter({
     initialState: NEW_TRANSCRIPT,
     translate: translateRecord,
     nameEvent: currentNameEvent,
-    gate: {
-      allows: (where, tracked) =>
-        where.kind !== 'subagent' ||
-        tracked ||
-        readSessions.has(where.sessionKey),
-      read(where, state) {
-        if (where.kind === 'main' && state.started) {
-          readSessions.add(where.sessionKey);
-        }
-      },
-      reset() {
-        readSessions.clear();
-      },
-    },
+    gate: createSubagentGate(
+      ({ kind, sessionKey }) => (kind === 'subagent' ? sessionKey : null),
+      ({ kind, sessionKey }, { started }) =>
+        kind === 'main' && started ? sessionKey : null,
+    ),
   });
 }

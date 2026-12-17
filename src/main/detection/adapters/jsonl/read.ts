@@ -1,6 +1,7 @@
 /**
  * main/detection/adapters/jsonl/read: reading a transcript file a piece at
- * a time (Story 2.4; shared since Story 2.6), read-only. A transcript is
+ * a time, and finding transcripts (Story 2.4; shared since Story 2.6),
+ * read-only. A transcript is
  * JSON Lines that an AI tool appends to; a read takes the bytes from where
  * the last one stopped to the file's end. A line is complete once its `\n`
  * is there; the bytes after the last `\n` wait for the next read.
@@ -149,4 +150,56 @@ export function readRange(
     done += read;
   }
   return buffer.subarray(0, done);
+}
+
+/**
+ * The first line of the open file `fd` of `size` bytes, without its line
+ * end; null when it is not complete within `maxBytes`.
+ */
+export function firstLine(
+  fs: Pick<TranscriptFs, 'readSync'>,
+  fd: number,
+  size: number,
+  maxBytes: number,
+): string | null {
+  const head = readRange(fs, fd, 0, Math.min(size, maxBytes));
+  const end = head.indexOf(NEWLINE);
+  return end === -1 ? null : head.toString('utf8', 0, end).replace(/\r$/, '');
+}
+
+/** The entries of `dir`; none when it cannot be listed. */
+export function listFolder(
+  fs: Pick<TranscriptFs, 'readdirSync'>,
+  dir: string,
+): readonly TranscriptDirent[] {
+  try {
+    return fs.readdirSync(dir, { withFileTypes: true });
+  } catch {
+    return [];
+  }
+}
+
+/** `file`'s stats; null when they cannot be read. */
+export function statsOf(
+  fs: Pick<TranscriptFs, 'statSync'>,
+  file: string,
+): TranscriptStats | null {
+  try {
+    return fs.statSync(file);
+  } catch {
+    return null;
+  }
+}
+
+/** Folder `dir` with symbolic links resolved; null when it is not there. */
+export function realFolder(
+  fs: Pick<TranscriptFs, 'realpathSync' | 'statSync'>,
+  dir: string,
+): string | null {
+  try {
+    const real = fs.realpathSync(dir);
+    return fs.statSync(real).isDirectory() ? real : null;
+  } catch {
+    return null;
+  }
 }

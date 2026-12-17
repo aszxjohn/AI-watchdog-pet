@@ -26,7 +26,10 @@ export interface WatchHandlers {
    * the watcher does not report it coming back.
    */
   folderRemoved(dir: string): void;
-  /** The watcher hit an error; it keeps running. */
+  /**
+   * The watcher hit an error. It keeps running, but may no longer hear of
+   * every change (a chokidar handle that failed is dead).
+   */
   failed(error: unknown): void;
 }
 
@@ -101,6 +104,69 @@ export const watchWithChokidar: WatchTranscripts = (
     close: () => watcher.close(),
   };
 };
+
+/** The one watcher an adapter has at a time. */
+export interface CurrentWatcher {
+  /**
+   * Starts a watcher in place of the one so far. That one is closed first:
+   * chokidar's watchers of one path share its handle, so one started before
+   * would get the handle that failed. Throws when it cannot start.
+   */
+  replace: (...args: Parameters<WatchTranscripts>) => void;
+  /** Closes it, if there is one; nothing it reports later is heard. */
+  close(): void;
+}
+
+export function createCurrentWatcher(
+  start: WatchTranscripts,
+  closeFailed: (error: unknown) => void,
+): CurrentWatcher {
+  let watcher: TranscriptWatcher | undefined;
+  /** The current watcher's number: events from an older one are ignored. */
+  let generation = 0;
+
+  function close(): void {
+    generation += 1;
+    const closing = watcher;
+    watcher = undefined;
+    closing?.close().catch(closeFailed);
+  }
+
+  return {
+    replace(root, options, on) {
+      close();
+      const mine = generation;
+      const current =
+        <A extends unknown[]>(run: (...args: A) => void) =>
+        (...args: A): void => {
+          if (mine === generation) {
+            run(...args);
+          }
+        };
+      watcher = start(root, options, {
+        ready: current(() => {
+          on.ready();
+        }),
+        added: current((file) => {
+          on.added(file);
+        }),
+        changed: current((file) => {
+          on.changed(file);
+        }),
+        removed: current((file) => {
+          on.removed(file);
+        }),
+        folderRemoved: current((dir) => {
+          on.folderRemoved(dir);
+        }),
+        failed: current((error) => {
+          on.failed(error);
+        }),
+      });
+    },
+    close,
+  };
+}
 
 /** `file`'s parts below `root`; null when it is not below it. */
 export function partsBelow(root: string, file: string): string[] | null {

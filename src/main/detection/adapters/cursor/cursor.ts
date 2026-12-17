@@ -17,8 +17,8 @@
  * - the translation of a record, and the display name sent again after a
  *   read of a session's own transcript (./translate);
  * - a subagent's records count only once its parent session has started
- *   in a transcript read; until then they are skipped. Each of them is
- *   only the parent's `activity`;
+ *   in a transcript read; until then they are skipped (../jsonl/subagents).
+ *   Each of them is only the parent's `activity`;
  * - a transcript that got smaller (Cursor may write it anew, whole) is
  *   read again from its start, and the records read before are not sent
  *   again (`rereadShrunk`).
@@ -49,13 +49,16 @@
  */
 import nodeFs from 'node:fs';
 import path from 'node:path';
-import {
-  makeSessionKey,
-  type SessionKey,
-} from '../../../../shared/detection-events';
+import { makeSessionKey } from '../../../../shared/detection-events';
 import type { DetectionAdapter } from '../../adapter';
-import { createJsonlLogAdapter, type ScanGroup } from '../jsonl/log-adapter';
-import type { TranscriptDirent, TranscriptFs } from '../jsonl/read';
+import { createJsonlLogAdapter } from '../jsonl/log-adapter';
+import type { TranscriptFs } from '../jsonl/read';
+import type { ListFolder, ScanGroup } from '../jsonl/source';
+import {
+  createSubagentGate,
+  scanProjects,
+  transcriptsIn,
+} from '../jsonl/subagents';
 import type { WatchTranscripts } from '../jsonl/watcher';
 import {
   isSubagentTranscript,
@@ -70,7 +73,7 @@ import { createProjectNames, type StatPath } from './project-name';
 import {
   currentNameEvent,
   NEW_TRANSCRIPT,
-  type TranscriptKind,
+  type Transcript,
   type TranscriptState,
   translateRecord,
 } from './translate';
@@ -93,54 +96,29 @@ export interface CursorAdapterOptions {
   readonly platform?: NodeJS.Platform;
 }
 
-/** A transcript: its kind, the session it speaks for, and its name. */
-interface Transcript {
-  readonly kind: TranscriptKind;
-  /** `cursor:<id>` (the parent's, for a subagent). */
-  readonly sessionKey: SessionKey;
-  /** The session's display name (a session's own transcript only). */
-  readonly name: string | null;
-}
-
 /**
  * Every transcript under the projects folder `root`: sessions' first, then
  * subagents'.
  */
-function scan(
-  root: string,
-  list: (dir: string) => readonly TranscriptDirent[],
-): readonly ScanGroup[] {
-  const sessions: string[] = [];
-  const subagents: string[] = [];
-  for (const project of list(root)) {
-    if (!project.isDirectory()) {
-      continue;
-    }
-    const transcripts = path.join(root, project.name, TRANSCRIPTS_FOLDER);
-    for (const session of list(transcripts)) {
-      if (!session.isDirectory()) {
-        continue;
-      }
-      const dir = path.join(transcripts, session.name);
-      const own = sessionTranscriptName(session.name);
-      for (const entry of list(dir)) {
-        if (entry.isFile() && entry.name === own) {
-          sessions.push(path.join(dir, entry.name));
-        } else if (entry.isDirectory() && entry.name === SUBAGENTS_FOLDER) {
-          const subDir = path.join(dir, entry.name);
-          for (const sub of list(subDir)) {
-            if (sub.isFile() && isSubagentTranscript(sub.name)) {
-              subagents.push(path.join(subDir, sub.name));
-            }
-          }
-        }
-      }
-    }
-  }
-  return [
-    { label: 'sessions', files: sessions },
-    { label: 'subagents', files: subagents },
-  ];
+function scan(root: string, list: ListFolder): readonly ScanGroup[] {
+  return scanProjects(root, list, (project, open) => {
+    const transcripts = open(path.join(project.fullPath, TRANSCRIPTS_FOLDER));
+    const sessions = transcripts.folders.map(({ name, fullPath }) => ({
+      own: sessionTranscriptName(name),
+      entries: open(fullPath),
+    }));
+    return {
+      sessions: sessions.flatMap(({ own, entries }) =>
+        transcriptsIn(entries, (name) => name === own),
+      ),
+      subagents: sessions
+        .flatMap(({ entries }) => entries.folders)
+        .filter(({ name }) => name === SUBAGENTS_FOLDER)
+        .flatMap(({ fullPath }) =>
+          transcriptsIn(open(fullPath), isSubagentTranscript),
+        ),
+    };
+  });
 }
 
 export function createCursorAdapter({
@@ -155,8 +133,6 @@ export function createCursorAdapter({
     stat ?? ((file) => files.statSync(file)),
     platform,
   );
-  /** Sessions started in a transcript read: their subagents count. */
-  const readSessions = new Set<SessionKey>();
 
   /** What transcript `file` under `root` is; null when it is none. */
   function locate(base: string, file: string): Transcript | null {
@@ -190,19 +166,10 @@ export function createCursorAdapter({
     translate: translateRecord,
     nameEvent: currentNameEvent,
     rereadShrunk: true,
-    gate: {
-      allows: (where, tracked) =>
-        where.kind !== 'subagent' ||
-        tracked ||
-        readSessions.has(where.sessionKey),
-      read(where, state) {
-        if (where.kind === 'main' && state.started) {
-          readSessions.add(where.sessionKey);
-        }
-      },
-      reset() {
-        readSessions.clear();
-      },
-    },
+    gate: createSubagentGate(
+      ({ kind, sessionKey }) => (kind === 'subagent' ? sessionKey : null),
+      ({ kind, sessionKey }, { started }) =>
+        kind === 'main' && started ? sessionKey : null,
+    ),
   });
 }

@@ -592,7 +592,7 @@ describe('the whole adapter on a copy of the fixtures, real watcher included', (
           output.replay !== true,
       );
 
-      // (b) The old chat log: picked up, replayed from its tail.
+      // (b) The old chat log: picked up, what was there replayed.
       appendFileSync(
         old.file,
         line({
@@ -609,6 +609,15 @@ describe('the whole adapter on a copy of the fixtures, real watcher included', (
           output.type === 'turn.start' &&
           output.replay === true,
       );
+      // What was appended, read with it, is live.
+      expect(
+        outputs.some(
+          (output) =>
+            output.type === 'turn.start' &&
+            output.sessionKey === old.key &&
+            output.replay !== true,
+        ),
+      ).toBe(true);
 
       // (c) A subagent folder that was not there, three folders down: its
       // records are the parent's activity.

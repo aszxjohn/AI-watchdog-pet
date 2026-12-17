@@ -21,13 +21,10 @@ import {
   detectionEventSchema,
   type SessionKey,
 } from '../../src/shared/detection-events';
-import {
-  SETTINGS_DEFAULTS,
-  type SettingsState,
-  type SettingsValues,
-} from '../../src/shared/settings';
+import { SETTINGS_DEFAULTS } from '../../src/shared/settings';
 import type { SourceCode } from '../../src/shared/sources';
 import { fakeClock, type FakeClock } from '../helpers/fake-clock';
+import { fakeSettings } from '../helpers/fake-settings';
 
 const SYNC_TIMEOUT_MS = SETTINGS_DEFAULTS.syncTimeoutMs;
 
@@ -35,26 +32,6 @@ let clock: FakeClock;
 let settings: ReturnType<typeof fakeSettings>;
 /** What the test heard, in order: section changes and sync notifications. */
 let heard: string[];
-
-function fakeSettings() {
-  let state: SettingsState = { rev: 0, values: { ...SETTINGS_DEFAULTS } };
-  const listeners = new Set<(next: SettingsState) => void>();
-  return {
-    get: () => state,
-    onChange(listener: (next: SettingsState) => void) {
-      listeners.add(listener);
-      return () => {
-        listeners.delete(listener);
-      };
-    },
-    set(changes: Partial<SettingsValues>) {
-      state = { rev: state.rev + 1, values: { ...state.values, ...changes } };
-      for (const listener of listeners) {
-        listener(state);
-      }
-    },
-  };
-}
 
 beforeEach(() => {
   clock = fakeClock();

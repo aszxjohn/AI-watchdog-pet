@@ -61,17 +61,14 @@ import {
   type SettingsValues,
 } from '../../shared/settings';
 import { errorCode, logEvent, type ConsoleLevel } from '../log/run-log';
+import { createDebouncedWrite } from '../persist/debounced-write';
 import {
   brokenBackupPath,
   renameBroken,
   writeFileAtomic,
 } from '../persist/files';
-import {
-  SETTINGS_MIGRATIONS,
-  isPlainObject,
-  migrateSettings,
-  type SettingsMigrations,
-} from './migrations';
+import { readVersionedFile } from '../persist/versioned-file';
+import { SETTINGS_MIGRATIONS, type SettingsMigrations } from './migrations';
 
 /** The parts of node:fs the store uses; tests inject failures. */
 export interface SettingsFs {
@@ -387,63 +384,30 @@ export function loadSettings({
   }
 
   function load(): Loaded {
-    let text: string;
-    try {
-      text = fs.readFileSync(file, 'utf8');
-    } catch (error) {
-      const code = errorCode(error);
-      if (code === 'ENOENT') {
+    const read = readVersionedFile({ fs, file, schemaVersion, migrations });
+    switch (read.kind) {
+      case 'missing':
         return { values: SETTINGS_DEFAULTS, canWrite: true, needsWrite: false };
-      }
-      log(
-        `cannot read ${fileName} (${code}); using defaults and not writing ${fileName} this run`,
-        'error',
-      );
-      return { values: SETTINGS_DEFAULTS, canWrite: false, needsWrite: false };
+      case 'unreadable':
+        log(
+          `cannot read ${fileName} (${read.code}); using defaults and not writing ${fileName} this run`,
+          'error',
+        );
+        return {
+          values: SETTINGS_DEFAULTS,
+          canWrite: false,
+          needsWrite: false,
+        };
+      case 'broken':
+        return setAside(read.reason);
+      case 'usable':
+        if (read.migratedFrom !== undefined) {
+          log(
+            `migrated ${fileName} from schemaVersion ${read.migratedFrom} to ${schemaVersion}`,
+          );
+        }
+        return readFields(read.data);
     }
-
-    // An editor may have saved the file with a UTF-8 BOM; JSON.parse rejects it.
-    if (text.charCodeAt(0) === 0xfeff) {
-      text = text.slice(1);
-    }
-
-    let data: unknown;
-    try {
-      data = JSON.parse(text);
-    } catch {
-      // The SyntaxError message quotes the file, so it is not logged.
-      return setAside('not valid JSON');
-    }
-    if (!isPlainObject(data)) {
-      return setAside('not a JSON object');
-    }
-    if (!Object.hasOwn(data, 'schemaVersion')) {
-      return setAside('schemaVersion is missing');
-    }
-    const version = data.schemaVersion;
-    if (
-      typeof version !== 'number' ||
-      !Number.isSafeInteger(version) ||
-      version < 1
-    ) {
-      return setAside('schemaVersion is not a positive integer');
-    }
-    if (version !== schemaVersion) {
-      const migrated = migrateSettings(
-        data,
-        version,
-        schemaVersion,
-        migrations,
-      );
-      if (!migrated.ok) {
-        return setAside(migrated.reason);
-      }
-      log(
-        `migrated ${fileName} from schemaVersion ${version} to ${schemaVersion}`,
-      );
-      data = migrated.data;
-    }
-    return readFields(data as Record<string, unknown>);
   }
 
   /** Field-by-field read of a file whose `schemaVersion` is current. */
@@ -504,7 +468,6 @@ export function loadSettings({
   let dirty = loaded.needsWrite;
   /** The last write failed and none has succeeded since. */
   let lastWriteFailed = false;
-  let timer: ReturnType<typeof setTimeout> | undefined;
   const listeners = new Set<SettingsListener>();
 
   function state(): SettingsState {
@@ -542,15 +505,10 @@ export function loadSettings({
     return canWrite && !lastWriteFailed;
   }
 
-  function scheduleFlush(): void {
-    if (!canWrite || timer !== undefined) {
-      return;
-    }
-    timer = setTimeout(() => {
-      timer = undefined;
-      writeNow();
-    }, SETTINGS_FLUSH_DEBOUNCE_MS);
-  }
+  const pendingWrite = createDebouncedWrite(
+    writeNow,
+    SETTINGS_FLUSH_DEBOUNCE_MS,
+  );
 
   function notify(): void {
     const current = state();
@@ -611,7 +569,9 @@ export function loadSettings({
       log(
         `changed ${changed.join(', ')} (rev ${rev}${merged ? ', merged' : ''})`,
       );
-      scheduleFlush();
+      if (canWrite) {
+        pendingWrite.schedule();
+      }
       notify();
       return { rev, merged, saved: saved() };
     },
@@ -624,12 +584,8 @@ export function loadSettings({
     },
 
     flushSync() {
-      if (timer !== undefined) {
-        clearTimeout(timer);
-        timer = undefined;
-      }
       try {
-        writeNow();
+        pendingWrite.flush();
       } catch (error) {
         log(`flush failed (${errorCode(error)})`, 'error');
       }

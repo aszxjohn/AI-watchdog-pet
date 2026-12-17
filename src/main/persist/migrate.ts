@@ -1,10 +1,10 @@
 /**
- * Forward-only migrations of a versioned JSON file (AD-23), shared by
- * main/settings and main/pool. `migrations[n]` turns a version-n file into
- * a version n+1 file; migrateFile runs the steps in order up to the version
- * the build reads and writes. A file that is newer than the build, or a
- * step that is missing, throws or returns a non-object, makes the file
- * count as broken.
+ * Forward-only migrations of a versioned JSON file (AD-23), which
+ * main/persist/versioned-file runs for main/settings, main/pool and
+ * main/packs. `migrations[n]` turns a version-n file into a version n+1
+ * file; migrateFile runs the steps in order up to the version the build
+ * reads and writes. A file that is newer than the build, or a step that is
+ * missing, throws or returns a non-object, makes the file count as broken.
  */
 import { errorCode } from '../log/run-log';
 
