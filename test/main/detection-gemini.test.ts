@@ -35,12 +35,10 @@ import {
   type AdapterOutput,
   detectionEventSchema,
 } from '../../src/shared/detection-events';
-import {
-  SETTINGS_DEFAULTS,
-  type SettingsState,
-} from '../../src/shared/settings';
+import { SETTINGS_DEFAULTS } from '../../src/shared/settings';
 import type { AdapterHealth } from '../../src/shared/sources';
 import { fakeClock, type FakeClock } from '../helpers/fake-clock';
+import { fakeSettings } from '../helpers/fake-settings';
 import { fakeWatcher } from '../helpers/jsonl-adapter';
 
 const SECOND = 1000;
@@ -59,12 +57,6 @@ let clock: FakeClock;
 let watcher: ReturnType<typeof fakeWatcher>;
 let heard: { sessions?: readonly { state: string }[] }[];
 let consoleCalls: () => string[];
-
-/** main/settings as detection sees it. */
-function fakeSettings() {
-  const state: SettingsState = { rev: 0, values: { ...SETTINGS_DEFAULTS } };
-  return { get: () => state, onChange: () => () => {} };
-}
 
 beforeEach(() => {
   // Resolved: the adapter watches the tmp folder's real path.

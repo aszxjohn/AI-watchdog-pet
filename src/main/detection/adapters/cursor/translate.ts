@@ -47,12 +47,13 @@
  * characters are skipped (that call gives no event); the display name is
  * trimmed and cut to that length.
  */
-import {
-  DETECTION_ID_MAX_LENGTH,
-  type DetectionEvent,
-  type SessionKey,
+import type {
+  DetectionEvent,
+  SessionKey,
 } from '../../../../shared/detection-events';
-import { type Fields, isObject } from '../jsonl/records';
+import { commonFields, type CommonFields } from '../jsonl/events';
+import { type Fields, idOf, isObject } from '../jsonl/records';
+import type { ReadContext, RecordTranslation } from '../jsonl/source';
 
 const SOURCE = 'cursor';
 
@@ -64,6 +65,18 @@ export const TURN_ENDED = 'turn_ended';
 
 /** What a transcript's records are: a session's own, or a subagent's. */
 export type TranscriptKind = 'main' | 'subagent';
+
+/** A transcript: its kind, the session it speaks for, and its name. */
+export interface Transcript {
+  readonly kind: TranscriptKind;
+  /** `cursor:<id>` (the parent's, for a subagent). */
+  readonly sessionKey: SessionKey;
+  /** The session's display name (a session's own transcript only). */
+  readonly name: string | null;
+}
+
+/** Where a record comes from; every event's `ts` is its `fallbackTs`. */
+export type RecordContext = ReadContext<Transcript>;
 
 /** What translation remembers between the records of one transcript. */
 export interface TranscriptState {
@@ -85,47 +98,6 @@ export const NEW_TRANSCRIPT: TranscriptState = Object.freeze({
   turnEnded: false,
 });
 
-/** Where a record comes from. */
-export interface RecordContext {
-  readonly kind: TranscriptKind;
-  /** `cursor:<id>`: the session's own (its parent's, for a subagent). */
-  readonly sessionKey: SessionKey;
-  /** The session's display name; null when it has none. */
-  readonly name: string | null;
-  /** The record is replayed: its events carry `replay: true`. */
-  readonly replay: boolean;
-  /** Every event's `ts`: the file's modification time, epoch ms. */
-  readonly fallbackTs: number;
-}
-
-export interface Translation {
-  readonly state: TranscriptState;
-  readonly events: readonly DetectionEvent[];
-}
-
-/** The fields every event of a record carries. */
-function commonFields(sessionKey: SessionKey, replay: boolean, ts: number) {
-  const fields = {
-    source: SOURCE,
-    sessionKey,
-    ts,
-    via: 'log',
-    confidence: 'exact',
-  } as const;
-  return replay ? { ...fields, replay: true as const } : fields;
-}
-
-type Common = ReturnType<typeof commonFields>;
-
-/** `value` if it can be a tool name; null otherwise. */
-function toolNameOf(value: unknown): string | null {
-  return typeof value === 'string' &&
-    value.length > 0 &&
-    value.length <= DETECTION_ID_MAX_LENGTH
-    ? value
-    : null;
-}
-
 /** The parts of a message record's content; none when it has no list. */
 function partsOf(record: Fields): readonly Fields[] {
   const message = record.message;
@@ -138,7 +110,7 @@ function partsOf(record: Fields): readonly Fields[] {
 export function toolUsesOf(record: Fields): readonly (string | null)[] {
   return partsOf(record)
     .filter((part) => part.type === 'tool_use')
-    .map((part) => toolNameOf(part.name));
+    .map((part) => idOf(part.name));
 }
 
 /**
@@ -167,7 +139,10 @@ function kindOf(record: Fields): 'user' | 'assistant' | 'end' | 'other' {
 }
 
 /** `tool.end` for each tool call `state` holds open. */
-function closeTools(state: TranscriptState, common: Common): DetectionEvent[] {
+function closeTools(
+  state: TranscriptState,
+  common: CommonFields,
+): DetectionEvent[] {
   return state.openTools.map((toolCallId) => ({
     type: 'tool.end',
     ...common,
@@ -183,8 +158,9 @@ export function translateRecord(
   record: Fields,
   state: TranscriptState,
   context: RecordContext,
-): Translation {
+): RecordTranslation<TranscriptState> {
   const common = commonFields(
+    SOURCE,
     context.sessionKey,
     context.replay,
     context.fallbackTs,
@@ -288,7 +264,12 @@ export function currentNameEvent(
   }
   return {
     type: 'session.meta',
-    ...commonFields(context.sessionKey, context.replay, context.fallbackTs),
+    ...commonFields(
+      SOURCE,
+      context.sessionKey,
+      context.replay,
+      context.fallbackTs,
+    ),
     displayName: context.name,
   };
 }

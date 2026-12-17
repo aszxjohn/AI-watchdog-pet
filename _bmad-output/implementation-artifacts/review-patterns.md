@@ -84,3 +84,4 @@
 
 - 補充出處（5.1 上段審查，兩線並行期間只在檔尾追加）：RP-14 再現（spec-5-1-character-edit-fixed-params VG1、B7：面板 `App.tsx` 的草稿與離開確認接線只靠 e2e 才驗得到）；RP-16（同 B6：布林值等於預設時分不出來源）；RP-24（同 B8～B10：提問沒移焦點、`<output>` 重複播報、同一句提示唸兩次）。
 - 補充出處（5.1 下段審查）：RP-14 再現（spec-5-1-wander-params VG1、B1：九宮格與單選鈕的 `App.tsx` 接線只有 e2e 驗得到，第一版 e2e 只點了勾選框）。
+- 補充出處（Epic 2 B7 審查）：RP-07、RP-22 再現（spec-epic-2-b7-adapter-cleanup E1、E2：補讀只掛在監看器的 `ready`，實測 chokidar 掃描中遇到 EMFILE 只送 `error`、永遠不 `ready`；等外部回呼才做的事要有不等它的路）；RP-03（同 B2：資料夾消失再回來，監看器錯誤沒清）；RP-25（同 B11、VO2：抽共用後檔頭說明與測試註解沒跟著改）。

@@ -32,6 +32,19 @@ export function timestampOf(record: Fields): number | null {
 }
 
 /**
+ * `value` if it can be an id or a tool name: a string of 1 to `max`
+ * characters; null otherwise.
+ */
+export function idOf(
+  value: unknown,
+  max = DETECTION_ID_MAX_LENGTH,
+): string | null {
+  return typeof value === 'string' && value.length > 0 && value.length <= max
+    ? value
+    : null;
+}
+
+/**
  * `value` trimmed and cut to DETECTION_ID_MAX_LENGTH (never in the middle
  * of a surrogate pair), if it is a non-blank string; null otherwise.
  */

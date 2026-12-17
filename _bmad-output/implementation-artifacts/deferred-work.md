@@ -361,3 +361,12 @@
 - source_spec: `_bmad-output/implementation-artifacts/spec-4-2-cursor-hit-passthrough.md`
   summary: README「現況」表的 `main` 列仍寫「目前只有 BMAD 與這份 README，還沒有程式碼」，與 4.2 新增的「已知限制」段落（描述會跑的桌寵）矛盾
   evidence: Story 4.2 審查 B7（low）。既有問題，與 B17a 同一處；4.2 只新增段落、未改現況表。
+- source_spec: `_bmad-output/implementation-artifacts/spec-epic-2-b7-adapter-cleanup.md`
+  summary: Epic 2 回顧 AV3 剩下的小重複還沒整理：`same()` 一類的比較、`compareKeys`、`failedFields`、面板三個「送出中」狀態機、認示範 session 的兩種寫法
+  evidence: B7 只整理轉接器、各 store 的讀檔與延遲寫入，以及 detection 測試的 `fakeSettings`。剩下的分散在 `src/main/windows/`、`src/main/packs/`、`src/panels/`，B7 進行時 A 線正在改其中幾個資料夾（low）。之後動到該檔時順手抽出即可，不必另開一段。
+- source_spec: `_bmad-output/implementation-artifacts/spec-epic-2-b7-adapter-cleanup.md`
+  summary: 已過期的 session 只被寫入一筆標題（`/rename`、離開或叫回時工具重寫的 `custom-title`），會重新出現在清單與舞台上，顯示「等你回覆」，最久到 `sessionExpireMs`（預設 2 小時）
+  evidence: 2026-12-16 B7 審查 VO1（medium）。即時的 `session.meta` 進 `src/main/detection/sessions.ts` 的 `apply` 時，過期的條件當成沒有，`reducer.ts` 用空條件從現在算起，`evaluate` 給 `waiting`。app 一直跟著的 session 原本就會這樣；B7 修 F4 之後，啟動時太舊而沒補讀的也一樣（之前整段標補讀，不會出現）。可能的做法：沒有現存條件時，只有 `session.meta` 不建立 session；要先決定「叫回舊 session 但還沒輸入」要不要顯示。B7 的核准範圍不含 `sessions.ts`。
+- source_spec: `_bmad-output/implementation-artifacts/spec-epic-2-b7-adapter-cleanup.md`
+  summary: `_bmad/custom/bmad-build.toml` 的並行規則還留著已完成的 Story 5.3 提醒，檔頭註解也還寫兩條線是 Epic 4 與 Epic 5
+  evidence: 2026-12-16 B7 審查 B13（low）。`:55` 同一行先說 Epic 5 已完成，後面仍要求「Story 5.3 … before writing its spec, check lane A's changes」；`:8-9` 的說明也過時。規則檔由主 session 更新時一起改。

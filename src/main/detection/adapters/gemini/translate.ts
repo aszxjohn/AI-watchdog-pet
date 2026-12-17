@@ -79,12 +79,15 @@ import {
   makeSessionKey,
   type SessionKey,
 } from '../../../../shared/detection-events';
+import { commonFields, type CommonFields } from '../jsonl/events';
 import {
   displayNameOf,
   type Fields,
+  idOf,
   isObject,
   timestampOf,
 } from '../jsonl/records';
+import type { ReadContext, RecordTranslation } from '../jsonl/source';
 
 const SOURCE = 'gemini';
 
@@ -98,6 +101,18 @@ const PENDING_PREFIX = `${PENDING_TOOL}:`;
 
 /** What a chat log's records are: a session's own, or a subagent's. */
 export type ChatKind = 'main' | 'subagent';
+
+/** A chat log: its kind, its project folder, and a subagent's parent. */
+export interface ChatLog {
+  readonly kind: ChatKind;
+  /** The project folder's name (the folder under the root). */
+  readonly project: string;
+  /** `gemini:<id>` of a subagent's parent session; null otherwise. */
+  readonly parentKey: SessionKey | null;
+}
+
+/** Where a record comes from. */
+export type RecordContext = ReadContext<ChatLog>;
 
 /** What translation remembers between the records of one chat log. */
 export interface ChatState {
@@ -134,34 +149,6 @@ export const NEW_CHAT: ChatState = Object.freeze({
   turnEnded: false,
   latestTs: null,
 });
-
-/** Where a record comes from. */
-export interface RecordContext {
-  readonly kind: ChatKind;
-  /** The project folder's name (the folder under the root). */
-  readonly project: string;
-  /** For a subagent's chat log, its parent session; null otherwise. */
-  readonly parentKey: SessionKey | null;
-  /** The record is replayed: its events carry `replay: true`. */
-  readonly replay: boolean;
-  /**
-   * The `ts` of a record when neither it nor any earlier record of the
-   * chat log has a timestamp: the file's modification time, epoch ms.
-   */
-  readonly fallbackTs: number;
-}
-
-export interface Translation {
-  readonly state: ChatState;
-  readonly events: readonly DetectionEvent[];
-}
-
-/** `value` if it can be an id or tool name of at most `max`; null otherwise. */
-function idOf(value: unknown, max = DETECTION_ID_MAX_LENGTH): string | null {
-  return typeof value === 'string' && value.length > 0 && value.length <= max
-    ? value
-    : null;
-}
 
 /** The session id `value` names, if it can be a native id; null otherwise. */
 function sessionIdOf(value: unknown): string | null {
@@ -273,20 +260,6 @@ function toolCallsTsOf(record: Fields): number | null {
   return latest;
 }
 
-/** The fields every event of a record carries. */
-function commonFields(sessionKey: SessionKey, replay: boolean, ts: number) {
-  const fields = {
-    source: SOURCE,
-    sessionKey,
-    ts,
-    via: 'log',
-    confidence: 'exact',
-  } as const;
-  return replay ? { ...fields, replay: true as const } : fields;
-}
-
-type Common = ReturnType<typeof commonFields>;
-
 /** The display name of a session in `state`; null when it has none. */
 function nameOf(state: ChatState): string | null {
   return state.summary ?? state.project;
@@ -300,7 +273,7 @@ function keyOf(state: ChatState): SessionKey | null {
 }
 
 /** The placeholder's `tool.end` for `state`'s open placeholder, if any. */
-function pendingEnd(state: ChatState, common: Common): DetectionEvent[] {
+function pendingEnd(state: ChatState, common: CommonFields): DetectionEvent[] {
   return state.pending && state.lastGeminiId !== null
     ? [
         {
@@ -316,7 +289,7 @@ function pendingEnd(state: ChatState, common: Common): DetectionEvent[] {
 function messageEvents(
   record: Fields,
   state: ChatState,
-  common: Common,
+  common: CommonFields,
 ): { readonly state: ChatState; readonly events: DetectionEvent[] } {
   switch (record.type) {
     case 'user': {
@@ -400,7 +373,7 @@ function messageEvents(
 function switchSession(
   state: ChatState,
   sessionId: string,
-  common: Common | null,
+  common: CommonFields | null,
 ): { readonly state: ChatState; readonly events: DetectionEvent[] } {
   return {
     state: {
@@ -424,7 +397,7 @@ export function translateRecord(
   record: Fields,
   state: ChatState,
   context: RecordContext,
-): Translation {
+): RecordTranslation<ChatState> {
   const own = toolCallsTsOf(record) ?? timestampOf(record);
   const latestTs =
     own === null
@@ -454,14 +427,15 @@ export function translateRecord(
       events: [
         {
           type: 'activity',
-          ...commonFields(context.parentKey, context.replay, ts),
+          ...commonFields(SOURCE, context.parentKey, context.replay, ts),
         },
       ],
     };
   }
 
   const key = keyOf(dated);
-  const common = key === null ? null : commonFields(key, context.replay, ts);
+  const common =
+    key === null ? null : commonFields(SOURCE, key, context.replay, ts);
 
   if (isHeader(record)) {
     const sessionId = sessionIdOf(record.sessionId);
@@ -491,7 +465,7 @@ export function translateRecord(
       if (current.started && newKey !== null) {
         events.push({
           type: 'session.meta',
-          ...commonFields(newKey, context.replay, ts),
+          ...commonFields(SOURCE, newKey, context.replay, ts),
           displayName: summary,
         });
       }
@@ -564,7 +538,12 @@ export function currentNameEvent(
   }
   return {
     type: 'session.meta',
-    ...commonFields(key, context.replay, state.latestTs ?? context.fallbackTs),
+    ...commonFields(
+      SOURCE,
+      key,
+      context.replay,
+      state.latestTs ?? context.fallbackTs,
+    ),
     displayName: name,
   };
 }

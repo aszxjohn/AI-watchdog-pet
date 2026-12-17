@@ -86,6 +86,7 @@ import type { SourceCode } from '../../shared/sources';
 import type { StageViewPoolSections } from '../../shared/stage-view';
 import { z } from '../../shared/zod-setup';
 import { errorCode, logEvent, type ConsoleLevel } from '../log/run-log';
+import { createDebouncedWrite } from '../persist/debounced-write';
 import {
   brokenBackupPath,
   renameBroken,
@@ -93,15 +94,14 @@ import {
   type AtomicWriteFs,
   type BrokenFileFs,
 } from '../persist/files';
+import type { FileMigrations } from '../persist/migrate';
 import {
-  isPlainObject,
-  migrateFile,
-  type FileMigrations,
-} from '../persist/migrate';
+  readVersionedFile,
+  type VersionedFileFs,
+} from '../persist/versioned-file';
 
 /** The parts of node:fs the store uses; tests inject failures. */
-export interface PoolFs extends AtomicWriteFs, BrokenFileFs {
-  readFileSync(file: string, encoding: 'utf8'): string;
+export interface PoolFs extends AtomicWriteFs, BrokenFileFs, VersionedFileFs {
   copyFileSync(from: string, to: string, mode: number): void;
 }
 
@@ -434,61 +434,33 @@ export function loadPool({
   }
 
   function load(): Loaded {
-    let text: string;
-    try {
-      text = fs.readFileSync(file, 'utf8');
-    } catch (error) {
-      const code = errorCode(error);
-      if (code === 'ENOENT') {
+    const read = readVersionedFile({ fs, file, schemaVersion, migrations });
+    switch (read.kind) {
+      case 'missing':
         log(`no ${fileName}; nothing released`);
         return empty(true);
-      }
-      log(
-        `cannot read ${fileName} (${code}); starting with nothing released and not writing ${fileName} this run`,
-        'error',
-      );
-      return empty(false);
+      case 'unreadable':
+        log(
+          `cannot read ${fileName} (${read.code}); starting with nothing released and not writing ${fileName} this run`,
+          'error',
+        );
+        return empty(false);
+      case 'broken':
+        return setAside(read.reason);
+      case 'usable':
+        if (read.migratedFrom !== undefined) {
+          log(
+            `migrated ${fileName} from schemaVersion ${read.migratedFrom} to ${schemaVersion}`,
+          );
+        }
+        return readContent(read.data);
     }
+  }
 
-    // An editor may have saved the file with a UTF-8 BOM; JSON.parse rejects it.
-    if (text.charCodeAt(0) === 0xfeff) {
-      text = text.slice(1);
-    }
-
-    let data: unknown;
-    try {
-      data = JSON.parse(text);
-    } catch {
-      // The SyntaxError message quotes the file, so it is not logged.
-      return setAside('not valid JSON');
-    }
-    if (!isPlainObject(data)) {
-      return setAside('not a JSON object');
-    }
-    if (!Object.hasOwn(data, 'schemaVersion')) {
-      return setAside('schemaVersion is missing');
-    }
-    const version = data.schemaVersion;
-    if (
-      typeof version !== 'number' ||
-      !Number.isSafeInteger(version) ||
-      version < 1
-    ) {
-      return setAside('schemaVersion is not a positive integer');
-    }
-    let content: Record<string, unknown> = data;
-    if (version !== schemaVersion) {
-      const migrated = migrateFile(data, version, schemaVersion, migrations);
-      if (!migrated.ok) {
-        return setAside(migrated.reason);
-      }
-      log(
-        `migrated ${fileName} from schemaVersion ${version} to ${schemaVersion}`,
-      );
-      content = migrated.data;
-    }
-    // The version is settled above; the shape is checked here and each
-    // entry on its own below.
+  /** Reads the content of a file whose `schemaVersion` is current. */
+  function readContent(content: Record<string, unknown>): Loaded {
+    // readVersionedFile settled the version; the shape is checked here and
+    // each entry on its own below.
     const shaped = poolFileShapeSchema.safeParse({
       ...content,
       schemaVersion: POOL_SCHEMA_VERSION,
@@ -572,7 +544,6 @@ export function loadPool({
   let section = sectionOf(state);
   let dirty = loaded.needsWrite;
   let swept = false;
-  let timer: ReturnType<typeof setTimeout> | undefined;
   const listeners = new Set<PoolListener>();
 
   /**
@@ -602,14 +573,12 @@ export function loadPool({
     }
   }
 
+  const pendingWrite = createDebouncedWrite(writeNow, POOL_FLUSH_DEBOUNCE_MS);
+
   function scheduleFlush(): void {
-    if (!canWrite || timer !== undefined) {
-      return;
+    if (canWrite) {
+      pendingWrite.schedule();
     }
-    timer = setTimeout(() => {
-      timer = undefined;
-      writeNow();
-    }, POOL_FLUSH_DEBOUNCE_MS);
   }
 
   if (dirty) {
@@ -765,12 +734,8 @@ export function loadPool({
     },
 
     flushSync() {
-      if (timer !== undefined) {
-        clearTimeout(timer);
-        timer = undefined;
-      }
       try {
-        writeNow();
+        pendingWrite.flush();
       } catch (error) {
         log(`flush failed (${errorCode(error)})`, 'error');
       }

@@ -2,11 +2,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { migrateFile as migrateSettings } from '../../src/main/persist/migrate';
 import { registerSettingsHandlers } from '../../src/main/settings/ipc';
-import {
-  SETTINGS_MIGRATIONS,
-  migrateSettings,
-} from '../../src/main/settings/migrations';
+import { SETTINGS_MIGRATIONS } from '../../src/main/settings/migrations';
 import {
   loadSettings,
   type SettingsFs,

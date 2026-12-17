@@ -34,13 +34,11 @@ import {
   type AdapterOutput,
   detectionEventSchema,
 } from '../../src/shared/detection-events';
-import {
-  SETTINGS_DEFAULTS,
-  type SettingsState,
-} from '../../src/shared/settings';
+import { SETTINGS_DEFAULTS } from '../../src/shared/settings';
 import type { AdapterHealth } from '../../src/shared/sources';
 import type { StageViewDetectionSections } from '../../src/shared/stage-view';
 import { fakeClock, type FakeClock } from '../helpers/fake-clock';
+import { fakeSettings } from '../helpers/fake-settings';
 import { fakeWatcher } from '../helpers/jsonl-adapter';
 
 const SECOND = 1000;
@@ -59,12 +57,6 @@ let clock: FakeClock;
 let watcher: ReturnType<typeof fakeWatcher>;
 let heard: Partial<StageViewDetectionSections>[];
 let consoleCalls: () => string[];
-
-/** main/settings as detection sees it. */
-function fakeSettings() {
-  const state: SettingsState = { rev: 0, values: { ...SETTINGS_DEFAULTS } };
-  return { get: () => state, onChange: () => () => {} };
-}
 
 beforeEach(() => {
   // Resolved: the adapter watches the projects folder's real path.
@@ -700,7 +692,7 @@ describe('reading changes', () => {
     ]);
   });
 
-  it('one that was there at the start but too old to replay is replayed from its tail when it changes (a resumed session)', () => {
+  it('one that was there at the start but too old to replay (a resumed session): when it changes, what was there is replayed and what was written since is live, so its turn end is 做完了', () => {
     append(
       transcript(A),
       [rec.prompt(3 * HOUR), rec.endTurn(3 * HOUR)],
@@ -715,13 +707,14 @@ describe('reading changes', () => {
       rec.prompt(),
       rec.toolUse('t1', 'Bash'),
       rec.toolResult('t1'),
+      rec.endTurn(),
     ]);
     // The watcher reports a file it was not following as added.
     watcher.on().added(transcript(A));
 
-    // One change: the replayed tool call's guess and its end stay inside it.
+    // One change: what the old records and the tool call show stays inside.
     expect(heard).toHaveLength(1);
-    expect(states(detection)).toStrictEqual([`${KEY_A} thinking`]);
+    expect(states(detection)).toStrictEqual([`${KEY_A} done`]);
     // The folder name came with the old records, which expired in the same
     // batch; the name sent again at the end of the read keeps it.
     expect(detection.get().sessions[0]?.displayName).toBe('gundam');
@@ -960,18 +953,30 @@ describe('health', () => {
       [['sync.ready'], undefined],
     ]);
     expect(consoleCalls()).toContain(
-      '[detection] claude-code: cannot watch the projects folder (EMFILE); replaying once without updates',
+      '[detection] claude-code: cannot watch the projects folder (EMFILE); health degraded, reading it without updates and trying again later',
     );
   });
 
-  it('a watcher error is logged by code and makes the health degraded; the adapter keeps going', () => {
+  it('a watcher error is logged by code and makes the health degraded; the adapter keeps going, and a new watcher makes it ok again with what was written meanwhile', () => {
     const detection = running();
     watcher.on().failed(Object.assign(new Error('x'), { code: 'EACCES' }));
     expect(consoleCalls()).toContain(
-      '[detection] claude-code: watcher error (EACCES); health degraded',
+      '[detection] claude-code: watcher error (EACCES); health degraded, watching anew later',
     );
     expect(healthOf(detection)).toBe('degraded');
     write(transcript(A), rec.endTurn());
+    expect(states(detection)).toStrictEqual([`${KEY_A} done`]);
+
+    // Past the read a moment after this change, the watcher went deaf: no
+    // change is reported for the turn's end.
+    write(transcript(A), rec.prompt());
+    clock.advance(SECOND);
+    append(transcript(A), [rec.endTurn()]);
+    clock.advance(RECORDS_FOLDER_RECHECK_MS - SECOND - 1);
+    expect(states(detection)).toStrictEqual([`${KEY_A} thinking`]);
+    clock.advance(1);
+    watcher.on().ready();
+    expect(healthOf(detection)).toBe('ok');
     expect(states(detection)).toStrictEqual([`${KEY_A} done`]);
   });
 

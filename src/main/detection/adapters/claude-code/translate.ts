@@ -50,18 +50,22 @@
  * characters are skipped (a tool block without a usable id gives no event);
  * display names are trimmed and cut to that length.
  */
-import {
-  DETECTION_ID_MAX_LENGTH,
-  type DetectionEvent,
-  type SessionKey,
+import type {
+  DetectionEvent,
+  SessionKey,
 } from '../../../../shared/detection-events';
+import { commonFields, type CommonFields } from '../jsonl/events';
 import {
   displayNameOf,
   type Fields,
   folderNameOf,
+  idOf,
   isObject,
   timestampOf,
 } from '../jsonl/records';
+import type { ReadContext, RecordTranslation } from '../jsonl/source';
+
+const SOURCE = 'claude-code';
 
 /** The texts of the record Claude Code writes when the user interrupts. */
 export const INTERRUPT_TEXTS: readonly string[] = Object.freeze([
@@ -79,6 +83,16 @@ const TURN_END_STOP_REASONS: readonly string[] = [
 
 /** What a transcript's records are: the session's own, or a subagent's. */
 export type TranscriptKind = 'main' | 'subagent';
+
+/** A transcript: its kind and the session it speaks for. */
+export interface Transcript {
+  readonly kind: TranscriptKind;
+  /** `claude-code:<id>` (the parent's, for a subagent). */
+  readonly sessionKey: SessionKey;
+}
+
+/** Where a record comes from. */
+export type RecordContext = ReadContext<Transcript>;
 
 /** Where the session's display name came from, best last. */
 export type NameSource = 'cwd' | 'ai-title' | 'custom-title';
@@ -106,34 +120,6 @@ export const NEW_TRANSCRIPT: TranscriptState = Object.freeze({
   latestTs: null,
 });
 
-/** Where a record comes from. */
-export interface RecordContext {
-  /** The session: `claude-code:<id>` (the parent's, for a subagent). */
-  readonly sessionKey: SessionKey;
-  readonly kind: TranscriptKind;
-  /** The record is replayed: its events carry `replay: true`. */
-  readonly replay: boolean;
-  /**
-   * The `ts` of a record when neither it nor any earlier record of the
-   * transcript has a timestamp: the file's modification time, epoch ms.
-   */
-  readonly fallbackTs: number;
-}
-
-export interface Translation {
-  readonly state: TranscriptState;
-  readonly events: readonly DetectionEvent[];
-}
-
-/** `value` if it can be an id or tool name; null otherwise. */
-function idOf(value: unknown): string | null {
-  return typeof value === 'string' &&
-    value.length > 0 &&
-    value.length <= DETECTION_ID_MAX_LENGTH
-    ? value
-    : null;
-}
-
 /** The content blocks of the record's message; null when it has no list. */
 function blocksOf(content: unknown): readonly Fields[] | null {
   return Array.isArray(content) ? content.filter(isObject) : null;
@@ -157,27 +143,13 @@ function isInterrupt(content: unknown): boolean {
   );
 }
 
-/** The fields every event of this record carries. */
-function commonFields(context: RecordContext, ts: number) {
-  const fields = {
-    source: 'claude-code',
-    sessionKey: context.sessionKey,
-    ts,
-    via: 'log',
-    confidence: 'exact',
-  } as const;
-  return context.replay ? { ...fields, replay: true as const } : fields;
-}
-
-type Common = ReturnType<typeof commonFields>;
-
 /** The record's message; an empty one when it has none. */
 function messageOf(record: Fields): Fields {
   return isObject(record.message) ? record.message : {};
 }
 
 /** `tool.end` for each `tool_result` block of a `user` record. */
-function toolEnds(record: Fields, common: Common): DetectionEvent[] {
+function toolEnds(record: Fields, common: CommonFields): DetectionEvent[] {
   const events: DetectionEvent[] = [];
   for (const block of blocksOf(messageOf(record).content) ?? []) {
     const toolCallId =
@@ -190,7 +162,7 @@ function toolEnds(record: Fields, common: Common): DetectionEvent[] {
 }
 
 /** `tool.start` for each `tool_use` block of an `assistant` record. */
-function toolStarts(record: Fields, common: Common): DetectionEvent[] {
+function toolStarts(record: Fields, common: CommonFields): DetectionEvent[] {
   const events: DetectionEvent[] = [];
   for (const block of blocksOf(messageOf(record).content) ?? []) {
     if (block.type !== 'tool_use') {
@@ -206,7 +178,7 @@ function toolStarts(record: Fields, common: Common): DetectionEvent[] {
 }
 
 /** The events of a `user` record (no `activity`). */
-function userEvents(record: Fields, common: Common): DetectionEvent[] {
+function userEvents(record: Fields, common: CommonFields): DetectionEvent[] {
   const content = messageOf(record).content;
   const blocks = blocksOf(content);
   const events = toolEnds(record, common);
@@ -225,7 +197,10 @@ function userEvents(record: Fields, common: Common): DetectionEvent[] {
 }
 
 /** The events of an `assistant` record (no `activity`). */
-function assistantEvents(record: Fields, common: Common): DetectionEvent[] {
+function assistantEvents(
+  record: Fields,
+  common: CommonFields,
+): DetectionEvent[] {
   const message = messageOf(record);
   const events: DetectionEvent[] = [];
   if (record.isApiErrorMessage === true) {
@@ -262,7 +237,7 @@ export function translateRecord(
   record: Fields,
   state: TranscriptState,
   context: RecordContext,
-): Translation {
+): RecordTranslation<TranscriptState> {
   const own = timestampOf(record);
   const latestTs =
     own === null
@@ -271,7 +246,9 @@ export function translateRecord(
         ? own
         : Math.max(state.latestTs, own);
   const common = commonFields(
-    context,
+    SOURCE,
+    context.sessionKey,
+    context.replay,
     own ?? state.latestTs ?? context.fallbackTs,
   );
 
@@ -369,7 +346,12 @@ export function currentNameEvent(
   }
   return {
     type: 'session.meta',
-    ...commonFields(context, state.latestTs ?? context.fallbackTs),
+    ...commonFields(
+      SOURCE,
+      context.sessionKey,
+      context.replay,
+      state.latestTs ?? context.fallbackTs,
+    ),
     displayName: state.name,
   };
 }

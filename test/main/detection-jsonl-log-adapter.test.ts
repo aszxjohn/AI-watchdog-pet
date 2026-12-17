@@ -8,28 +8,32 @@
  *   skips what it must, still sends `sync.ready`, and logs the callback and
  *   error code once;
  * - `rereadShrunk` (Story 2.7): a transcript that got smaller is read
- *   again from its start, the lines read before skipped.
+ *   again from its start, the lines read before skipped;
+ * - the Epic 2 close-out's I/O matrix (B7): a session resumed after the
+ *   start (F4), and a watcher that fails and is replaced (F5).
  *
- * A temporary records folder and a fake watcher; nothing real is read.
+ * A temporary records folder and a fake watcher (the real one, chokidar, in
+ * the last test); nothing real is read.
  */
-import {
+import nodeFs, {
   appendFileSync,
+  type FSWatcher,
   mkdirSync,
   mkdtempSync,
   realpathSync,
   rmSync,
   truncateSync,
+  utimesSync,
   writeFileSync,
 } from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AdapterContext } from '../../src/main/detection/adapter';
-import {
-  createJsonlLogAdapter,
-  type JsonlLogAdapterOptions,
-} from '../../src/main/detection/adapters/jsonl/log-adapter';
+import { createJsonlLogAdapter } from '../../src/main/detection/adapters/jsonl/log-adapter';
 import type { Fields } from '../../src/main/detection/adapters/jsonl/records';
+import type { JsonlLogAdapterOptions } from '../../src/main/detection/adapters/jsonl/source';
 import {
   partsBelow,
   shouldFollow,
@@ -50,7 +54,15 @@ import {
 import { SETTINGS_DEFAULTS } from '../../src/shared/settings';
 import type { AdapterHealth } from '../../src/shared/sources';
 import { fakeClock, type FakeClock } from '../helpers/fake-clock';
-import { fakeWatcher } from '../helpers/jsonl-adapter';
+import {
+  arrives,
+  diagnose,
+  fakeWatcher,
+  REAL_WATCH_TEST_MS,
+  REAL_WATCH_WAIT_MS,
+  startReal,
+  stopReal,
+} from '../helpers/jsonl-adapter';
 
 let tmp: string;
 let root: string;
@@ -81,7 +93,8 @@ afterEach(() => {
 // ---------------------------------------------------------------------------
 // A made-up source: `<root>/<name>.jsonl`, one session per file (`codex:
 // <name>`, or the id its header names). A `{"id":...}` record is a header;
-// `{"type":"prompt"}` starts a turn; anything else is an activity.
+// `{"type":"prompt"}` starts a turn, `{"type":"end"}` ends it; anything else
+// is an activity.
 
 interface Where {
   readonly name: string;
@@ -128,7 +141,12 @@ function translate(
     ? []
     : [{ type: 'session.start', ...common }];
   events.push({
-    type: record.type === 'prompt' ? 'turn.start' : 'activity',
+    type:
+      record.type === 'prompt'
+        ? 'turn.start'
+        : record.type === 'end'
+          ? 'turn.end'
+          : 'activity',
     ...common,
   });
   return { state: { ...state, started: true }, events };
@@ -136,22 +154,8 @@ function translate(
 
 type Options = JsonlLogAdapterOptions<Where, State>;
 
-function startAdapter(overrides: Partial<Options> = {}) {
-  const emitted: { outputs: AdapterOutput[]; health?: AdapterHealth }[] = [];
-  const context: AdapterContext = {
-    emit(outputs, health) {
-      emitted.push(
-        health === undefined
-          ? { outputs: [...outputs] }
-          : { outputs: [...outputs], health },
-      );
-    },
-    timings: () => SETTINGS_DEFAULTS,
-    wallNow: clock.wall,
-    setTimer: clock.setTimer,
-    clearTimer: clock.clearTimer,
-  };
-  const adapter = createJsonlLogAdapter<Where, State>({
+function makeAdapter(overrides: Partial<Options> = {}) {
+  return createJsonlLogAdapter<Where, State>({
     source: 'codex',
     logPrefix: 'core-test',
     root,
@@ -176,6 +180,24 @@ function startAdapter(overrides: Partial<Options> = {}) {
     nameEvent: () => null,
     ...overrides,
   });
+}
+
+function startAdapter(overrides: Partial<Options> = {}) {
+  const emitted: { outputs: AdapterOutput[]; health?: AdapterHealth }[] = [];
+  const context: AdapterContext = {
+    emit(outputs, health) {
+      emitted.push(
+        health === undefined
+          ? { outputs: [...outputs] }
+          : { outputs: [...outputs], health },
+      );
+    },
+    timings: () => SETTINGS_DEFAULTS,
+    wallNow: clock.wall,
+    setTimer: clock.setTimer,
+    clearTimer: clock.clearTimer,
+  };
+  const adapter = makeAdapter(overrides);
   adapter.start(context);
   return { adapter, emitted };
 }
@@ -215,6 +237,235 @@ function write(name: string, records: readonly unknown[], added = true): void {
 const boom = () => {
   throw Object.assign(new Error('source bug'), { code: 'EBOOM' });
 };
+
+describe('I/O matrix', () => {
+  const HOUR = 60 * 60 * 1000;
+  /** Writes `text` as `name`'s transcript, last modified 3 hours ago. */
+  function writeOld(name: string, text: string): void {
+    writeFileSync(file(name), text);
+    const when = new Date(clock.wall() - 3 * HOUR);
+    utimesSync(file(name), when, when);
+  }
+  const fail = () => {
+    watcher.on().failed(Object.assign(new Error('x'), { code: 'EIO' }));
+  };
+  const healths = (emitted: readonly { health?: AdapterHealth }[]) =>
+    emitted.flatMap(({ health }) => (health === undefined ? [] : [health]));
+  const failures = () =>
+    consoleCalls().filter((call) => /watcher error|cannot watch/.test(call));
+
+  it('F4 叫回舊 session: the old records are replayed, what was written since is live, in one change', () => {
+    writeOld('a', lines([{ type: 'prompt' }, { type: 'end' }]));
+    const { emitted } = startAdapter();
+    watcher.on().ready();
+    const count = emitted.length;
+    write('a', [{ type: 'prompt' }, { type: 'reply' }, { type: 'end' }]);
+    expect(events(emitted.slice(count))).toStrictEqual([
+      'codex:a session.start replay',
+      'codex:a turn.start replay',
+      'codex:a turn.end replay',
+      'codex:a turn.start',
+      'codex:a activity',
+      'codex:a turn.end',
+    ]);
+    expect(emitted).toHaveLength(count + 1);
+  });
+
+  it('F4 跨界的一行: a line half written at the start and completed since is live, sent once', () => {
+    const end = lines([{ type: 'end' }]);
+    writeOld('a', lines([{ type: 'prompt' }]) + end.slice(0, 6));
+    const { emitted } = startAdapter();
+    watcher.on().ready();
+    const count = emitted.length;
+    appendFileSync(file('a'), end.slice(6));
+    watcher.on().added(file('a'));
+    watcher.on().changed(file('a'));
+    expect(events(emitted.slice(count))).toStrictEqual([
+      'codex:a session.start replay',
+      'codex:a turn.start replay',
+      'codex:a turn.end',
+    ]);
+  });
+
+  it.each([
+    ['smaller than', [{ type: 'prompt' }]],
+    ['as long as', [{ type: 'prompt' }, { type: 'end' }]],
+  ])(
+    'F4 變小: %s at the start when it first changes, all of it is replayed',
+    (_, now) => {
+      writeOld('a', lines([{ type: 'prompt' }, { type: 'end' }]));
+      const { emitted } = startAdapter();
+      watcher.on().ready();
+      const count = emitted.length;
+      writeFileSync(file('a'), lines(now));
+      watcher.on().added(file('a'));
+      const sent = events(emitted.slice(count));
+      expect(sent).toHaveLength(now.length + 1);
+      expect(sent.every((line) => line.endsWith(' replay'))).toBe(true);
+    },
+  );
+
+  it(`F5 暫時錯誤: degraded; ${RECORDS_FOLDER_RECHECK_MS} ms later a new watcher, and ok once its scan is done`, () => {
+    const { emitted } = startAdapter();
+    watcher.on().ready();
+    fail();
+    clock.advance(RECORDS_FOLDER_RECHECK_MS - 1);
+    expect(watcher.state.started).toBe(1);
+    clock.advance(1);
+    expect([watcher.state.started, watcher.state.closed]).toStrictEqual([2, 1]);
+    expect(healths(emitted)).toStrictEqual(['ok', 'degraded']);
+    watcher.on().ready();
+    expect(healths(emitted)).toStrictEqual(['ok', 'degraded', 'ok']);
+    expect(clock.pendingCount()).toBe(0);
+    expect(consoleCalls().join('\n')).not.toContain('is there again');
+  });
+
+  it('F5 暫時錯誤: the first watcher fails during its scan and gets it done all the same: replayed, sync.ready', () => {
+    writeFileSync(file('a'), lines([{ type: 'prompt' }]));
+    const { emitted } = startAdapter();
+    fail();
+    expect(events(emitted)).toStrictEqual([]);
+    watcher.on().ready();
+    expect(watcher.state.started).toBe(1);
+    expect(events(emitted)).toStrictEqual([
+      'codex:a session.start replay',
+      'codex:a turn.start replay',
+      'sync.ready',
+    ]);
+  });
+
+  it('F5 中斷期間有寫入: what was written unreported is sent live when the watcher is replaced; once the new one is ready, nothing is sent twice', () => {
+    const { emitted } = startAdapter();
+    watcher.on().ready();
+    write('a', [{ type: 'prompt' }]);
+    clock.advance(TRAILING_READ_MS);
+    fail();
+    const count = emitted.length;
+    appendFileSync(file('a'), lines([{ type: 'end' }]));
+    writeFileSync(file('b'), lines([{ type: 'prompt' }]));
+    clock.advance(RECORDS_FOLDER_RECHECK_MS - 1);
+    expect(emitted).toHaveLength(count);
+    clock.advance(1);
+    const missed = [
+      'codex:a turn.end',
+      'codex:b session.start',
+      'codex:b turn.start',
+    ];
+    expect(events(emitted.slice(count))).toStrictEqual(missed);
+    watcher.on().ready();
+    expect(events(emitted.slice(count))).toStrictEqual(missed);
+  });
+
+  it('F5 持續錯誤: every new watcher fails before its scan is done: degraded all along, logged once', () => {
+    const { emitted } = startAdapter();
+    watcher.on().ready();
+    fail();
+    for (const started of [2, 3, 4]) {
+      clock.advance(RECORDS_FOLDER_RECHECK_MS);
+      expect(watcher.state.started).toBe(started);
+      fail();
+      watcher.on().ready();
+    }
+    expect(healths(emitted)).toStrictEqual(['ok', 'degraded']);
+    expect(failures()).toHaveLength(1);
+  });
+
+  it('F5 持續錯誤: no watcher is ever ready: replayed and sync.ready at the first replacement, what is written later live at the next, degraded all along', () => {
+    writeFileSync(file('a'), lines([{ type: 'prompt' }]));
+    const { emitted } = startAdapter();
+    fail();
+    clock.advance(RECORDS_FOLDER_RECHECK_MS);
+    const replay = [
+      'codex:a session.start replay',
+      'codex:a turn.start replay',
+      'sync.ready',
+    ];
+    expect(events(emitted)).toStrictEqual(replay);
+    fail();
+    appendFileSync(file('a'), lines([{ type: 'end' }]));
+    clock.advance(RECORDS_FOLDER_RECHECK_MS);
+    expect(events(emitted)).toStrictEqual([...replay, 'codex:a turn.end']);
+    expect(healths(emitted)).toStrictEqual(['ok', 'degraded']);
+  });
+
+  it('F5 啟動失敗: replayed, sync.ready, degraded; tried again until a watcher starts, then ok; what is written meanwhile is sent live at each try', () => {
+    writeFileSync(file('a'), lines([{ type: 'prompt' }]));
+    watcher.state.throws = true;
+    const { emitted } = startAdapter();
+    const replay = [
+      'codex:a session.start replay',
+      'codex:a turn.start replay',
+      'sync.ready',
+    ];
+    expect(events(emitted)).toStrictEqual(replay);
+    appendFileSync(file('a'), lines([{ type: 'reply' }]));
+    clock.advance(RECORDS_FOLDER_RECHECK_MS);
+    expect(watcher.state.started).toBe(2);
+    expect(events(emitted)).toStrictEqual([...replay, 'codex:a activity']);
+    expect(healths(emitted)).toStrictEqual(['degraded']);
+    expect(failures()).toHaveLength(1);
+
+    watcher.state.throws = false;
+    appendFileSync(file('a'), lines([{ type: 'end' }]));
+    clock.advance(RECORDS_FOLDER_RECHECK_MS);
+    watcher.on().ready();
+    expect(healths(emitted)).toStrictEqual(['degraded', 'ok']);
+    expect(events(emitted)).toStrictEqual([
+      ...replay,
+      'codex:a activity',
+      'codex:a turn.end',
+    ]);
+    expect(clock.pendingCount()).toBe(0);
+  });
+
+  it.each([true, false])(
+    'F5 等待重建時資料夾消失 (reported by the watcher: %s): missing, checked for with one timer, replayed as at start once back',
+    (reported) => {
+      const { emitted } = startAdapter();
+      watcher.on().ready();
+      fail();
+      rmSync(root, { recursive: true });
+      if (reported) {
+        watcher.on().folderRemoved(root);
+        expect(emitted.at(-1)?.health).toBe('missing');
+        expect(clock.pendingCount()).toBe(1);
+      }
+      clock.advance(RECORDS_FOLDER_RECHECK_MS);
+      expect(healths(emitted)).toStrictEqual(['ok', 'degraded', 'missing']);
+      expect([watcher.state.started, watcher.state.closed]).toStrictEqual([
+        1, 1,
+      ]);
+      expect(clock.pendingCount()).toBe(1);
+
+      mkdirSync(root);
+      writeFileSync(file('a'), lines([{ type: 'prompt' }]));
+      clock.advance(RECORDS_FOLDER_RECHECK_MS);
+      expect(healths(emitted)).toStrictEqual([
+        'ok',
+        'degraded',
+        'missing',
+        'ok',
+      ]);
+      watcher.on().ready();
+      expect(events(emitted)).toStrictEqual([
+        'sync.ready',
+        'codex:a session.start replay',
+        'codex:a turn.start replay',
+      ]);
+    },
+  );
+
+  it('F5 等待重建時停止: the timer is cancelled; no watcher is started', () => {
+    const { adapter } = startAdapter();
+    watcher.on().ready();
+    fail();
+    expect(clock.pendingCount()).toBe(1);
+    adapter.stop();
+    expect(clock.pendingCount()).toBe(0);
+    clock.advance(RECORDS_FOLDER_RECHECK_MS);
+    expect(watcher.state.started).toBe(1);
+  });
+});
 
 describe('startState', () => {
   it('starts a transcript from its first line: the header names the session', () => {
@@ -768,4 +1019,53 @@ describe('rereadShrunk', () => {
     watcher.on().changed(file('a'));
     expect(after(emitted, count)).toStrictEqual(['codex:a turn.start replay']);
   });
+});
+
+describe('the real watcher', () => {
+  it(
+    'its handles fail: a new one is started with handles of its own, and what is written from then on is read',
+    async () => {
+      const adapter = makeAdapter({ watch: undefined });
+      // chokidar's own fs.watch handles, to fail them as node does.
+      const handles: FSWatcher[] = [];
+      const { watch } = nodeFs;
+      try {
+        vi.spyOn(nodeFs, 'watch').mockImplementation(((
+          ...args: Parameters<typeof watch>
+        ) => {
+          const handle = watch(...args);
+          handles.push(handle);
+          return handle;
+        }) as typeof watch);
+        syncBuiltinESMExports();
+        const { outputs, state } = await startReal(adapter);
+        const failed = handles.splice(0);
+        expect(failed).not.toHaveLength(0);
+        for (const handle of failed) {
+          handle.close();
+          handle.emit('error', Object.assign(new Error('x'), { code: 'EIO' }));
+        }
+        expect(state.health).toBe('degraded');
+        await vi.waitFor(
+          () => {
+            expect(state.health, diagnose(outputs, state.health)).toBe('ok');
+          },
+          { timeout: REAL_WATCH_WAIT_MS, interval: 20 },
+        );
+        appendFileSync(file('a'), lines([{ type: 'prompt' }]));
+        await arrives(
+          outputs,
+          (output) =>
+            output.sessionKey === 'codex:a' &&
+            output.type === 'turn.start' &&
+            output.replay !== true,
+        );
+      } finally {
+        await stopReal(adapter);
+        vi.restoreAllMocks();
+        syncBuiltinESMExports();
+      }
+    },
+    REAL_WATCH_TEST_MS,
+  );
 });

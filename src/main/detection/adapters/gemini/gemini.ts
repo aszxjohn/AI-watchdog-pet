@@ -19,7 +19,8 @@
  *   read of a session's own chat log (./translate);
  * - a subagent's records count only once its parent session (`gemini:<the
  *   folder's name>`) has started in a chat log read; until then they are
- *   skipped. Each of them is only the parent's `activity`.
+ *   skipped (../jsonl/subagents). Each of them is only the parent's
+ *   `activity`.
  *
  * Known limits (the chat log writes tool calls only once their batch has
  * finished, and never the end of a turn; SOURCE_CAPABILITIES):
@@ -45,13 +46,16 @@
  * gets codes and counts only, never a path or a record's content.
  */
 import path from 'node:path';
-import {
-  makeSessionKey,
-  type SessionKey,
-} from '../../../../shared/detection-events';
+import { makeSessionKey } from '../../../../shared/detection-events';
 import type { DetectionAdapter } from '../../adapter';
-import { createJsonlLogAdapter, type ScanGroup } from '../jsonl/log-adapter';
-import type { TranscriptDirent, TranscriptFs } from '../jsonl/read';
+import { createJsonlLogAdapter } from '../jsonl/log-adapter';
+import type { TranscriptFs } from '../jsonl/read';
+import type { ListFolder, ScanGroup } from '../jsonl/source';
+import {
+  createSubagentGate,
+  scanProjects,
+  transcriptsIn,
+} from '../jsonl/subagents';
 import type { WatchTranscripts } from '../jsonl/watcher';
 import {
   chatAt,
@@ -61,7 +65,7 @@ import {
   WATCH_DEPTH,
 } from './paths';
 import {
-  type ChatKind,
+  type ChatLog,
   type ChatState,
   currentNameEvent,
   NEW_CHAT,
@@ -80,14 +84,6 @@ export interface GeminiAdapterOptions {
   readonly fs?: TranscriptFs;
   /** Starts the watcher (default chokidar). */
   readonly watch?: WatchTranscripts;
-}
-
-/** A chat log: its kind, its project folder, and a subagent's parent. */
-interface ChatLog {
-  readonly kind: ChatKind;
-  readonly project: string;
-  /** `gemini:<id>` of a subagent's parent session; null otherwise. */
-  readonly parentKey: SessionKey | null;
 }
 
 /** What chat log `file` under `root` is; null when it is none. */
@@ -109,34 +105,16 @@ function locate(root: string, file: string): ChatLog | null {
  * Every chat log under the temporary folder `root`: sessions' first, then
  * subagents'.
  */
-function scan(
-  root: string,
-  list: (dir: string) => readonly TranscriptDirent[],
-): readonly ScanGroup[] {
-  const sessions: string[] = [];
-  const subagents: string[] = [];
-  for (const project of list(root)) {
-    if (!project.isDirectory()) {
-      continue;
-    }
-    const chats = path.join(root, project.name, CHATS);
-    for (const entry of list(chats)) {
-      if (entry.isFile() && isSessionLog(entry.name)) {
-        sessions.push(path.join(chats, entry.name));
-      } else if (entry.isDirectory()) {
-        const dir = path.join(chats, entry.name);
-        for (const sub of list(dir)) {
-          if (sub.isFile() && isSubagentLog(sub.name)) {
-            subagents.push(path.join(dir, sub.name));
-          }
-        }
-      }
-    }
-  }
-  return [
-    { label: 'sessions', files: sessions },
-    { label: 'subagents', files: subagents },
-  ];
+function scan(root: string, list: ListFolder): readonly ScanGroup[] {
+  return scanProjects(root, list, (project, open) => {
+    const entries = open(path.join(project.fullPath, CHATS));
+    return {
+      sessions: transcriptsIn(entries, isSessionLog),
+      subagents: entries.folders.flatMap(({ fullPath }) =>
+        transcriptsIn(open(fullPath), isSubagentLog),
+      ),
+    };
+  });
 }
 
 export function createGeminiAdapter({
@@ -144,8 +122,6 @@ export function createGeminiAdapter({
   fs,
   watch,
 }: GeminiAdapterOptions): DetectionAdapter {
-  /** Sessions started in a chat log read: their subagents count. */
-  const readSessions = new Set<SessionKey>();
   return createJsonlLogAdapter<ChatLog, ChatState>({
     source: SOURCE,
     logPrefix: SOURCE,
@@ -161,26 +137,12 @@ export function createGeminiAdapter({
     startState: startChat,
     translate: translateRecord,
     nameEvent: currentNameEvent,
-    gate: {
-      allows: (where, tracked) =>
-        where.kind !== 'subagent' ||
-        tracked ||
-        (where.parentKey !== null && readSessions.has(where.parentKey)),
-      read(where, state) {
-        if (
-          where.kind === 'main' &&
-          state.started &&
-          state.sessionId !== null
-        ) {
-          const key = makeSessionKey(SOURCE, state.sessionId);
-          if (key !== null) {
-            readSessions.add(key);
-          }
-        }
-      },
-      reset() {
-        readSessions.clear();
-      },
-    },
+    gate: createSubagentGate(
+      ({ parentKey }) => parentKey,
+      ({ kind }, { started, sessionId }) =>
+        kind === 'main' && started && sessionId !== null
+          ? makeSessionKey(SOURCE, sessionId)
+          : null,
+    ),
   });
 }

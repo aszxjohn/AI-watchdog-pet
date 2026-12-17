@@ -27,7 +27,6 @@ import {
 } from '../../src/shared/detection-events';
 import {
   SETTINGS_DEFAULTS,
-  type SettingsState,
   type SettingsValues,
 } from '../../src/shared/settings';
 import {
@@ -36,6 +35,7 @@ import {
 } from '../../src/shared/stage-view';
 import { STATE_CODES, type StateCode } from '../../src/shared/states';
 import { fakeClock, type FakeClock } from '../helpers/fake-clock';
+import { fakeSettings } from '../helpers/fake-settings';
 
 /**
  * Every sessions instance createSessions made, and every output an adapter
@@ -73,27 +73,6 @@ let clock: FakeClock;
 let settings: ReturnType<typeof fakeSettings>;
 let heard: Partial<StageViewDetectionSections>[];
 let info: ReturnType<typeof vi.spyOn>;
-
-/** main/settings as detection sees it; set() patches and notifies. */
-function fakeSettings() {
-  let state: SettingsState = { rev: 0, values: { ...SETTINGS_DEFAULTS } };
-  const listeners = new Set<(next: SettingsState) => void>();
-  return {
-    get: () => state,
-    onChange(listener: (next: SettingsState) => void) {
-      listeners.add(listener);
-      return () => {
-        listeners.delete(listener);
-      };
-    },
-    set(changes: Partial<SettingsValues>) {
-      state = { rev: state.rev + 1, values: { ...state.values, ...changes } };
-      for (const listener of listeners) {
-        listener(state);
-      }
-    },
-  };
-}
 
 beforeEach(() => {
   clock = fakeClock();

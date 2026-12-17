@@ -437,7 +437,7 @@ describe('the whole adapter on a copy of the fixtures, real watcher included', (
           output.toolCallId === 'toolu_watch_1',
       );
 
-      // (c) The old transcript: picked up, replayed from its tail.
+      // (c) The old transcript: picked up, what was there replayed.
       appendFileSync(
         old,
         line({
@@ -453,6 +453,15 @@ describe('the whole adapter on a copy of the fixtures, real watcher included', (
           output.type === 'turn.start' &&
           output.replay === true,
       );
+      // What was appended, read with it, is live.
+      expect(
+        outputs.some(
+          (output) =>
+            output.type === 'turn.start' &&
+            output.sessionKey === `claude-code:${ID(2)}` &&
+            output.replay !== true,
+        ),
+      ).toBe(true);
 
       await stopReal(adapter);
     },
