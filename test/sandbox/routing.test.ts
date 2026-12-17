@@ -432,6 +432,42 @@ describe('I/O matrix', () => {
       expect.objectContaining({ type: 'sprite', asset: 'probe-two-sheet' }),
     ]);
   });
+
+  // Story 4.10: the bootstrap takes the event, and a pack may ignore it.
+  it('狀態改變: a frame with state-broadcast events (its own actor’s, another pack’s) reaches the contract test pack, which does not handle them and answers with its usual draw', () => {
+    const ownActors: OwnActors = new Map();
+    const handlers = contractHandlers(ownActors);
+
+    const { replies } = route(
+      handlers,
+      [
+        INIT,
+        {
+          ...frame(0, ['a1']),
+          events: [
+            { type: 'state-broadcast', actorId: 'a1', state: 'working' },
+            { type: 'state-broadcast', actorId: 'b1', state: 'error' },
+          ],
+        },
+      ],
+      ownActors,
+    );
+
+    expect(replies).toStrictEqual([
+      {
+        type: 'draw',
+        seq: 0,
+        actors: {
+          a1: [
+            expect.objectContaining({
+              type: 'sprite',
+              asset: 'probe-one-plain',
+            }),
+          ],
+        },
+      },
+    ]);
+  });
 });
 
 /** A fake Worker scope with SES already locked down, for run(). */

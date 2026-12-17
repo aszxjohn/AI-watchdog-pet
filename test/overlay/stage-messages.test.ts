@@ -2,9 +2,10 @@
  * pack-host's stage messages (Story 3.6): what one pack is sent at each
  * tick, from what it was sent before (composeTick), with each actor's
  * `motion` for a pack declaring API 1.1 (Story 4.1), `held` and the `grab`
- * events in it (Story 4.4), and the `proximity` events (Story 4.5). Every
- * message is also checked against the pack API's stageMessageSchema and
- * for what a pack must never see.
+ * events in it (Story 4.4), and the `proximity` (Story 4.5) and
+ * `state-broadcast` (Story 4.10) events. Every message is also checked
+ * against the pack API's stageMessageSchema and for what a pack must never
+ * see.
  */
 import { describe, expect, it } from 'vitest';
 import { FRAME_EVENTS_MAX } from '../../src/shared/constants';
@@ -914,7 +915,9 @@ describe('I/O matrix', () => {
   });
 });
 
-// Story 4.5: coming close and touching (proximity), API 1.1.
+// Story 4.5: coming close and touching (proximity), API 1.1; Story 4.10:
+// an actor's state changing (any pack's, its own included; state-broadcast),
+// API 1.1.
 describe('I/O matrix', () => {
   /** a1 and b1 come close and touch, as overlay/world says it. */
   const CLOSE_AND_TOUCH: FrameEvent[] = [
@@ -948,8 +951,21 @@ describe('I/O matrix', () => {
     },
   ];
 
+  /** a1 and b1 change state, as pack-host says it. */
+  const STATES_CHANGED: FrameEvent[] = [
+    { type: 'state-broadcast', actorId: 'a1', state: 'working' },
+    { type: 'state-broadcast', actorId: 'b1', state: 'thinking' },
+  ];
+
   /** The only fields a `frame` event may have. */
-  const EVENT_KEYS = ['type', 'actorId', 'otherActorId', 'phase', 'kind'];
+  const EVENT_KEYS = [
+    'type',
+    'actorId',
+    'otherActorId',
+    'phase',
+    'kind',
+    'state',
+  ];
 
   /** The events of the last message, which is a `frame`. */
   function lastFrameEvents(messages: StageMessage[]): readonly FrameEvent[] {
@@ -958,12 +974,13 @@ describe('I/O matrix', () => {
     return last?.type === 'frame' ? last.events : [];
   }
 
-  it('1.0 包: a pack declaring 1.0 gets no proximity event (nor grab), its enter and leave all the same; a 1.1 pack gets every event, in the order given', () => {
+  it('1.0 包: a pack declaring 1.0 gets no proximity or state-broadcast event (nor grab), its enter and leave all the same; a 1.1 pack gets every event, in the order given', () => {
     const events: FrameEvent[] = [
       { type: 'enter', actorId: 'b1' },
       { type: 'leave', actorId: 'b0' },
       { type: 'grab', actorId: 'b1', phase: 'begin' },
       ...CLOSE_AND_TOUCH,
+      ...STATES_CHANGED,
     ];
     const one = [actor('a1', `${PACK}/probe-one`)];
     const secondFrame = (apiVersion: string): StageMessage[] => {
@@ -980,9 +997,10 @@ describe('I/O matrix', () => {
       { type: 'leave', actorId: 'b0' },
     ]);
     expect(JSON.stringify(old)).not.toContain('proximity');
+    expect(JSON.stringify(old)).not.toContain('state-broadcast');
   });
 
-  it('隱私: two packs on stage, both 1.1: what each is sent, the proximity events about both packs’ actors included, has no session key and none of the other pack’s packId, characterId or display name; every event has only type, actorId, otherActorId, phase and kind', () => {
+  it('隱私: two packs on stage, both 1.1: what each is sent, the proximity and state-broadcast events about both packs’ actors included, has no session key and none of the other pack’s packId, characterId or display name; every event has only type, actorId, otherActorId, phase, kind and state', () => {
     const secret = 'secret-character';
     const stage: StageActor[] = [
       {
@@ -1024,23 +1042,24 @@ describe('I/O matrix', () => {
       },
     ];
 
+    const events = [...CLOSE_AND_TOUCH, ...STATES_CHANGED];
     for (const pack of packs) {
       const state = newPackStageState();
-      const at = (t: number, events: readonly FrameEvent[]): PackTickInput => ({
-        ...input(stage, { apiVersion: '1.1', characters, t, events }),
+      const at = (t: number, now: readonly FrameEvent[]): PackTickInput => ({
+        ...input(stage, { apiVersion: '1.1', characters, t, events: now }),
         packId: pack.packId,
         character: pack.character,
       });
       const sent = tick(state, at(0, []));
       answer(state);
-      sent.push(...tick(state, at(33, CLOSE_AND_TOUCH)));
+      sent.push(...tick(state, at(33, events)));
 
       expect(sent.map((message) => message.type)).toStrictEqual([
         'init',
         'frame',
         'frame',
       ]);
-      expect(lastFrameEvents(sent)).toStrictEqual(CLOSE_AND_TOUCH);
+      expect(lastFrameEvents(sent)).toStrictEqual(events);
       const json = JSON.stringify(sent);
       for (const other of [
         ...pack.others,

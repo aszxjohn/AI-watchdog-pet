@@ -370,3 +370,12 @@
 - source_spec: `_bmad-output/implementation-artifacts/spec-4-5-enter-leave-proximity-broadcast.md`
   summary: 上面兩條 4.5 的延後項目已處理：狀態廣播排成 Story 4.10(在 4.7 之前做，規劃時的做法仍看上面那條);`ARCHITECTURE-SPINE.md`、`epics.md`、`epic-4-context.md` 已更新
   evidence: 2026-12-16 隨 4.5 完成標記一起改。注意:`epics.md` 的 4.5 標題改了，`sprint-status.yaml` 的 key 沿用原標題(主 session 與 A 線商定);之後重跑 sprint-planning 會把它當成改名，要把 `done` 帶到新 key。
+- source_spec: `_bmad-output/implementation-artifacts/spec-4-10-state-broadcast.md`
+  summary: 1.1 的包在真的沙盒裡收到 1.1 事件的 e2e(留給 Story 4.7):`test/e2e/stage.spec.ts` 的測試包改宣告 `apiVersion: '1.1'`,入口把每則 `state-broadcast` 用 `stage.log` 寫回，斷言順序、狀態碼沒經過 `fallback`、欄位只有 `type`、`actorId`、`state`
+  evidence: 使用者 2026-12-16 選擇從 4.10 拆到 4.7(4.10 只有單元測試;4.4 的 `grab`、4.5 的 `proximity` 也沒在真的沙盒測過)。規劃時的做法：只動這一個檔，契約包與其他 e2e 測試包維持 1.0。在 `frame` 處理函式裡、寫狀態那行之前，每則事件寫一行 `awp-stage broadcast <JSON>`。`過場` 測試現成會走 `thinking`→`done`→`waiting`,而 probe-one 把 `done` 對應成 `waiting`,所以包的 `frame` 狀態沒有 `done`、廣播有，正好驗出沒經過 `fallback`;等到 `thinking` 那行之後記下廣播行數，只比對之後新增的(前一個測試的 `waiting` 可能晚到)。宣告 1.1 後 `frame` 會帶 `motion`,`隱私` 測試的禁止清單要拿掉 `motion`。
+- source_spec: `_bmad-output/implementation-artifacts/spec-4-10-state-broadcast.md`
+  summary: 新 story(還沒排編號):指向的互動 — 角色主動對指定的一隻或多隻角色做互動(例如打招呼),不是狀態改變才觸發;要新增舞台功能(例如 `stage` 的新方法)與一種新的 1.1 事件
+  evidence: 使用者 2026-12-16 審 4.10 spec 時提出：互動有兩種模式，「廣播的」和「指向的」;指向的「可能是要針對自己那包去做互動」,「可以單體可以多體」。說明過「同包的話，包收到廣播後自己挑對象就做得到」之後，使用者選的是「角色主動指定對象」(選項寫明也可以指向別包的角色、另開一個 story、4.10 照原本的做)。規劃時要問清楚：能不能指向別包的角色;互動內容由舞台定一份固定清單，還是包自訂代碼(自訂代碼跨包時，可能讓包認出對方是哪一包，違反 AD-18 的隱私規則);包怎麼知道要指誰(現在只有 `actorId`,己方的另有 `characterId`);有沒有距離限制與每秒次數上限;排在 4.7 之前、之後，還是併進 4.7。4.10 的 `state-broadcast` 不受影響。
+- source_spec: `_bmad-output/implementation-artifacts/spec-4-10-state-broadcast.md`
+  summary: 上面那條「指向的互動」已處理：排成 Story 4.11(4.6 之後、4.7 之前),`epics.md`、`sprint-status.yaml`、`epic-4-context.md` 已加;還沒定的幾題列在 `epics.md` 該 story 的「寫 spec 時要問使用者」
+  evidence: 2026-12-16 主 session 轉達的排序，隨 4.10 一起改。

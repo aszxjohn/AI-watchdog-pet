@@ -4,10 +4,11 @@
  * iframes, a fake main, fake looks and a fake clock, what each tick posts
  * to a ready sandbox, which draws it keeps, and what it logs. And (Story
  * 3.9) the heartbeat and the draw timeout, counted in those ticks, and
- * the sandbox rebuilt on main's yes. The fake iframes answer each ping
- * with a pong at once, as the Worker bootstrap does, unless a test makes
- * a pack's Worker stuck; main says no to a rebuild unless a test says
- * yes.
+ * the sandbox rebuilt on main's yes. And (Story 4.10) the
+ * `state-broadcast` events each tick adds to the world's. The fake iframes
+ * answer each ping with a pong at once, as the Worker bootstrap does,
+ * unless a test makes a pack's Worker stuck; main says no to a rebuild
+ * unless a test says yes.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { packLook, type PackLook } from '../../src/overlay/looks';
@@ -47,6 +48,7 @@ import {
 } from '../../src/shared/constants';
 import {
   type FrameActorMotion,
+  type FrameEvent,
   manifestSchema,
   type PackManifest,
   stageMessageSchema,
@@ -565,24 +567,27 @@ const TICK = 1000 / TICK_HZ;
 interface PostedFrame {
   readonly seq: number;
   readonly actors: readonly { readonly actorId: string }[];
+  readonly events: readonly unknown[];
 }
 
 /**
  * Ticks `count` times, from tick number `from` (its stage time `from` ×
- * TICK), the clock a tick on after each; after each tick, `answer` gets
- * every `frame` that tick sent, with the pack it went to.
+ * TICK), each with the world's `events`, the clock a tick on after each;
+ * after each tick, `answer` gets every `frame` that tick sent, with the
+ * pack it went to.
  */
 function runTicks(
   t: ReturnType<typeof setup>,
   from: number,
   count: number,
   answer: (packId: string, frame: PostedFrame) => void = () => {},
+  events: readonly FrameEvent[] = [],
 ): void {
   for (let n = from; n < from + count; n += 1) {
     const before = new Map(
       [...t.frames].map(([packId, frame]) => [packId, frame.posted.length]),
     );
-    t.host.tick({ t: n * TICK, events: [] });
+    t.host.tick({ t: n * TICK, events });
     for (const [packId, frame] of t.frames) {
       for (const message of frame.posted.slice(before.get(packId) ?? 0)) {
         if ((message as { type: string }).type === 'frame') {
@@ -2031,5 +2036,162 @@ describe('I/O matrix', () => {
       bitmapOf(image),
     ]);
     expect(image.closes).toBe(0);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Story 4.10: an actor's state changing (any pack's, its own included;
+// state-broadcast), API 1.1.
+
+describe('I/O matrix', () => {
+  /**
+   * Shows `actors`, then ticks once (number `n`) with the world's `events`;
+   * the `frame` each pack got, answered with a valid draw.
+   */
+  function framesAt(
+    t: ReturnType<typeof setup>,
+    n: number,
+    actors: readonly StageActor[],
+    events: readonly FrameEvent[] = [],
+  ): ReadonlyMap<string, PostedFrame> {
+    const got = new Map<string, PostedFrame>();
+    const answer = answerEmpty(t);
+    t.host.onView(view(actors));
+    runTicks(
+      t,
+      n,
+      1,
+      (packId, frame) => {
+        got.set(packId, frame);
+        answer(packId, frame);
+      },
+      events,
+    );
+    return got;
+  }
+
+  function alphaIn(state: StageActor['state']): StageActor {
+    return actor('a1', ALPHA, 'probe-one', state);
+  }
+
+  function bravoIn(state: StageActor['state'], actorId = 'b1'): StageActor {
+    return actor(actorId, BRAVO, 'probe-one', state);
+  }
+
+  function changed(actorId: string, state: StageActor['state']): FrameEvent {
+    return { type: 'state-broadcast', actorId, state };
+  }
+
+  /**
+   * ALPHA, declaring 1.1, with a1, and BRAVO, declaring `bravoApi`, with
+   * b1, both working, after tick 0 (their `init`).
+   */
+  async function bothOnStage(
+    bravoApi = '1.0',
+  ): Promise<ReturnType<typeof setup>> {
+    const t = setup();
+    t.looks.set(ALPHA, lookOf(ALPHA, '1.0.0', '1.1'));
+    t.looks.set(BRAVO, lookOf(BRAVO, '1.0.0', bravoApi));
+    const actors = [alphaIn('working'), bravoIn('working')];
+    await showReady(t, actors);
+    const first = framesAt(t, 0, actors);
+    expect([...first.keys()].toSorted()).toStrictEqual([ALPHA, BRAVO]);
+    return t;
+  }
+
+  it('狀態改變: the pack declaring 1.1 gets one state-broadcast in its next frame, for its own actor and for the other pack’s alike, and none while nothing changes', async () => {
+    const t = await bothOnStage();
+
+    const own = framesAt(t, 1, [alphaIn('error'), bravoIn('working')]);
+    expect(own.get(ALPHA)?.events).toStrictEqual([changed('a1', 'error')]);
+
+    const other = framesAt(t, 2, [alphaIn('error'), bravoIn('thinking')]);
+    expect(other.get(ALPHA)?.events).toStrictEqual([changed('b1', 'thinking')]);
+
+    const same = framesAt(t, 3, [alphaIn('error'), bravoIn('thinking')]);
+    expect(same.get(ALPHA)?.events).toStrictEqual([]);
+  });
+
+  it('狀態改變: two packs declaring 1.1 both get the same events for the changes of one tick, each with the real state (a1’s own pack maps done to waiting)', async () => {
+    const t = await bothOnStage('1.1');
+
+    const frames = framesAt(t, 1, [alphaIn('done'), bravoIn('thinking')]);
+
+    const events = [changed('a1', 'done'), changed('b1', 'thinking')];
+    expect(frames.get(ALPHA)?.events).toStrictEqual(events);
+    expect(frames.get(BRAVO)?.events).toStrictEqual(events);
+  });
+
+  it('1.0 包: the pack declaring 1.0 gets no state-broadcast for either’s change, only its frame with its own actor’s state and the world’s enter; the 1.1 pack gets the world’s event first', async () => {
+    const t = await bothOnStage();
+    const enter: FrameEvent = { type: 'enter', actorId: 'b2' };
+
+    const frames = framesAt(
+      t,
+      1,
+      [alphaIn('error'), bravoIn('thinking'), bravoIn('working', 'b2')],
+      [enter],
+    );
+
+    expect(frames.get(BRAVO)).toStrictEqual({
+      type: 'frame',
+      seq: 1,
+      t: TICK,
+      dt: TICK,
+      actors: [
+        { actorId: 'b1', state: 'thinking' },
+        { actorId: 'b2', state: 'working' },
+      ],
+      events: [enter],
+    });
+    expect(frames.get(ALPHA)?.events).toStrictEqual([
+      enter,
+      changed('a1', 'error'),
+      changed('b1', 'thinking'),
+    ]);
+  });
+
+  it('不經 fallback: the state-broadcast has the real state (done), though the actor’s own pack maps it and gets waiting in the frame’s actors', async () => {
+    const t = await bothOnStage();
+
+    const frame = framesAt(t, 1, [alphaIn('done'), bravoIn('working')]).get(
+      ALPHA,
+    );
+
+    expect(frame?.events).toStrictEqual([changed('a1', 'done')]);
+    expect(frame?.actors).toMatchObject([{ actorId: 'a1', state: 'waiting' }]);
+  });
+
+  it('進場: the tick that tells an actor’s enter does not send the state it came with; its change after does', async () => {
+    const t = await bothOnStage();
+    const enter: FrameEvent = { type: 'enter', actorId: 'b2' };
+    const stage = (state: StageActor['state']): StageActor[] => [
+      alphaIn('working'),
+      bravoIn('working'),
+      bravoIn(state, 'b2'),
+    ];
+
+    const came = framesAt(t, 1, stage('thinking'), [enter]);
+    expect(came.get(ALPHA)?.events).toStrictEqual([enter]);
+
+    const after = framesAt(t, 2, stage('done'));
+    expect(after.get(ALPHA)?.events).toStrictEqual([changed('b2', 'done')]);
+  });
+
+  it('暫停後恢復: StageViews with no tick between them (the world paused) send only the last state at the next tick, and nothing when that is the one from before', async () => {
+    const t = await bothOnStage();
+    const stage = (state: StageActor['state']): StageActor[] => [
+      alphaIn('working'),
+      bravoIn(state),
+    ];
+
+    t.host.onView(view(stage('thinking')));
+    t.host.onView(view(stage('done')));
+    const other = framesAt(t, 1, stage('error'));
+    expect(other.get(ALPHA)?.events).toStrictEqual([changed('b1', 'error')]);
+
+    t.host.onView(view(stage('working')));
+    const back = framesAt(t, 2, stage('error'));
+    expect(back.get(ALPHA)?.events).toStrictEqual([]);
   });
 });

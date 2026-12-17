@@ -77,7 +77,7 @@ zip -r -X contract-pack.awpet contract-pack -x '*.DS_Store'
 | `id` | 字串 | 包 id，見 2.2 |
 | `name` | 字串 | 顯示名稱。1～64 字元（UTF-16 單位），不能全是空白 |
 | `version` | 字串 | `MAJOR.MINOR.PATCH`，只有數字、沒有前導零，不含 prerelease 或 build 段，最多 32 字元。例如 `1.0.0`。它會成為安裝資料夾的名稱 |
-| `apiVersion` | 字串 | 包照哪一版 API 寫的：`<major>.<minor>`，各 1～3 位數字。目前是 `1.0` |
+| `apiVersion` | 字串 | 包照哪一版 API 寫的：`<major>.<minor>`，各 1～3 位數字。舞台目前實作 `1.1`，`1.0` 與 `1.1` 都接受；1.1 的訊息與欄位只送給宣告 `1.1` 的包（第 9 節） |
 | `entry` | 字串 | 入口程式的路徑，照 2.3 的寫法，結尾是 `.js` |
 | `assets` | 物件 | 素材 key → `{ "kind": "image" \| "spritesheet", "path": 路徑 }`。key 是 id 格式（2.2），`path` 照 2.3 的寫法 |
 | `characters` | 陣列 | 1～64 個角色，角色 id 不能重複，見第 3 節 |
@@ -176,6 +176,8 @@ zip -r -X contract-pack.awpet contract-pack -x '*.DS_Store'
 1. 角色的 `states` 有這個狀態：照原樣送。
 2. 沒有，但 `fallback` 有這個狀態：改送 `fallback` 指定的狀態。
 3. 兩者都沒有：照原樣送，但舞台畫內建的佔位，並忽略這隻角色的 `draw`，直到狀態變回第 1、2 種情況。
+
+這個對應只用在 `init`（己方 actor）、`spawn` 與 `frame` 的 `actors[]`；`state-broadcast` 事件（1.1，第 7 節）送的是真正的狀態。
 
 `fallback` 的格式是 `{ "缺的狀態": "已實作的狀態" }`：
 
@@ -393,7 +395,7 @@ zip -r -X contract-pack.awpet contract-pack -x '*.DS_Store'
 
 每則訊息都有 `type`。共同的欄位：
 
-- `state`：3.1 的狀態碼，已依 3.2 對應過；對應不到的狀態照原樣送（見 3.2）。
+- `state`：3.1 的狀態碼，已依 3.2 對應過；對應不到的狀態照原樣送（見 3.2）。例外：`init` 裡別包的 actor 與 `state-broadcast` 事件送的是原狀態，沒有對應過。
 - `params`：角色的完整參數值。
 - `displayName`：session 的顯示名稱，字串或 `null`。
 
@@ -414,7 +416,7 @@ zip -r -X contract-pack.awpet contract-pack -x '*.DS_Store'
 - `actors[]`：己方每個 actor 一筆 `{ actorId, state }`；包宣告 API 1.1 以上時再加 `motion`。
   - `motion`（1.1）：`{ moving, facing, held }`，跟舞台這個 tick 畫角色的位置一致（5.1 的遊走）。`moving` 是角色是否正在走（`true` 或 `false`）；`facing` 是 `left` 或 `right`，往右走時是 `right`、往左走時是 `left`，幾乎垂直地走或停下時保持原值，一開始是 `left`；`held` 是角色是否正被使用者用滑鼠捏著（`true` 或 `false`），只代表被使用者的滑鼠捏著，跟 `stage.hold`（8.2，包讓自己的角色停住）無關；捏著時 `moving` 一定是 `false`、`facing` 不變。舞台還沒替角色找到位置時送 `{ moving: false, facing: 'left', held: false }`。包依 `motion` 選動畫格與面向，不要自己計時位移，也拿不到座標。
   - 只有 `frame` 帶 `motion`；`init`、`spawn` 不帶。宣告 1.0 的包收不到 `motion`，面向由舞台鏡像（第 9 節）。
-- `events[]`：上一則 `frame` 之後的事件，包括這包被跳過的 tick 裡發生的（見 8.3）。一則 `frame` 最多帶 256 則事件，超過時只留最新的、從最舊的開始丟（例如這包很久沒回 `frame`，或很多角色同時互相靠近），所以 `leave`、`grab` 的 `end`、`proximity` 的 `end` 都可能收不到。v1.0 只有 `{ type: 'enter', actorId }` 與 `{ type: 'leave', actorId }`，代表任何一包的 actor 進場或離場。session 換角色時舞台會給它新的 `actorId`，所以換角色就是同一個 tick 裡有新 actor 的 `enter` 與舊 actor 的 `leave`。但每個 tick 都是先送全部的 `enter`、再送全部的 `leave`，其中可能有不相關的進場與離場，所以不能用來配對「誰換成了誰」。
+- `events[]`：上一則 `frame` 之後的事件，包括這包被跳過的 tick 裡發生的（見 8.3）。一則 `frame` 最多帶 256 則事件，超過時只留最新的、從最舊的開始丟（例如這包很久沒回 `frame`，或很多角色同時互相靠近），所以 `leave`、`grab` 的 `end`、`proximity` 的 `end`、`state-broadcast` 都可能收不到。v1.0 只有 `{ type: 'enter', actorId }` 與 `{ type: 'leave', actorId }`，代表任何一包的 actor 進場或離場。session 換角色時舞台會給它新的 `actorId`，所以換角色就是同一個 tick 裡有新 actor 的 `enter` 與舊 actor 的 `leave`。但每個 tick 都是先送全部的 `enter`、再送全部的 `leave`，其中可能有不相關的進場與離場，所以不能用來配對「誰換成了誰」。
   - `grab`（1.1）：`{ type: 'grab', actorId, phase }`，`phase` 是 `begin`（使用者在角色上按下左鍵把它捏起來，沒拖動也算）或 `end`（放開）。任何一包的 actor 被捏都會送，送給所有有 actor 而且宣告 API 1.1 以上的包，在下一則 `frame` 送達，排在同一個 tick 的 `enter`、`leave` 之後。舞台對每個 `begin` 都會送一個 `end`（因為上面的 256 則上限被丟掉的除外）：角色在被捏住時離場，也會送 `end`（排在它的 `leave` 之後）。但包在捏住的中途才開始（`init` 不補發歷史，沙盒重建後也是），可能只收到 `end` 而沒有 `begin`，第一則 `frame` 的 `motion.held` 也可能已經是 `true`；包沒有己方 actor 的期間收不到事件，可能漏掉別包角色的 `end`。所以己方角色是否被捏著，以 `motion.held` 為準。同一個 tick 內按下又放開時，`begin` 與 `end` 會在同一則 `frame` 送達，那時 `held` 已經是 `false`；要對每一次捏起來都有反應，請看 `grab` 事件，不要只看 `held`。宣告 1.0 的包收不到 `grab`，它的角色一樣可以被捏起來。包永遠收不到原始的滑鼠事件，也不知道角色被拖到哪裡；自己的角色被捏住時，`motion.held` 也是 `true`。
   - `proximity`（1.1）：`{ type: 'proximity', actorId, otherActorId, phase, kind }`，代表兩隻角色開始（`phase` 是 `begin`）或停止（`end`）靠近或碰到。`kind` 是：
     - `near`：`otherActorId` 的 `hitbox` 進入或離開 `actorId` 的靠近範圍（3.3 的 `near`）。只看 `actorId` 那隻的 `near`；反過來 `actorId` 在不在 `otherActorId` 的範圍裡，是另一則事件，看 `otherActorId` 的 `near`。所以包只要看 `actorId` 是不是己方的，就知道「己方角色注意到 `otherActorId` 了」。沒寫 `near` 的角色不會是 `near` 事件的 `actorId`。
@@ -425,10 +427,20 @@ zip -r -X contract-pack.awpet contract-pack -x '*.DS_Store'
     - 包在中途才開始時（沙盒重建後也是），`init` 送出時已經靠近或碰到的配對不會補 `begin`，`init` 也不會列出來，包無從得知。這些配對之後可能只收到 `end`，要等分開再靠近才有新的 `begin`。包沒有己方 actor 的期間收不到事件，也會這樣漏掉。
     - 狀態請依（`actorId`、`otherActorId`、`kind`）各自記。一隻角色可以同時靠近好幾隻，而且同一則 `frame` 裡，對 B 的 `begin` 可能排在對 C 的 `end` 前面；只記一個「目前對象」的話，收到 C 的 `end` 會把 B 清掉。沒記過的 `end` 直接忽略。
     - 事件只帶兩個 `actorId`，不帶座標、距離，也不帶對方是哪一包、哪個角色。宣告 1.0 的包收不到 `proximity`，它的角色一樣會被算進去。
+  - `state-broadcast`（1.1）：`{ type: 'state-broadcast', actorId, state }`，代表 `actorId` 那隻角色的狀態變成了 `state`（3.1 的八種狀態碼之一）。
+    - 任何一隻角色都算，同包的也算；送給所有有 actor 而且宣告 API 1.1 以上的包，關於自己角色的也會收到。在下一則 `frame` 送達，排在同一個 tick 的 `enter`、`leave`、`grab`、`proximity` 之後；好幾隻同時變時，一隻一則。
+    - `state` 是真正的狀態，**不經過 `fallback`**。己方角色要畫什麼，以 `frame` 的 `actors[].state` 為準：它經過 `fallback`，可能跟廣播不同。例如角色寫了 `"fallback": { "done": "waiting" }`，它做完時廣播是 `done`，`actors[].state` 是 `waiting`。
+    - 只在改變時送，進場當下的狀態不送（換角色也是進場）。己方新角色的狀態在 `spawn` 裡，但已經過 `fallback`，不一定是真正的狀態，真正的要等它第一次改變才會收到；別包的新角色進場時只有 `enter`，它的狀態無從得知，要等它第一次改變。
+    - 舞台比的是前後兩個 tick。在同一個 tick 內、或舞台沒有 tick 的期間（系統睡眠、螢幕鎖定、使用者選「暫停」、畫布的 WebGL context 遺失）變了好幾次，只送最後的狀態；最後跟原本一樣就不送。變了之後、下一個 tick 之前就離場的角色，只有 `leave`。
+    - 這包被跳過的 tick 裡的改變會累積到下一則 `frame`，所以一則 `frame` 可能有同一隻角色的好幾則，以最後一則為準。
+    - 包沒有己方 actor 的期間收不到事件。沙盒還留著時（8.4），己方角色回來不會有新的 `init`，所以之前記下的別包狀態可能已經過時。收到 `actors` 為空的 `frame`（8.3）時，處理完它的事件就把記下的別包角色全部忘掉，再從之後的事件重新記。
+    - 不要假設廣播的 `actorId` 一定查得到。別包的、沒記過的（例如它的 `enter` 在上一點的期間漏掉了），當成新角色記下來。己方的、已經 `despawn` 的，忽略它：它在被跳過的 tick 裡變了狀態、接著離場，`despawn` 就會比帶著這則廣播的 `frame` 先到（它的 `leave` 也在那則 `frame` 裡，排在廣播後面）。
+    - 因為 256 則上限被丟掉的廣播不會補送，包記下的狀態會一直是錯的，直到那隻角色再次改變。
+    - 事件只帶 `actorId` 與狀態碼，不帶對方是哪一包、哪個角色。宣告 1.0 的包收不到 `state-broadcast`，它的角色狀態改變時，別包一樣會收到。
 
 注意：
 
-- `init` 裡別包 actor 的狀態只在 `init` 當下有效，v1.0 之後不會再更新它。
+- `init` 裡別包 actor 的狀態是 `init` 當下的。宣告 1.0 的包之後不會再收到更新；宣告 1.1 以上的包靠 `state-broadcast` 更新。
 - 包看不到 session 的識別、來源、判斷的可信度，也看不到別包的包 id 與角色 id。
 - 沙盒重建或重啟後，包之前記住的東西都沒了，一切以新的 `init` 為準（見 8.4）。
 
@@ -647,7 +659,7 @@ if (busy) {
   - 移除，或改變原本的意思：升 major。
 - 舞台只送包宣告的 minor 以內的訊息與欄位。即使如此，包仍必須**忽略不認得的訊息與欄位**。
 - 舞台目前實作 **1.1**，宣告 1.0 或 1.1 的包都能安裝與執行。
-- 1.1 **目前只實作了** `frame` 裡每個 actor 的 `motion` 的 `moving`、`facing` 與 `held`，以及 `grab`、`proximity` 事件（第 7 節）；`proximity` 用到的 manifest 角色 `near`（3.3）宣告 1.0 的包也可以寫。以下 1.1 的內容還沒實作，會在後續版本陸續補齊（不再升 minor）：`motion` 的其他欄位（招式進度）；其他互動事件（被擊中、別的角色狀態改變）；招式（manifest `moves`、`stateMoves` 與 `stage.move`）；`stage.fire` 的出發點 `from` 與角度；`projectiles` 的物件寫法（`{ asset, speed, range }`）。
+- 1.1 **目前只實作了** `frame` 裡每個 actor 的 `motion` 的 `moving`、`facing` 與 `held`，以及 `grab`、`proximity`、`state-broadcast` 事件（第 7 節）；`proximity` 用到的 manifest 角色 `near`（3.3）宣告 1.0 的包也可以寫。以下 1.1 的內容還沒實作，會在後續版本陸續補齊（不再升 minor）：`motion` 的其他欄位（招式進度）；其他互動事件（被擊中）；招式（manifest `moves`、`stateMoves` 與 `stage.move`）；`stage.fire` 的出發點 `from` 與角度；`projectiles` 的物件寫法（`{ asset, speed, range }`）。
 - 還沒實作的就**不要用**：manifest 帶了 `moves`、`stateMoves`，或 `projectiles` 用物件寫法，目前的舞台會當成格式錯誤拒絕匯入，直到舞台實作為止；還沒實作的事件舞台也還不會送。
 
 **宣告 1.0 的包往右走時由舞台鏡像：** 1.0 的包收不到 `motion`，看不到面向，所以舞台假設 1.0 的包都把角色畫成**面向左**。角色面向右時，舞台以本地原點（腳底中心）為軸把整隻角色左右翻轉：sprite、`bitmap`、粒子、佔位、`bounds` 裁切、`hitbox`（滑鼠與碰撞範圍）、`near` 都跟著翻（x 變成 −x），名牌的位置用翻過的 `anchor`，但名牌上的字不翻。面向左時照原樣畫。宣告 1.1 的包舞台不翻，由包依 `motion.facing` 自己換圖。所以 1.0 的包若有左右不對稱的文字或圖案，往右走時會是反的；要避免就宣告 1.1 自己處理面向。

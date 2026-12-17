@@ -5,7 +5,8 @@ import { paramValuesSchema } from './params';
 
 /**
  * Messages the stage sends a pack (API 1.0; 1.1 adds a `frame` actor's
- * `motion` and the `grab` and `proximity` events, see PACK_API_VERSION).
+ * `motion` and the `grab`, `proximity` and `state-broadcast` events, see
+ * PACK_API_VERSION).
  * Stage and pack address actors only by `actorId`; `characterId` only
  * picks a character's look and parameters, and one character may have
  * several actors at once. A pack never sees session keys, sources,
@@ -53,8 +54,8 @@ export const ownActorSchema = z.strictObject({
 
 /**
  * Another pack's actor: only its id and its state. That state holds only as
- * of the `init`; API 1.0 sends no later changes of it (Epic 4's
- * `state-broadcast` adds them in 1.1).
+ * of the `init`; a 1.1 pack gets its later changes as `state-broadcast`
+ * events (stateBroadcastEventSchema), a 1.0 pack gets none.
  */
 export const otherActorSchema = z.strictObject({
   own: z.literal(false),
@@ -176,15 +177,30 @@ export const proximityEventSchema = z.strictObject({
 });
 
 /**
+ * An actor's state (any pack's) is another one than at the previous tick
+ * (API 1.1, Story 4.10). `state` is its real state, as `init` gives
+ * another pack's: never mapped through its character's `fallback`, so for
+ * an own actor it may differ from the `frame`'s. Only the change is sent:
+ * not the state an actor comes on stage with. Never whose it is.
+ */
+export const stateBroadcastEventSchema = z.strictObject({
+  type: z.literal('state-broadcast'),
+  actorId: actorIdSchema,
+  state: stateCodeSchema,
+});
+
+/**
  * A `frame` event. API 1.0 has only `enter` and `leave`; 1.1 adds `grab`
- * (GRAB_API_VERSION) and `proximity` (PROXIMITY_API_VERSION), which a 1.0
- * pack is not sent.
+ * (GRAB_API_VERSION), `proximity` (PROXIMITY_API_VERSION) and
+ * `state-broadcast` (STATE_BROADCAST_API_VERSION), which a 1.0 pack is not
+ * sent.
  */
 export const frameEventSchema = z.discriminatedUnion('type', [
   enterEventSchema,
   leaveEventSchema,
   grabEventSchema,
   proximityEventSchema,
+  stateBroadcastEventSchema,
 ]);
 
 export type FrameEvent = z.infer<typeof frameEventSchema>;

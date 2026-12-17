@@ -11,7 +11,9 @@ import 'pixi.js/unsafe-eval';
 //   spritesheets, from main) once it has an actor on stage;
 // - pack-host follows StageView's actors, packs and characters, keeps one
 //   sandbox iframe per pack with an actor, sends each its stage messages
-//   at every world tick and keeps its latest valid draw;
+//   at every world tick (with the tick's events, then `state-broadcast`
+//   for each actor whose state changed, Story 4.10) and keeps its latest
+//   valid draw;
 // - world/world.ts ticks TICK_HZ times a second while there is an actor
 //   and the system is neither asleep nor locked, nor the characters paused
 //   (暫停, Story 4.3: StageView's `power.paused`, from the character menu

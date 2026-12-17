@@ -21,7 +21,9 @@ import {
   spawnMessageSchema,
   STAGE_MESSAGE_TYPES,
   stageMessageSchema,
+  stateBroadcastEventSchema,
 } from '../../../src/shared/pack-api';
+import { STATE_CODES } from '../../../src/shared/states';
 import { expectRejected, expectRoundTrip } from '../schema-helpers';
 import { expectRuleIssue } from './issues';
 import { changed, removed } from './samples';
@@ -472,6 +474,44 @@ describe('proximityEventSchema', () => {
     ['another kind', changed(NEAR_BEGIN, ['kind'], 'hit')],
   ])('rejects one with %s', (_label, value) => {
     expectRejected(proximityEventSchema, value);
+    expectRejected(frameEventSchema, value);
+  });
+});
+
+// Story 4.10: an actor's state changing (any pack's, its own included),
+// API 1.1.
+describe('stateBroadcastEventSchema', () => {
+  const FAILED = {
+    type: 'state-broadcast',
+    actorId: 'b1',
+    state: 'error',
+  } as const;
+
+  it.each(STATE_CODES)(
+    'round-trips one with %s alone, as a frame event and in a frame',
+    (state) => {
+      const event = { ...FAILED, state };
+      expectRoundTrip(stateBroadcastEventSchema, event);
+      expectRoundTrip(frameEventSchema, event);
+      expectRoundTrip(
+        stageMessageSchema,
+        changed(MESSAGES.frame, ['events', 2], event),
+      );
+    },
+  );
+
+  it.each<[string, unknown]>([
+    ['a pack id', changed(FAILED, ['packId'], 'other-pack')],
+    ['a character id', changed(FAILED, ['characterId'], 'probe-a')],
+    ['a display name', changed(FAILED, ['displayName'], 'docs')],
+    ['a session key', changed(FAILED, ['sessionKey'], 'demo:1')],
+    ['the state before', changed(FAILED, ['from'], 'working')],
+    ['no actor', removed(FAILED, ['actorId'])],
+    ['an empty actor', changed(FAILED, ['actorId'], '')],
+    ['no state', removed(FAILED, ['state'])],
+    ['an unknown state', changed(FAILED, ['state'], 'sleeping')],
+  ])('rejects one with %s', (_label, value) => {
+    expectRejected(stateBroadcastEventSchema, value);
     expectRejected(frameEventSchema, value);
   });
 });

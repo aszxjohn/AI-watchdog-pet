@@ -52,6 +52,11 @@
  *   it). Before the `init`, a pack with characters with `advancedBitmap`
  *   gets their ids, for its bootstrap alone
  *   (SandboxBitmapCharactersMessage, Story 3.6's last part).
+ * - Each tick's events are the world's, then (Story 4.10, broadcast.ts) a
+ *   `state-broadcast` for each actor, any pack's, whose state in StageView
+ *   is another one than at the previous tick. They are worked out once a
+ *   tick, not once a sandbox, and with no sandbox ready too, so the
+ *   previous tick is the same one for every pack.
  * - A message of `type: 'draw'` answers the unanswered `frame` when its
  *   `seq` is that frame's (any other is `stale-draw`), and is then checked
  *   (draw-rules.ts, with each of that frame's actors' character as the
@@ -173,6 +178,7 @@ import type { StageView } from '../../shared/stage-view';
 import { cutText } from '../../shared/text';
 import type { Looks } from '../looks';
 import type { WorldTick } from '../world/world';
+import { createStateBroadcasts } from './broadcast';
 import {
   type BitmapWindow,
   checkDraw,
@@ -408,6 +414,8 @@ export function createPackHost({
   };
   /** The last StageView's installed packs: a new sandbox's mark (Story 3.9). */
   let installed: StageView['packs']['installed'] = [];
+  /** Finds whose state changed, once a tick (Story 4.10). */
+  const broadcasts = createStateBroadcasts();
 
   /** Asks main to write `entry` to the run log; failures go to the console. */
   const log = createPackLog(api, logError);
@@ -961,7 +969,9 @@ export function createPackHost({
       }
     },
 
-    tick({ t, events }) {
+    tick({ t, events: worldEvents }) {
+      // Once a tick, whatever sandboxes there are (Story 4.10).
+      const events = [...worldEvents, ...broadcasts.update(latest.actors)];
       for (const sandbox of sandboxes.values()) {
         if (sandbox.phase !== 'ready' || sandbox.frame === null) {
           continue;

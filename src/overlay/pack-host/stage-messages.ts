@@ -36,11 +36,13 @@
  *   pack gets no `motion`, and nothing but `frame` carries it.
  * - The events of API 1.1 go to a pack declaring the API version each came
  *   in or later, like the other events: `grab` (Story 4.4, world/grab.ts:
- *   any pack's actor picked up or put down; GRAB_API_VERSION) and
+ *   any pack's actor picked up or put down; GRAB_API_VERSION),
  *   `proximity` (Story 4.5, from overlay/world: two actors, any pack's,
- *   came close or touched, or stopped; PROXIMITY_API_VERSION). A 1.0 pack
- *   is sent only `enter` and `leave` (the others are not kept for it
- *   either).
+ *   came close or touched, or stopped; PROXIMITY_API_VERSION) and
+ *   `state-broadcast` (Story 4.10, broadcast.ts: any pack's actor changed
+ *   state, its real one, not mapped through `fallback`;
+ *   STATE_BROADCAST_API_VERSION). A 1.0 pack is sent only `enter` and
+ *   `leave` (the others are not kept for it either).
  * - Never sent: fixed parameters, session keys, sources, confidence,
  *   another pack's `characterId`, where an actor is.
  */
@@ -58,6 +60,7 @@ import {
   PROXIMITY_API_VERSION,
   type StageMessage,
   type StageMessageOf,
+  STATE_BROADCAST_API_VERSION,
 } from '../../shared/pack-api';
 import type { StageActor } from '../../shared/pool';
 import type { StageCharacter, StageCharacters } from '../../shared/stage-view';
@@ -192,6 +195,7 @@ const EVENT_API_VERSIONS: Readonly<
   leave: null,
   grab: GRAB_API_VERSION,
   proximity: PROXIMITY_API_VERSION,
+  'state-broadcast': STATE_BROADCAST_API_VERSION,
 };
 
 /**

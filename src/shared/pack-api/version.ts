@@ -20,10 +20,11 @@ export interface ApiVersionParts {
  * In 1.0 a `frame` carries only the `enter` and `leave` events and no actor
  * `motion`; the stage mirrors a 1.0 pack's actor that faces right. 1.1 adds
  * a `frame` actor's `motion` (Story 4.1), and the pack draws the facing
- * itself, the `grab` event with `motion.held` (Story 4.4), and the
- * `proximity` event (Story 4.5: coming close, touching). Later Epic 4
- * stories add the rest of 1.1 (the other events: another actor's state
- * changing, a hit) without raising the minor again.
+ * itself, the `grab` event with `motion.held` (Story 4.4), the `proximity`
+ * event (Story 4.5: coming close, touching), and the `state-broadcast`
+ * event (Story 4.10: an actor's state changing, any pack's, its own
+ * included). Later Epic 4 stories add the rest of 1.1 (a hit's event among
+ * it) without raising the minor again.
  */
 export const PACK_API_VERSION: ApiVersionParts = Object.freeze({
   major: 1,
@@ -91,6 +92,16 @@ export const GRAB_API_VERSION: ApiVersionParts = Object.freeze({
  * others' packs).
  */
 export const PROXIMITY_API_VERSION: ApiVersionParts = Object.freeze({
+  major: 1,
+  minor: 1,
+});
+
+/**
+ * The API version the `state-broadcast` event came in (Story 4.10). A pack
+ * declaring an older minor is not sent `state-broadcast` (its actors'
+ * changes of state are sent to the others' packs all the same).
+ */
+export const STATE_BROADCAST_API_VERSION: ApiVersionParts = Object.freeze({
   major: 1,
   minor: 1,
 });
