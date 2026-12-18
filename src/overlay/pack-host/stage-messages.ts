@@ -191,6 +191,7 @@ function motionOf(input: PackTickInput, actorId: string): FrameActorMotion {
         move: null,
         step: 0,
         progress: 0,
+        returning: false,
       }
     : {
         moving: motion.moving,
@@ -199,6 +200,7 @@ function motionOf(input: PackTickInput, actorId: string): FrameActorMotion {
         move: motion.move ?? null,
         step: motion.step ?? 0,
         progress: motion.progress ?? 0,
+        returning: motion.returning ?? false,
       };
 }
 

@@ -852,6 +852,7 @@ describe('I/O matrix', () => {
             move: null,
             step: 0,
             progress: 0,
+            returning: false,
           },
         },
         {
@@ -864,6 +865,7 @@ describe('I/O matrix', () => {
             move: null,
             step: 0,
             progress: 0,
+            returning: false,
           },
         },
       ],
@@ -1160,6 +1162,36 @@ describe('I/O matrix', () => {
             progress: 0,
           },
         },
+      ],
+    });
+  });
+});
+
+// Story 4.12: going back to where an actor stays.
+describe('I/O matrix', () => {
+  it('停留回位: a pack declaring 1.1 gets returning as the stage has it for its actor this tick; false when the stage leaves it out', () => {
+    const motions = new Map<string, ActorMotion>([
+      ['a1', { moving: true, facing: 'right', held: false, returning: true }],
+      ['a2', WALKING_RIGHT],
+    ]);
+    const state = newPackStageState();
+
+    const sent = tick(
+      state,
+      input(
+        [actor('a1', `${PACK}/probe-one`), actor('a2', `${PACK}/probe-one`)],
+        { apiVersion: '1.1', motion: (actorId) => motions.get(actorId) },
+      ),
+    );
+
+    expect(sent.at(-1)).toMatchObject({
+      type: 'frame',
+      actors: [
+        {
+          actorId: 'a1',
+          motion: { moving: true, move: null, returning: true },
+        },
+        { actorId: 'a2', motion: { returning: false } },
       ],
     });
   });

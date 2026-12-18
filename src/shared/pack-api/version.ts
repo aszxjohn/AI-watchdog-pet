@@ -26,8 +26,9 @@ export interface ApiVersionParts {
  * `range` (Story 4.6), the `state-broadcast` event (Story 4.10: an
  * actor's state changing, any pack's, its own included), and moves (Story
  * 4.9: a character's `moves` in the manifest, `stage.move`, and
- * `motion.move`, `motion.step` and `motion.progress`). Later Epic 4
- * stories add the rest of 1.1 (`stateMoves`, `motion.returning`) without
+ * `motion.move`, `motion.step` and `motion.progress`), and a move run
+ * over and over in a state with going back to where an actor stood (Story
+ * 4.12: a character's `stateMoves` and `motion.returning`), all without
  * raising the minor again.
  */
 export const PACK_API_VERSION: ApiVersionParts = Object.freeze({

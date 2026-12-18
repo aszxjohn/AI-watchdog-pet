@@ -245,7 +245,12 @@ export type Facing = z.infer<typeof facingSchema>;
  * `progress` how far through that segment it is, 0 to 1, by the same
  * stage time as where it is drawn; `moving` is true in a `line` segment
  * and false in a `hold` one. With no move these are null, 0 and 0; all
- * three are always there. The stage alone moves actors; a pack picks its
+ * three are always there. A move also runs over and over while the actor
+ * is in a state its character's `stateMoves` names (Story 4.12). An actor
+ * that stays put (its wandering off, or its pack's `stage.hold`) walks
+ * straight back to where it stood once a move ends or stops: meanwhile
+ * `returning` is true, `moving` true and `move` null; else `returning` is
+ * false, and always there. The stage alone moves actors; a pack picks its
  * frames by this and never times a move itself, nor learns where the
  * actor is.
  */
@@ -256,17 +261,22 @@ export const frameActorMotionSchema = z.strictObject({
   move: idSchema.nullable(),
   step: z.int().nonnegative(),
   progress: z.number().min(0).max(1),
+  returning: z.boolean(),
 });
 
 export type FrameActorMotion = z.infer<typeof frameActorMotionSchema>;
 
-/** The fields of FrameActorMotion that tell how far a move is (Story 4.9). */
-type MoveProgressField = 'move' | 'step' | 'progress';
+/**
+ * The fields of FrameActorMotion that tell how far a move is (Story 4.9)
+ * and whether the actor walks back to where it stood (Story 4.12).
+ */
+type MoveProgressField = 'move' | 'step' | 'progress' | 'returning';
 
 /**
- * FrameActorMotion as the stage passes it around inside itself (Story
- * 4.9): the move's fields may be left out, which means no move (null, 0
- * and 0). The stage always sends all three in a `frame`.
+ * FrameActorMotion as the stage passes it around inside itself (Stories
+ * 4.9, 4.12): the move's fields and `returning` may be left out, which
+ * means no move and not going back (null, 0, 0 and false). The stage
+ * always sends all four in a `frame`.
  */
 export type ActorMotion = Omit<FrameActorMotion, MoveProgressField> &
   Partial<Pick<FrameActorMotion, MoveProgressField>>;

@@ -283,8 +283,8 @@ export const moveSchema = z
 
 /**
  * One character. Its own fields only: unique parameter keys and states,
- * `fallback`, the hitbox inside the bounds and asset references are checked
- * by manifestSchema.
+ * `fallback`, `stateMoves`, the hitbox inside the bounds and asset
+ * references are checked by manifestSchema.
  */
 const characterSchema = z.strictObject({
   /** Stable across pack versions; a renamed id is a character that left. */
@@ -332,6 +332,15 @@ const characterSchema = z.strictObject({
    * with the whole manifest, as are each `line`'s distance and speed.
    */
   moves: withoutProtoKey(z.record(idSchema, moveSchema)).exactOptional(),
+  /**
+   * The move the stage runs over and over while the actor is in a state
+   * (Story 4.12, API 1.1), by the state the pack is sent (after
+   * `fallback`): each key a state in `states`, each value a key in `moves`,
+   * checked with the whole manifest.
+   */
+  stateMoves: withoutProtoKey(
+    z.partialRecord(stateCodeSchema, idSchema),
+  ).exactOptional(),
 });
 
 export type PackCharacter = z.infer<typeof characterSchema>;
@@ -396,7 +405,8 @@ function checkMoves(
 
 /**
  * The cross-field rules: references, repeats, `fallback`, the hitbox,
- * `moves` (how many, how far, how fast) and paths that differ only in case.
+ * `moves` (how many, how far, how fast), `stateMoves` and paths that differ
+ * only in case.
  */
 function checkManifest(manifest: ManifestFields, ctx: z.RefinementCtx): void {
   const hasAsset = (key: string) => Object.hasOwn(manifest.assets, key);
@@ -504,6 +514,23 @@ function checkManifest(manifest: ManifestFields, ctx: z.RefinementCtx): void {
     }
 
     checkMoves(character.moves ?? {}, [...at, 'moves'], issue);
+
+    for (const [state, key] of Object.entries(character.stateMoves ?? {})) {
+      if (!(character.states as readonly string[]).includes(state)) {
+        issue(
+          'state-move-not-in-states',
+          'a stateMoves key is a state in states',
+          [...at, 'stateMoves', state],
+        );
+      }
+      if (key === undefined || moveOf(character, key) === undefined) {
+        issue('missing-state-move', 'a stateMoves value is a key in moves', [
+          ...at,
+          'stateMoves',
+          state,
+        ]);
+      }
+    }
   });
 
   for (const [id, value] of Object.entries(manifest.projectiles ?? {})) {

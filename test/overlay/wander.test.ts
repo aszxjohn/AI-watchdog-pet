@@ -4,8 +4,9 @@
  * cells and to the work area, face, stand still when not wandering or not
  * fitting, and come back in when the area changes; picked up, dragged and
  * put down (Story 4.4); told by their pack to stay put, wander on or turn
- * (Story 4.8); running the moves their pack asks for (Story 4.9); the
- * wander area of a canvas.
+ * (Story 4.8); running the moves their pack asks for (Story 4.9), and
+ * their state's moves over and over, walking back to where they stay put
+ * (Story 4.12); the wander area of a canvas.
  */
 import { describe, expect, it } from 'vitest';
 import {
@@ -20,6 +21,7 @@ import { ease, type MoveRequest } from '../../src/overlay/world/moves';
 import { TICK_MS } from '../../src/overlay/world/world';
 import { seededRandom } from '../../src/sandbox/worker-bootstrap';
 import {
+  MOVE_RETURN_SPEED_DIP_PER_SECOND,
   WANDER_PAUSE_MS,
   WANDER_SPEED_DIP_PER_SECOND,
 } from '../../src/shared/constants';
@@ -175,6 +177,53 @@ function expectStopFrom(from: number, walksAt: number): void {
   expect(walksAt - from).toBeLessThanOrEqual(
     WANDER_PAUSE_MS.medium.max + 2 * TICK_MS,
   );
+}
+
+/** a1's point and motion at a tick. */
+interface Tick {
+  readonly t: number;
+  readonly at: WorldPoint;
+  readonly motion: ActorMotion;
+}
+
+/**
+ * From `over` (the tick its move ended, its walk back starting there),
+ * ticks until a1 is back at `place` (Story 4.12): in between, on the
+ * straight line from where it was, `returning` and `moving`, in no move;
+ * back, neither. The tick it is back.
+ */
+function expectReturn(
+  wanderer: Wanderer,
+  one: WanderMember,
+  over: Tick,
+  place: WorldPoint,
+  area: WorldRect = AREA,
+  each: (t: number) => void = () => {},
+): Tick {
+  const length = Math.hypot(place.x - over.at.x, place.y - over.at.y);
+  expect(length).toBeGreaterThan(1);
+  const speed = MOVE_RETURN_SPEED_DIP_PER_SECOND * one.scale;
+  const ticks: Tick[] = [];
+  runUntil(wanderer, area, [one], over.t + TICK_MS, (t) => {
+    const motion = wanderer.motion('a1') as ActorMotion;
+    ticks.push({ t, at: position(wanderer, 'a1', t), motion });
+    each(t);
+    return motion.returning !== true;
+  });
+  for (const { t, at, motion } of ticks.slice(0, -1)) {
+    expect(motion).toEqual({ ...over.motion, returning: true });
+    const share = Math.min(((t - over.t) * speed) / 1000 / length, 1);
+    expect(at.x).toBeCloseTo(over.at.x + (place.x - over.at.x) * share, 6);
+    expect(at.y).toBeCloseTo(over.at.y + (place.y - over.at.y) * share, 6);
+  }
+  const back = ticks.at(-1) as Tick;
+  expect(back.at).toEqual(place);
+  expect(back.motion).not.toHaveProperty('returning');
+  expect(back.t - over.t).toBeGreaterThanOrEqual(
+    (length / speed) * 1000 - EPSILON,
+  );
+  expect(back.t - over.t).toBeLessThan((length / speed) * 1000 + TICK_MS);
+  return back;
 }
 
 /** Ticks past any stop: a1 stands at `there` all along, facing `facing`. */
@@ -892,12 +941,6 @@ describe('I/O matrix', () => {
     };
   }
 
-  interface Tick {
-    readonly t: number;
-    readonly at: WorldPoint;
-    readonly motion: ActorMotion;
-  }
-
   /** Records a1's point and motion at each tick into `ticks`. */
   function recorder(wanderer: Wanderer, ticks: Tick[]): (t: number) => void {
     return (t) => {
@@ -1114,9 +1157,11 @@ describe('I/O matrix', () => {
       segments: [{ type: 'hold', duration: 0.2 }],
     };
     const other = runMove(wanderer, hop, next);
+    // On hold, the second dash went from its walk back (Story 4.12), to
+    // the left: it faces that way.
     expect(other[0]?.motion).toEqual({
       moving: false,
-      facing: 'right',
+      facing: 'left',
       held: false,
       move: 'hop',
       step: 0,
@@ -1168,29 +1213,41 @@ describe('I/O matrix', () => {
   });
 
   it.each([
-    ['不遊走', member('a1', { enabled: false })],
-    ['包請停下', one],
+    ['不遊走', member('a1', { enabled: false }), false],
+    ['包請停下, at 大小 2', member('a1', {}, 2), true],
   ])(
-    '停留中: %s: the move runs, and over, the actor stands where it got to',
-    (_name, as) => {
+    '停留回位: %s: the move runs; over, the actor walks straight back to where it stood at the return speed × 大小, returning, facing that way; there it faces as before and stands',
+    (_name, as, onHold) => {
       const wanderer = createWanderer({ random: seededRandom('stays') });
-      wanderer.hold('a1', as === one);
+      wanderer.hold('a1', onHold);
       wanderer.step(0, AREA, [as], everyone([as]));
       const there = position(wanderer, 'a1', 0);
-      const request = line(-100, -50);
+      expect(wanderer.motion('a1')?.facing).toBe('left');
+      const request = line(100, -50);
 
       const ticks = runMove(wanderer, request, TICK_MS, as);
 
       expectTiming(ticks, request);
       const over = ticks.at(-1) as Tick;
-      // Facing left, -100 forward is 100 to the right.
-      expect(over.at.x).toBeCloseTo(there.x + 100, 9);
-      expect(over.at.y).toBeCloseTo(there.y - 50, 9);
-      expectStandsAt(wanderer, as, over.t + TICK_MS, over.at, 'left');
+      // Facing left, 100 forward is 100 to the left (× 大小).
+      const away = { x: there.x - 100 * as.scale, y: there.y - 50 * as.scale };
+      expect(over.at.x).toBeCloseTo(away.x, 9);
+      expect(over.at.y).toBeCloseTo(away.y, 9);
+      expect(over.motion).toEqual({
+        moving: true,
+        facing: 'right',
+        held: false,
+        returning: true,
+      });
+      const back = expectReturn(wanderer, as, over, there);
+      expect(back.t - over.t).toBeGreaterThanOrEqual(
+        (Math.hypot(100, 50) / MOVE_RETURN_SPEED_DIP_PER_SECOND) * 1000,
+      );
+      expectStandsAt(wanderer, as, back.t + TICK_MS, there, 'left');
     },
   );
 
-  it('招式中停留改變: hold(true) or hold(false) mid-move leaves the move as it is; over, the actor stays put or wanders on as asked last', () => {
+  it('招式中停留改變: hold(true) or hold(false) mid-move leaves the move as it is; over, the actor walks back to where it was when put on hold and stays put (招式中開始停留, Story 4.12), or wanders on from where it got to (招式中不再停留)', () => {
     const { wanderer, t } = walking('move-hold');
     let count = 0;
     const held = runMove(wanderer, DASH, t + TICK_MS, one, () => {
@@ -1200,11 +1257,23 @@ describe('I/O matrix', () => {
       }
     });
     expectTiming(held, DASH);
+    // On hold from the 13th tick (Story 4.12): its place is where it was
+    // then; over, it walks back there and faces as before the move.
+    const place = (held[12] as Tick).at;
     const end = held.at(-1) as Tick;
-    expectStandsAt(wanderer, one, end.t + TICK_MS, end.at, end.motion.facing);
+    expect(end.at).not.toEqual(place);
+    const back = expectReturn(wanderer, one, end, place);
+    expectStandsAt(
+      wanderer,
+      one,
+      back.t + TICK_MS,
+      place,
+      (held[0] as Tick).motion.facing,
+    );
 
     const standing = standingAt({ x: 600, y: 500 }, 'left');
     count = 0;
+    // No longer on hold mid-move: no place to go back to.
     const freed = runMove(
       standing.wanderer,
       DASH,
@@ -1240,7 +1309,8 @@ describe('I/O matrix', () => {
     const ticks = runMove(wanderer, request, t + TICK_MS);
 
     expectTiming(ticks, request);
-    for (const { at, motion } of ticks) {
+    // The last tick: over, walking back (Story 4.12).
+    for (const { at, motion } of ticks.slice(0, -1)) {
       expect(motion.facing).toBe('left');
       expect(at.x).toBeLessThanOrEqual(from.x);
     }
@@ -1402,12 +1472,20 @@ describe('I/O matrix', () => {
     });
 
     expectTiming(ticks, DASH);
-    for (const { motion } of ticks) {
+    for (const { motion } of ticks.slice(0, -1)) {
       expect(motion.facing).toBe('right');
     }
     const over = ticks.at(-1) as Tick;
     expect(over.at).toEqual({ x: 900, y: 500 });
-    expectStandsAt(wanderer, one, over.t + TICK_MS, over.at, 'right');
+    // On hold, it walks back (Story 4.12) and faces right as before.
+    const back = expectReturn(wanderer, one, over, { x: 600, y: 500 });
+    expectStandsAt(
+      wanderer,
+      one,
+      back.t + TICK_MS,
+      { x: 600, y: 500 },
+      'right',
+    );
   });
 
   it('範圍改變: the area shrinking mid-move puts the actor back in from the next tick, and the move goes on there', () => {
@@ -1484,6 +1562,579 @@ describe('I/O matrix', () => {
 
     run(wanderer, AREA, [one], last + TICK_MS * 2, 60, () => {
       expect(wanderer.motion('a1')).not.toHaveProperty('move');
+    });
+  });
+});
+
+// Story 4.12: a state's move run over and over, and going back.
+describe('I/O matrix', () => {
+  const one = member('a1');
+
+  /** 120 forward over 0.5 s: one lap. */
+  const LAP: MoveRequest = {
+    key: 'lap',
+    segments: [{ type: 'line', dx: 120, duration: 0.5 }],
+  };
+
+  /** Stands 0.2 s, then 60 forward over 0.2 s. */
+  const HOP: MoveRequest = {
+    key: 'hop',
+    segments: [
+      { type: 'hold', duration: 0.2 },
+      { type: 'line', dx: 60, duration: 0.2 },
+    ],
+  };
+
+  /** One `line` segment, `dx` forward over 0.4 s. */
+  function line(dx: number): MoveRequest {
+    return {
+      key: 'line',
+      segments: [{ type: 'line', dx, duration: 0.4 }],
+    };
+  }
+
+  /** `as` in `state`, its state's move `move`: a fresh copy each call. */
+  function inState(
+    state: string,
+    move: MoveRequest | null,
+    as: WanderMember = one,
+  ): WanderMember {
+    return {
+      ...as,
+      state,
+      stateMove: move === null ? null : { ...move },
+    };
+  }
+
+  /** One tick at `t` with `as`; a1's point and motion then. */
+  function tick(
+    wanderer: Wanderer,
+    as: WanderMember,
+    t: number,
+    area: WorldRect = AREA,
+  ): Tick {
+    wanderer.step(t, area, [as], everyone([as]));
+    return {
+      t,
+      at: position(wanderer, 'a1', t),
+      motion: wanderer.motion('a1') as ActorMotion,
+    };
+  }
+
+  /**
+   * Ticks from `from` with `as()` (afresh each tick) until `until` holds
+   * after one, that tick included.
+   */
+  function ticksUntil(
+    wanderer: Wanderer,
+    as: () => WanderMember,
+    from: number,
+    until: (now: Tick) => boolean,
+  ): Tick[] {
+    const ticks: Tick[] = [];
+    for (let i = 0; i < 10_000; i += 1) {
+      const now = tick(wanderer, as(), from + i * TICK_MS);
+      ticks.push(now);
+      if (until(now)) {
+        return ticks;
+      }
+    }
+    throw new Error('never happened');
+  }
+
+  /** The motion of a move's first tick. */
+  function started(move: MoveRequest, facing: 'left' | 'right'): ActorMotion {
+    return {
+      moving: (move.segments[0] as MoveSegment).type === 'line',
+      facing,
+      held: false,
+      move: move.key,
+      step: 0,
+      progress: 0,
+    };
+  }
+
+  /** a1 wandering, come on at tick 0 as `as`; the wanderer. */
+  function cameOn(seed: string, as: WanderMember): Wanderer {
+    const wanderer = createWanderer({ random: seededRandom(seed) });
+    const first = tick(wanderer, as, 0);
+    expect(first.motion).not.toHaveProperty('move');
+    return wanderer;
+  }
+
+  /**
+   * a1 on hold, put down at `at` and turned to `facing` at tick 0, with no
+   * state's move: its place is `at` from tick 1, whose time is returned.
+   */
+  function placedAt(at: WorldPoint, facing: 'left' | 'right') {
+    const wanderer = createWanderer({ random: seededRandom('places') });
+    wanderer.hold('a1', true);
+    tick(wanderer, one, 0);
+    wanderer.grab('a1', 0);
+    wanderer.dragTo('a1', at);
+    wanderer.drop('a1');
+    wanderer.face('a1', facing, 0);
+    const first = tick(wanderer, one, TICK_MS);
+    expect(first.at).toEqual(at);
+    expect(first.motion.facing).toBe(facing);
+    return { wanderer, t: TICK_MS };
+  }
+
+  /** Runs `request` from `from`, as `as`, to the tick it is over. */
+  function moveOver(
+    wanderer: Wanderer,
+    request: MoveRequest,
+    from: number,
+    as: WanderMember = one,
+  ): Tick {
+    wanderer.move('a1', request);
+    return ticksUntil(
+      wanderer,
+      () => as,
+      from,
+      (now) => now.motion.move !== request.key,
+    ).at(-1) as Tick;
+  }
+
+  it('狀態循環: from the tick after it comes on, its state’s move runs over and over, each lap from where the last ended at the first tick at or after its end, never wandering; the same state and move afresh each tick (對應後同狀態) do not start it over', () => {
+    const as = () => inState('thinking', LAP);
+    const wanderer = cameOn('state-lap', as());
+
+    const ticks = ticksUntil(wanderer, as, TICK_MS, (now) => now.t > 1800);
+
+    const first = ticks[0] as Tick;
+    expect(first.motion.move).toBe('lap');
+    expect(first.motion.step).toBe(0);
+    expect(first.motion.progress).toBe(0);
+    for (const { motion } of ticks) {
+      expect(motion.move).toBe('lap');
+      expect(motion.moving).toBe(true);
+    }
+    const laps = ticks.filter(({ motion }) => motion.progress === 0);
+    expect(laps.length).toBe(4);
+    for (const [i, lap] of laps.slice(1).entries()) {
+      const before = laps[i] as Tick;
+      expect(lap.t - before.t).toBeGreaterThanOrEqual(500 - EPSILON);
+      expect(lap.t - before.t).toBeLessThan(500 + TICK_MS);
+      expect(Math.abs(lap.at.x - before.at.x)).toBeCloseTo(120, 9);
+      expect(lap.at.y).toBe(before.at.y);
+    }
+  });
+
+  it('狀態改變: mid-lap, a state with no move stops it where the actor is; it stands a while, then wanders on from there', () => {
+    const wanderer = cameOn('state-change', inState('thinking', LAP));
+    const last = run(wanderer, AREA, [inState('thinking', LAP)], TICK_MS, 8);
+    const next = last + TICK_MS;
+    const there = position(wanderer, 'a1', next);
+    const idle = inState('working', null);
+
+    const now = tick(wanderer, idle, next);
+
+    expect(now.at).toEqual(there);
+    expect(now.motion).not.toHaveProperty('move');
+    expect(now.motion.moving).toBe(false);
+    expectStopFrom(next, walksOnFrom(wanderer, idle, next + TICK_MS, there));
+  });
+
+  it('狀態改變: mid-lap, a state with a move starts that one at once, from where the actor is', () => {
+    const wanderer = cameOn('state-change', inState('thinking', LAP));
+    const last = run(wanderer, AREA, [inState('thinking', LAP)], TICK_MS, 8);
+    const next = last + TICK_MS;
+    const there = position(wanderer, 'a1', next);
+    const facing = wanderer.motion('a1')?.facing as 'left' | 'right';
+
+    const now = tick(wanderer, inState('working', HOP), next);
+
+    expect(now).toEqual({ t: next, at: there, motion: started(HOP, facing) });
+  });
+
+  /** a1 come on in `thinking` with no state's move, its pack's `line(300)` some way in; the wanderer, the next tick's time and a1's point then. */
+  function packMoveRunning(seed: string) {
+    const thinking = inState('thinking', null);
+    const wanderer = cameOn(seed, thinking);
+    wanderer.move('a1', line(300));
+    const last = run(wanderer, AREA, [thinking], TICK_MS, 5);
+    expect(wanderer.motion('a1')?.move).toBe('line');
+    const next = last + TICK_MS;
+    return { wanderer, next, there: position(wanderer, 'a1', next) };
+  }
+
+  it('狀態改變: a pack’s move mid-run, a state with no move stops it where the actor is; it stands a while, then wanders on from there', () => {
+    const { wanderer, next, there } = packMoveRunning('pack-cut');
+    const idle = inState('working', null);
+
+    const now = tick(wanderer, idle, next);
+
+    expect(now.at).toEqual(there);
+    expect(now.motion).not.toHaveProperty('move');
+    expect(now.motion.moving).toBe(false);
+    expectStopFrom(next, walksOnFrom(wanderer, idle, next + TICK_MS, there));
+  });
+
+  it('狀態改變: a pack’s move mid-run, a state with a move starts that one at once, from where the actor is', () => {
+    const { wanderer, next, there } = packMoveRunning('pack-cut');
+    const facing = wanderer.motion('a1')?.facing as 'left' | 'right';
+
+    const now = tick(wanderer, inState('working', HOP), next);
+
+    expect(now).toEqual({ t: next, at: there, motion: started(HOP, facing) });
+  });
+
+  it('包出問題: its state’s move given back, the state the same, leaves a pack’s move running to its end; the state’s move starts then', () => {
+    const { wanderer, next } = packMoveRunning('pack-kept');
+
+    const ticks = ticksUntil(
+      wanderer,
+      () => inState('thinking', LAP),
+      next,
+      (now) => now.motion.move !== 'line',
+    );
+
+    expect(ticks.length).toBeGreaterThan(2);
+    const over = ticks.at(-1) as Tick;
+    // The pack's move started at the first tick and lasts 0.4 s.
+    expect(over.t - TICK_MS).toBeGreaterThanOrEqual(400 - EPSILON);
+    expect(over.t - TICK_MS).toBeLessThan(400 + TICK_MS);
+    expect(over.motion).toEqual(started(LAP, over.motion.facing));
+  });
+
+  it('包出問題: the stage’s stop (its sandbox gone) mid-lap ends it as one over; on hold it walks back, and the lap starts over there, not stopped for the state', () => {
+    const place = { x: 600, y: 500 };
+    const { wanderer, t } = placedAt(place, 'right');
+    const as = inState('thinking', LAP);
+    const last = run(wanderer, AREA, [as], t + TICK_MS, 8);
+    expect(wanderer.motion('a1')?.move).toBe('lap');
+    const next = last + TICK_MS;
+    const there = position(wanderer, 'a1', next);
+
+    wanderer.stop('a1');
+    const over = tick(wanderer, as, next);
+
+    expect(over.at).toEqual(there);
+    expect(over.motion.returning).toBe(true);
+    const back = expectReturn(wanderer, as, over, place);
+    expect(back.motion).toEqual(started(LAP, 'right'));
+  });
+
+  it('包觸發優先: stage.move mid-lap runs that move once, at once, from where the actor is; over, the state’s move starts over there', () => {
+    const as = () => inState('thinking', LAP);
+    const wanderer = cameOn('pack-first', as());
+    const last = run(wanderer, AREA, [as()], TICK_MS, 8);
+    const next = last + TICK_MS;
+    const there = position(wanderer, 'a1', next);
+    wanderer.move('a1', line(90));
+
+    const ticks = ticksUntil(
+      wanderer,
+      as,
+      next,
+      (now) => now.motion.move !== 'line',
+    );
+
+    expect((ticks[0] as Tick).at).toEqual(there);
+    expect((ticks[0] as Tick).motion.move).toBe('line');
+    const over = ticks.at(-1) as Tick;
+    expect(Math.abs(over.at.x - there.x)).toBeCloseTo(90, 9);
+    expect(over.motion).toEqual(started(LAP, over.motion.facing));
+  });
+
+  it('停止: move(null) on the pack’s move starts the state’s over at once; on the state’s, it runs no more while that state lasts, and again once the state changes', () => {
+    const as = () => inState('thinking', LAP);
+    const wanderer = cameOn('stop-lap', as());
+    wanderer.move('a1', line(90));
+    let last = run(wanderer, AREA, [as()], TICK_MS, 5);
+    expect(wanderer.motion('a1')?.move).toBe('line');
+    let next = last + TICK_MS;
+    let there = position(wanderer, 'a1', next);
+
+    wanderer.move('a1', null);
+    const restarted = tick(wanderer, as(), next);
+
+    expect(restarted.at).toEqual(there);
+    expect(restarted.motion).toEqual(started(LAP, restarted.motion.facing));
+
+    last = run(wanderer, AREA, [as()], next + TICK_MS, 5);
+    next = last + TICK_MS;
+    there = position(wanderer, 'a1', next);
+    wanderer.move('a1', null);
+    const stopped = tick(wanderer, as(), next);
+    expect(stopped.at).toEqual(there);
+    expect(stopped.motion).not.toHaveProperty('move');
+    last = run(wanderer, AREA, [as()], next + TICK_MS, 400, () => {
+      expect(wanderer.motion('a1')).not.toHaveProperty('move');
+    });
+
+    const changed = tick(wanderer, inState('working', LAP), last + TICK_MS);
+    expect(changed.motion).toEqual(started(LAP, changed.motion.facing));
+  });
+
+  it('已在停留點: on hold, a move that ends where it started does not walk back; it stands there', () => {
+    const place = { x: 600, y: 500 };
+    const { wanderer, t } = placedAt(place, 'left');
+    const swing: MoveRequest = {
+      key: 'swing',
+      segments: [
+        { type: 'line', dx: 100, duration: 0.3 },
+        { type: 'line', dx: -100, duration: 0.3 },
+      ],
+    };
+
+    const over = moveOver(wanderer, swing, t + TICK_MS);
+
+    expect(over.at).toEqual(place);
+    expect(over.motion).toEqual({ moving: false, facing: 'left', held: false });
+    expectStandsAt(wanderer, one, over.t + TICK_MS, place, 'left');
+  });
+
+  it('循環回位: on hold, each lap of its state’s move ends with a walk back to its place, facing that way, and the next lap starts there, facing as before', () => {
+    const place = { x: 600, y: 500 };
+    const { wanderer, t } = placedAt(place, 'right');
+    const as = inState('thinking', LAP);
+
+    let start = tick(wanderer, as, t + TICK_MS);
+    for (let lap = 0; lap < 2; lap += 1) {
+      expect(start).toEqual({
+        t: start.t,
+        at: place,
+        motion: started(LAP, 'right'),
+      });
+      const over = ticksUntil(
+        wanderer,
+        () => as,
+        start.t + TICK_MS,
+        (now) => now.motion.move !== 'lap',
+      ).at(-1) as Tick;
+      expect(over.at).toEqual({ x: 720, y: 500 });
+      expect(over.motion).toEqual({
+        moving: true,
+        facing: 'left',
+        held: false,
+        returning: true,
+      });
+      // Back at its place, the next lap starts at that tick.
+      start = expectReturn(wanderer, as, over, place);
+    }
+  });
+
+  it('回位中不再停留: hold(false) while walking back stops it where it is from the next tick; it stands a while, then wanders on from there', () => {
+    const { wanderer, t } = placedAt({ x: 600, y: 500 }, 'right');
+    const over = moveOver(wanderer, line(200), t + TICK_MS);
+    expect(over.motion.returning).toBe(true);
+    const last = run(wanderer, AREA, [one], over.t + TICK_MS, 3);
+    expect(wanderer.motion('a1')?.returning).toBe(true);
+    const next = last + TICK_MS;
+    const there = position(wanderer, 'a1', next);
+    expect(there.x).toBeLessThan(800);
+    expect(there.x).toBeGreaterThan(600);
+
+    wanderer.hold('a1', false);
+    const now = tick(wanderer, one, next);
+
+    expect(now.at).toEqual(there);
+    expect(now.motion).toEqual({ moving: false, facing: 'left', held: false });
+    expectStopFrom(next, walksOnFrom(wanderer, one, next + TICK_MS, there));
+  });
+
+  it('回位中叫招式: stage.move while walking back runs from where the actor is; over, it walks back to the same place and faces as before the first move', () => {
+    const place = { x: 600, y: 500 };
+    const { wanderer, t } = placedAt(place, 'right');
+    const first = moveOver(wanderer, line(200), t + TICK_MS);
+    const last = run(wanderer, AREA, [one], first.t + TICK_MS, 3);
+    const next = last + TICK_MS;
+    const there = position(wanderer, 'a1', next);
+    expect(there.x).toBeLessThan(800);
+
+    wanderer.move('a1', line(100));
+    const now = tick(wanderer, one, next);
+    expect(now).toEqual({
+      t: next,
+      at: there,
+      motion: started(line(100), 'left'),
+    });
+    const over = ticksUntil(
+      wanderer,
+      () => one,
+      next + TICK_MS,
+      (at) => at.motion.move !== 'line',
+    ).at(-1) as Tick;
+
+    expect(over.at.x).toBeCloseTo(there.x - 100, 9);
+    const back = expectReturn(wanderer, one, over, place);
+    expectStandsAt(wanderer, one, back.t + TICK_MS, place, 'right');
+  });
+
+  it('回位中狀態改變: a state changing while walking back waits for it to be back; the new state’s move starts at its place', () => {
+    const place = { x: 600, y: 500 };
+    const { wanderer, t } = placedAt(place, 'right');
+    const over = ticksUntil(
+      wanderer,
+      () => inState('thinking', LAP),
+      t + TICK_MS,
+      (now) => now.motion.returning === true,
+    ).at(-1) as Tick;
+
+    const back = expectReturn(wanderer, inState('working', HOP), over, place);
+
+    expect(back.motion).toEqual(started(HOP, 'right'));
+  });
+
+  it('回位中轉向: face while walking back does nothing, nor once it is back', () => {
+    const place = { x: 600, y: 500 };
+    const { wanderer, t } = placedAt(place, 'left');
+    // Backwards: 200 to the right, still facing left.
+    const over = moveOver(wanderer, line(-200), t + TICK_MS);
+    expect(over.at).toEqual({ x: 800, y: 500 });
+    expect(over.motion.facing).toBe('left');
+
+    const back = expectReturn(wanderer, one, over, place, AREA, (now) => {
+      if (wanderer.motion('a1')?.returning === true) {
+        wanderer.face('a1', 'right', now);
+        wanderer.face('a1', 'right', now + TICK_MS / 2);
+      }
+    });
+
+    expect(back.motion.facing).toBe('left');
+    expectStandsAt(wanderer, one, back.t + TICK_MS, place, 'left');
+  });
+
+  it('捏著時狀態改變: held, it runs no move; put down in a new state, it stands a while where it is, then runs that state’s move from there', () => {
+    const wanderer = cameOn('held-state', inState('thinking', LAP));
+    const last = run(wanderer, AREA, [inState('thinking', LAP)], TICK_MS, 8);
+    wanderer.grab('a1', last + TICK_MS / 2);
+    wanderer.dragTo('a1', { x: 300, y: 600 });
+    const working = inState('working', HOP);
+    let now = last;
+    for (let i = 1; i <= 20; i += 1) {
+      now = last + i * TICK_MS;
+      const held = tick(wanderer, working, now);
+      expect(held.motion).toEqual({
+        moving: false,
+        facing: held.motion.facing,
+        held: true,
+      });
+    }
+
+    wanderer.drop('a1');
+    const ticks = ticksUntil(
+      wanderer,
+      () => working,
+      now + TICK_MS,
+      (at) => at.motion.move !== undefined,
+    );
+
+    for (const { at, motion } of ticks.slice(0, -1)) {
+      expect(at).toEqual({ x: 300, y: 600 });
+      expect(motion.moving).toBe(false);
+    }
+    const hop = ticks.at(-1) as Tick;
+    expectStopFrom(now, hop.t);
+    expect(hop.at).toEqual({ x: 300, y: 600 });
+    expect(hop.motion).toEqual(started(HOP, hop.motion.facing));
+  });
+
+  it('放開(狀態的招式): on hold, put down elsewhere mid-lap, it stands a while there, starts the lap over from there, and walks back there', () => {
+    const { wanderer, t } = placedAt({ x: 600, y: 500 }, 'right');
+    const as = inState('thinking', LAP);
+    const last = run(wanderer, AREA, [as], t + TICK_MS, 8);
+    expect(wanderer.motion('a1')?.move).toBe('lap');
+    wanderer.grab('a1', last);
+    wanderer.dragTo('a1', { x: 1000, y: 300 });
+    wanderer.drop('a1');
+    const dropped = { x: 1000, y: 300 };
+
+    const ticks = ticksUntil(
+      wanderer,
+      () => as,
+      last + TICK_MS,
+      (now) => now.motion.move !== undefined,
+    );
+
+    for (const { at } of ticks) {
+      expect(at).toEqual(dropped);
+    }
+    const lap = ticks.at(-1) as Tick;
+    expectStopFrom(last, lap.t);
+    expect(lap.motion).toEqual(started(LAP, 'right'));
+    const over = ticksUntil(
+      wanderer,
+      () => as,
+      lap.t + TICK_MS,
+      (now) => now.motion.move !== 'lap',
+    ).at(-1) as Tick;
+    expect(over.at).toEqual({ x: 1120, y: 300 });
+    expectReturn(wanderer, as, over, dropped);
+  });
+
+  it('範圍改變: the area shrinking while walking back, its place still in it, puts the actor back in from that tick and it walks on to its place from there', () => {
+    const place = { x: 600, y: 500 };
+    const { wanderer, t } = placedAt(place, 'right');
+    const over = moveOver(wanderer, line(200), t + TICK_MS);
+    expect(over.at).toEqual({ x: 800, y: 500 });
+    const first = tick(wanderer, one, over.t + TICK_MS);
+    expect(first.motion.returning).toBe(true);
+    // Origins may be 40 to 716 across: the place in, the actor out.
+    const half: WorldRect = { x: 0, y: 33, width: 756, height: 874 };
+    expect(first.at.x).toBeGreaterThan(716);
+
+    const shrunk = tick(wanderer, one, first.t + TICK_MS, half);
+
+    expect(shrunk.at).toEqual({ x: 716, y: 500 });
+    expect(shrunk.motion.returning).toBe(true);
+    const back = expectReturn(wanderer, one, shrunk, place, half);
+    run(wanderer, half, [one], back.t + TICK_MS, 30, (now) => {
+      expect(position(wanderer, 'a1', now)).toEqual(place);
+    });
+  });
+
+  it('範圍改變: the area shrinking while walking back moves its place into it, and it walks to that place instead', () => {
+    const { wanderer, t } = placedAt({ x: 1200, y: 500 }, 'right');
+    // Backwards: 300 to the left, still facing right.
+    const over = moveOver(wanderer, line(-300), t + TICK_MS);
+    expect(over.at).toEqual({ x: 900, y: 500 });
+    // Origins may be 40 to 1060 across.
+    const narrow: WorldRect = { x: 0, y: 33, width: 1100, height: 874 };
+
+    const back = expectReturn(wanderer, one, over, { x: 1060, y: 500 }, narrow);
+
+    run(wanderer, narrow, [one], back.t + TICK_MS, 100, (now) => {
+      expect(position(wanderer, 'a1', now)).toEqual({ x: 1060, y: 500 });
+      expect(wanderer.motion('a1')).toEqual({
+        moving: false,
+        facing: 'right',
+        held: false,
+      });
+    });
+  });
+
+  it('包出問題: its state’s move gone (null) mid-lap stops it, and on hold it walks back; given again, the lap starts over', () => {
+    const place = { x: 600, y: 500 };
+    const { wanderer, t } = placedAt(place, 'right');
+    const last = run(
+      wanderer,
+      AREA,
+      [inState('thinking', LAP)],
+      t + TICK_MS,
+      8,
+    );
+    const next = last + TICK_MS;
+    const there = position(wanderer, 'a1', next);
+    const troubled = inState('thinking', null);
+
+    const over = tick(wanderer, troubled, next);
+
+    expect(over.at).toEqual(there);
+    expect(over.motion.returning).toBe(true);
+    const back = expectReturn(wanderer, troubled, over, place);
+    expectStandsAt(wanderer, troubled, back.t + TICK_MS, place, 'right');
+    const again = tick(
+      wanderer,
+      inState('thinking', LAP),
+      back.t + TICK_MS * 601,
+    );
+    expect(again).toEqual({
+      t: back.t + TICK_MS * 601,
+      at: place,
+      motion: started(LAP, 'right'),
     });
   });
 });

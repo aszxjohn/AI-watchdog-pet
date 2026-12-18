@@ -946,15 +946,6 @@ describe('I/O matrix', () => {
     },
   );
 
-  it('stateMoves is still no field of a character (Story 4.12)', () => {
-    const result = manifestSchema.safeParse(
-      manifestWith([...A, 'stateMoves'], { working: 'dash' }),
-    );
-    expect(
-      result.error?.issues.map((issue) => [issue.code, issue.path]),
-    ).toStrictEqual([['unrecognized_keys', [...A]]]);
-  });
-
   it('a __proto__ move is rejected', () => {
     expectRuleIssue(
       manifestSchema,
@@ -972,5 +963,109 @@ describe('I/O matrix', () => {
       expect(moveOf(character, key), key).toBeUndefined();
     }
     expect(moveOf({}, 'dash')).toBeUndefined();
+  });
+});
+
+// Story 4.12: the move a character runs over and over in a state.
+describe('I/O matrix', () => {
+  const STATE_MOVES = [...A, 'stateMoves'] as const;
+  const HOLD = { type: 'hold', duration: 0.5 } as const;
+
+  /** SAMPLE_MANIFEST whose first character has `dash` and `spin`, and `stateMoves`. */
+  function withStateMoves(stateMoves: unknown): unknown {
+    return changed(
+      manifestWith([...A, 'moves'], { dash: [HOLD], spin: [HOLD] }),
+      STATE_MOVES,
+      stateMoves,
+    );
+  }
+
+  it.each<[string, unknown]>([
+    [
+      '沒有這個欄位: no stateMoves',
+      manifestWith([...A, 'moves'], { dash: [HOLD] }),
+    ],
+    ['沒有這個欄位: no stateMoves, no moves', SAMPLE_MANIFEST],
+    ['狀態循環: no state named', withStateMoves({})],
+    [
+      '狀態循環: two states, one move each',
+      withStateMoves({ thinking: 'dash', working: 'spin' }),
+    ],
+    [
+      '狀態循環: two states, the same move',
+      withStateMoves({ thinking: 'dash', waiting: 'dash' }),
+    ],
+  ])('%s is taken', (_label, manifest) => {
+    expectRoundTrip(manifestSchema, manifest);
+  });
+
+  it.each<[string, unknown, PackApiIssueRule, string]>([
+    [
+      'a state not in states (one only sent through fallback)',
+      { done: 'dash' },
+      'state-move-not-in-states',
+      'done',
+    ],
+    [
+      'a move not in moves',
+      { thinking: 'run' },
+      'missing-state-move',
+      'thinking',
+    ],
+    [
+      'a move named by an inherited name',
+      { thinking: 'constructor' },
+      'missing-state-move',
+      'thinking',
+    ],
+  ])(
+    '`stateMoves` 寫錯: %s is rejected, naming the state',
+    (_label, stateMoves, rule, state) => {
+      const manifest = withStateMoves(stateMoves);
+      expectRuleIssue(manifestSchema, manifest, rule, [...STATE_MOVES, state]);
+      expect(ruleIssues(manifestSchema, manifest)).toHaveLength(1);
+    },
+  );
+
+  it('`stateMoves` 寫錯: a move for a character with no moves is rejected', () => {
+    const manifest = changed(SAMPLE_MANIFEST, STATE_MOVES, {
+      thinking: 'dash',
+    });
+    expectRuleIssue(manifestSchema, manifest, 'missing-state-move', [
+      ...STATE_MOVES,
+      'thinking',
+    ]);
+  });
+
+  it.each<[string, unknown, string, SamplePath]>([
+    [
+      'an unknown state code',
+      { sleeping: 'dash' },
+      'unrecognized_keys',
+      [...STATE_MOVES],
+    ],
+    [
+      'a value that is no id',
+      { thinking: 'Dash' },
+      'invalid_format',
+      [...STATE_MOVES, 'thinking'],
+    ],
+  ])(
+    '`stateMoves` 寫錯: %s is rejected, naming the field',
+    (_label, stateMoves, code, path) => {
+      const result = manifestSchema.safeParse(withStateMoves(stateMoves));
+      expect(
+        result.error?.issues.map((issue) => [issue.code, issue.path]),
+      ).toContainEqual([code, path]);
+    },
+  );
+
+  it('`stateMoves` 寫錯: a __proto__ key is rejected', () => {
+    expectRuleIssue(
+      manifestSchema,
+      withStateMoves(withProtoKey({ thinking: 'dash' }, 'dash')),
+      'reserved-key',
+      [...STATE_MOVES],
+    );
   });
 });

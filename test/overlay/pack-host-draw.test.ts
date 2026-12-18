@@ -715,6 +715,7 @@ describe('I/O matrix', () => {
             move: null,
             step: 0,
             progress: 0,
+            returning: false,
           },
         },
       ],

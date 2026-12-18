@@ -457,13 +457,17 @@ ${probeHandlers(frame)}
  * (test/helpers/awpet.ts) under the probe's id and that version, declaring
  * `apiVersion` (the contract pack's 1.0 by default). Its entry is `entry`:
  * the escape probe aimed at a probe server (probeEntrySource), or an
- * entry's source (probeEntryWithFrame).
+ * entry's source (probeEntryWithFrame). `edit`, if given, changes the
+ * manifest (already under the probe's id, version and `apiVersion`) before
+ * it is written, as a test that needs a field the contract pack leaves out
+ * does (Story 4.12's `stateMoves`).
  */
 export async function writeProbePack(
   dir: string,
   entry: ProbeServer | string,
   version = '1.0.0',
   apiVersion?: '1.1',
+  edit?: (manifest: Record<string, unknown>) => void,
 ): Promise<string> {
   const files: Map<string, Buffer | string> = contractPackFiles();
   const manifest = contractManifest();
@@ -473,6 +477,7 @@ export async function writeProbePack(
   if (apiVersion !== undefined) {
     manifest.apiVersion = apiVersion;
   }
+  edit?.(manifest);
   files.set('manifest.json', manifestBytes(manifest));
   files.set(
     String(manifest.entry),

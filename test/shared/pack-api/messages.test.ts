@@ -313,7 +313,12 @@ describe('frame actors', () => {
     expectRoundTrip(frameActorSchema, { actorId: 'a1', state: 'done' });
   });
 
-  const NO_MOVE = { move: null, step: 0, progress: 0 } as const;
+  const NO_MOVE = {
+    move: null,
+    step: 0,
+    progress: 0,
+    returning: false,
+  } as const;
 
   it.each([
     { moving: true, facing: 'right', held: false, ...NO_MOVE },
@@ -328,6 +333,7 @@ describe('frame actors', () => {
       move: 'dash',
       step: 0,
       progress: 0,
+      returning: false,
     },
     {
       moving: false,
@@ -336,6 +342,7 @@ describe('frame actors', () => {
       move: 'dash',
       step: 31,
       progress: 1,
+      returning: false,
     },
     {
       moving: true,
@@ -344,6 +351,17 @@ describe('frame actors', () => {
       move: 'dash',
       step: 2,
       progress: 0.25,
+      returning: false,
+    },
+    // Going back to where it stood (Story 4.12): moving, in no move.
+    {
+      moving: true,
+      facing: 'left',
+      held: false,
+      move: null,
+      step: 0,
+      progress: 0,
+      returning: true,
     },
   ])(
     'round-trips an actor with motion %o (API 1.1), alone and in a frame',
@@ -500,6 +518,35 @@ describe('frame actors', () => {
           held: false,
           ...NO_MOVE,
           progress: -0.01,
+        },
+      },
+    ],
+    [
+      'a motion without returning (Story 4.12)',
+      {
+        actorId: 'a1',
+        state: 'done',
+        motion: {
+          moving: true,
+          facing: 'left',
+          held: false,
+          move: null,
+          step: 0,
+          progress: 0,
+        },
+      },
+    ],
+    [
+      'a motion with returning as a string',
+      {
+        actorId: 'a1',
+        state: 'done',
+        motion: {
+          moving: true,
+          facing: 'left',
+          held: false,
+          ...NO_MOVE,
+          returning: 'yes',
         },
       },
     ],
