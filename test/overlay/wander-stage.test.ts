@@ -22,6 +22,7 @@ import {
   type WorldRect,
 } from '../../src/overlay/world/wander';
 import { createWanderStage } from '../../src/overlay/world/wander-stage';
+import { FRAME_EVENTS_MAX } from '../../src/shared/constants';
 import type { WorldPoint } from '../../src/overlay/world/layout';
 import type { WorldTick } from '../../src/overlay/world/world';
 import {
@@ -1228,5 +1229,24 @@ describe('I/O matrix', () => {
     expect(t.ticks).toStrictEqual([
       { t: 0, events: [...ENTERS, interacted('a2', 'right')] },
     ]);
+  });
+
+  it('at most FRAME_EVENTS_MAX events wait for the next tick, the oldest going first', () => {
+    for (const extra of [0, 1]) {
+      const t = interacting();
+      t.placed.set('a2', { x: 1000, y: 400 });
+      t.stage.onCall(ALPHA, interact(['a2'], 'cheer'));
+      for (let i = 1; i < FRAME_EVENTS_MAX + extra; i += 1) {
+        t.stage.onCall(ALPHA, interact(['a2']));
+      }
+
+      t.stage.onTick({ t: 0, events: [] });
+
+      const events = t.ticks[0]?.events ?? [];
+      expect(events).toHaveLength(FRAME_EVENTS_MAX);
+      expect(events[0]).toStrictEqual(
+        interacted('a2', 'right', extra === 0 ? 'cheer' : 'greet'),
+      );
+    }
   });
 });

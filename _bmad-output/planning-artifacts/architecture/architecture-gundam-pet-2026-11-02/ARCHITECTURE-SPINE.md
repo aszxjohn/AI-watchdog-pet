@@ -148,7 +148,7 @@ graph LR
 
 - **Binds:** `overlay/world`、角色包 API
 - **Prevents:** 各包命中算法不一致；包讀取別包狀態
-- **Rule:** 角色位置、移動、遊走、碰撞框、飛行物件都是 `overlay/world` 的。包要發射就呼叫舞台 API：包有自訂物件就用包的素材；沒指定、或指定了舞台不認得且包裡也沒附（含素材載入失敗）時，舞台都改丟一個隨機的通用物件，不報錯、不會什麼都不丟。命中由舞台判定。第一版通用事件五種：被擊中（`hit`）、靠近／碰撞（`proximity`）、角色進場／離場（`enter`／`leave`）、狀態廣播（`state-broadcast`）、被使用者捏起來（`grab`）。目標包沒處理該事件就不反應；被捏起來的角色沒實作捏起來動作，就照原樣被拎著走。同一包的角色在同一個沙盒裡；包內特殊互動的反應邏輯由包自己寫，觸發仍來自舞台事件，涉及世界物件（發射、命中）一律走舞台 API。移動與彈道歸舞台、演出歸包 [ADOPTED 2026-11-24，取代 Q7 的 A]：包不能指定位置、看不到座標，能影響移動的只有三種方式：請自己的角色停在原地／恢復遊走、轉向（`stage.hold`、`stage.face`，AD-16），以及宣告招式（有節奏的移動，由 world 執行，AD-27）。使用者的遊走偏好只管舞台自己的閒逛：設成不遊走就不閒逛，但招式照跑，跑完回到停留點。事件與發射細則見 AD-18。
+- **Rule:** 角色位置、移動、遊走、碰撞框、飛行物件都是 `overlay/world` 的。包要發射就呼叫舞台 API：包有自訂物件就用包的素材；沒指定、或指定了舞台不認得且包裡也沒附（含素材載入失敗）時，舞台都改丟一個隨機的通用物件，不報錯、不會什麼都不丟。命中由舞台判定。第一版通用事件五種：被擊中（`hit`）、靠近／碰撞（`proximity`）、角色進場／離場（`enter`／`leave`）、狀態廣播（`state-broadcast`）、被使用者捏起來（`grab`）；另有包發起、指定對象的互動（`interact`，Story 4.11，AD-18）。目標包沒處理該事件就不反應；被捏起來的角色沒實作捏起來動作，就照原樣被拎著走。同一包的角色在同一個沙盒裡；包內特殊互動的反應邏輯由包自己寫，觸發仍來自舞台事件，涉及世界物件（發射、命中）一律走舞台 API。移動與彈道歸舞台、演出歸包 [ADOPTED 2026-11-24，取代 Q7 的 A]：包不能指定位置、看不到座標，能影響移動的只有三種方式：請自己的角色停在原地／恢復遊走、轉向（`stage.hold`、`stage.face`，AD-16），以及宣告招式（有節奏的移動，由 world 執行，AD-27）。使用者的遊走偏好只管舞台自己的閒逛：設成不遊走就不閒逛，但招式照跑，跑完回到停留點。事件與發射細則見 AD-18。
 
 ### AD-11 — 參數兩層、覆蓋值歸舞台 [ADOPTED]
 
@@ -193,7 +193,7 @@ graph LR
   - 契約（型別、zod schema、常數）只在 `src/shared/pack-api/`，除 zod 外不依賴任何東西。
   - 入口：manifest `entry` 指向單一、已自行打包、不含 `import`／`require` 的 classic script，求值結果為工廠函式 `(stage) => handlers`；`handlers` 的鍵是下表的訊息名稱，`frame` 的回傳值就是該 tick 的 `draw`。其他格式在安裝時拒絕。
   - 包程式所在的 Worker 不是 secure context（`isSecureContext` 為 false，沒有 `crypto.subtle`）；亂數只由 `stage.random` 提供（Story 1.2 原型實測）。
-  - `stage` 是包唯一能用的 API：`stage.fire`（AD-18）、`stage.random(actorId)`（每個 actor 一個種子）、`stage.log`（限速，帶 `packId` 寫入運行紀錄）、`stage.canvas`（只限宣告 `advancedBitmap` 的角色，回傳 OffscreenCanvas 的 2d context）、`stage.hold(actorId, on)`（己方角色停在原地／恢復遊走）、`stage.face(actorId, 'left' | 'right')`（轉向）、`stage.move(actorId, key | null)`（觸發或停止招式，AD-27）。`hold`／`face` 只對己方 actor 有效，使用者設為不遊走或角色被捏起來時不生效。時間只來自 `frame` 的 `t`。
+  - `stage` 是包唯一能用的 API：`stage.fire`（AD-18）、`stage.random(actorId)`（每個 actor 一個種子）、`stage.log`（限速，帶 `packId` 寫入運行紀錄）、`stage.canvas`（只限宣告 `advancedBitmap` 的角色，回傳 OffscreenCanvas 的 2d context）、`stage.hold(actorId, on)`（己方角色停在原地／恢復遊走）、`stage.face(actorId, 'left' | 'right')`（轉向）、`stage.move(actorId, key | null)`（觸發或停止招式，AD-27）、`stage.interact(actorId, { kind, targets })`（己方角色對指定的 actor 做固定清單裡的互動，AD-18）。`hold`／`face` 只對己方 actor 有效，使用者設為不遊走或角色被捏起來時不生效。時間只來自 `frame` 的 `t`。
   - 畫面上每一隻是一個 **actor**。`actorId` 由 `main/pool` 在建立分配時產生（不透明字串，app 執行期間不重用）；一筆分配＝一個 session × 一個角色＝一個 `actorId`，換角色＝舊 actor 結束、新 actor 產生。所有舞台↔包訊息、世界實體、繪圖、發射一律以 `actorId` 定址；同一角色可同時有多個 `actorId`，包的內部狀態以 `actorId` 為 key，`characterId` 只用來選外觀與參數。
   - `overlay/pack-host` 驗證包送出的每則訊息裡的 `actorId` 屬於該包，否則整則丟棄並記錄 `packId`。包看不到 `sessionKey`、`source`、`confidence`，也看不到別包的 `packId`、`characterId`。
 
@@ -205,7 +205,7 @@ graph LR
   | `meta` | 己方 actor 的 session 顯示名稱 | 顯示名稱變更 |
   | `frame` | `seq`、`t`（舞台相對毫秒）、`dt`、己方 actor 的狀態（已依 AD-18 對應）與 `motion`（是否移動、面向、是否被捏起來 `held`，以及招式進度 `move`、`step`、`progress`、`returning`，AD-27）、本 tick 的通用事件 | 每個邏輯 tick（AD-17） |
 
-  包→舞台只有：`frame` 的回傳值（`draw`）、`stage.fire`、`stage.hold`、`stage.face`、`stage.move`、`stage.log`。心跳 `ping`／`pong` 由 Worker bootstrap 在 Compartment 外處理。
+  包→舞台只有：`frame` 的回傳值（`draw`）、`stage.fire`、`stage.hold`、`stage.face`、`stage.move`、`stage.interact`、`stage.log`。心跳 `ping`／`pong` 由 Worker bootstrap 在 Compartment 外處理。
 
 ### AD-17 — 角色包 API v1：節拍、繪圖指令與素材
 
@@ -225,11 +225,12 @@ graph LR
 - **Prevents:** 同一事件多處發出或語意不同；包靠事件辨認別包身分做專屬反應；後備演出的判定方式各自猜
 - **Rule:**
   - 狀態對應（實作 AD-6）：`pack-host` 依 manifest 靜態對應。角色 `states` 有該狀態就送原狀態；沒有但 `fallback` 有指定就送指定的狀態；都沒有就由舞台畫內建佔位，該 actor 的 `draw` 忽略到狀態改變。空的 `draw` 代表這格不畫，不觸發佔位。
-  - 發出者唯一：`enter`／`leave`、`proximity`、`hit`、`grab` 由 `overlay/world` 產生；`state-broadcast` 由 `overlay/pack-host` 依 StageView 的狀態變化產生。事件放在下一則 `frame` 送達。
+  - 發出者唯一：`enter`／`leave`、`proximity`、`hit`、`grab` 由 `overlay/world` 產生；`state-broadcast` 由 `overlay/pack-host` 依 StageView 的狀態變化產生；`interact` 由 `overlay/world` 依包的 `stage.interact` 產生。事件放在下一則 `frame` 送達。
   - `enter`／`leave`＝actor 加入／移出世界；換角色＝舊 actor `leave`＋新 actor `enter`；v1 `leave` 即時移除。
   - 收件：事件送給所有有 actor 在場的包；舞台不過濾同包事件，關於己方 actor 的也送（己方 actor 的進出另有 `spawn`／`despawn`）。`enter`／`leave` 屬 API 1.0，其餘事件屬 1.1，只送給宣告 1.1 以上的包；宣告 1.0 的包收不到，但它的 actor 照樣參與判定。
   - `proximity` 是邊緣觸發：`phase` 為 `begin`／`end`，`kind` 為 `near` 或 `touch`（兩個 hitbox 重疊，兩個方向各送一則）。`near` 的範圍由角色包在 manifest 的角色 `near` 宣告 1～8 個框 [ADOPTED 2026-12-11]：照面向左來寫，由 world 乘「大小」、面向右時翻轉；另一個 actor 的 hitbox 疊到 `actorId` 那隻的任一個框就算，只看那一隻的範圍；沒宣告就不產生 `near`，`touch` 照常。`hit` 帶被打的 `actorId`、射方 `byActorId`、`projectile`（`generic`／`custom`）。`state-broadcast` 帶 `actorId` 與 8 狀態碼，只在已在場的 actor 狀態改變時送，進場當下的狀態不送 [ADOPTED 2026-12-11]。`grab` 是邊緣觸發，帶被捏的 `actorId` 與 `phase`（`begin`／`end`）；捏住期間該 actor 的 `frame.motion.held` 為 `true`。
-  - 事件只含 `actorId` 與 8 狀態碼；不含別包的 `packId`、`characterId`、顯示名稱，也不含 `sessionKey`、`source`、`confidence`。
+  - 互動 [ADOPTED 2026-12-17，Story 4.11]：`stage.interact(actorId, { kind, targets })`，`kind` 只能是固定清單 `greet`、`high-five`、`cheer`、`tease`、`gift`，包不能自訂；`targets` 是包自己挑的 1～8 個 `actorId`，可以是別包的。舞台用發起當下的位置判定，每個對象送一則 `interact`（`actorId` 發起者、`targetId`、`kind`、`side`：從發起者看對象在左 `left` 或右 `right`，不帶距離與座標）；不在場、舞台還放不下、自己、重複的對象跳過，`high-five`、`tease`、`gift` 只送給靠近的對象（hitbox 碰到，或在發起者的 `near` 框內），太遠不送也不記錄。每隻角色每 2 秒最多發起一次，超過整則丟棄並記錄 `interact-rate-limited`。舞台不回報哪些沒送。
+  - 事件只含 `actorId` 與 8 狀態碼（`interact` 另帶 `targetId`、`kind`、`side`）；不含別包的 `packId`、`characterId`、顯示名稱，也不含 `sessionKey`、`source`、`confidence`。
   - 發射：`stage.fire(fromActorId, { from, object, angle, target })`。`from` 必填 [ADOPTED 2026-11-24]：出發點（本地座標 `{ x, y }`），由包定義（例如槍口位置）；沒給或格式不對時不發射，整則丟棄並記錄 `packId`。其餘選填：有 `target`（另一個 `actorId`）就朝目標發射，否則照 `angle`（度，0＝右、90＝下，與繪圖座標同向），沒給 `angle` 就依面向水平發射。彈道由 world 計算，第一版為直線；飛行物件在整個畫布裡飛，不受射方 `bounds` 裁切，超過射程或飛出畫面就移除，圖沿飛行方向旋轉，不會打中射方自己。速度與射程取 manifest `projectiles` 物件寫法的 `speed`、`range`（基準像素／秒、基準像素，乘射方「大小」），沒寫或用字串寫法時用舞台預設，都夾在舞台上限內；每個 actor 每秒次數上限是舞台常數，超出的丟棄。`object` 是 manifest `projectiles` 的 key，由 renderer 直接畫，射方包不參與每格繪製；落空依 AD-10 改丟通用物件。飛行物件屬於 world；射方包卸除後，其自訂物件改以通用外觀飛完。命中以 `hit` 通知，同包也收到。
 
 ### AD-19 — 角色包載入鏈與執行期生命週期

@@ -1169,6 +1169,11 @@ describe('I/O matrix', () => {
     },
   );
 
+  it('太頻繁: the limit is the one the user set, one stage.interact for each actor in 2 s', () => {
+    expect(INTERACT_LIMIT).toBe(1);
+    expect(INTERACT_WINDOW_MS).toBe(2000);
+  });
+
   it(`太頻繁: past ${INTERACT_LIMIT} stage.interact of one actor in ${INTERACT_WINDOW_MS} ms the rest are dropped whole, logged with the pack id as interact-rate-limited; another actor, and other calls, go through; once ${INTERACT_WINDOW_MS} ms have passed it may again`, async () => {
     const t = setup();
     await showReady(t, [actor('a1', ALPHA), actor('a2', ALPHA)]);
