@@ -5,7 +5,8 @@
  * to a ready sandbox, which draws it keeps, and what it logs. And (Story
  * 3.9) the heartbeat and the draw timeout, counted in those ticks, and
  * the sandbox rebuilt on main's yes. And (Story 4.10) the
- * `state-broadcast` events each tick adds to the world's. The fake iframes
+ * `state-broadcast` events each tick adds to the world's. And (Story 4.9)
+ * a `stage.move` checked against the look's moves. The fake iframes
  * answer each ping with a pong at once, as the Worker bootstrap does,
  * unless a test makes a pack's Worker stuck; main says no to a rebuild
  * unless a test says yes.
@@ -47,7 +48,7 @@ import {
   TICK_HZ,
 } from '../../src/shared/constants';
 import {
-  type FrameActorMotion,
+  type ActorMotion,
   type FrameEvent,
   manifestSchema,
   type PackManifest,
@@ -449,6 +450,8 @@ function setup(
   const stuck = new Set<string>();
   /** The packs whose entry was asked for, in order: frames come in it. */
   const asked: string[] = [];
+  /** What `onCall` heard, in order (Story 4.9). */
+  const calls: unknown[][] = [];
   const api: PackHostApi = {
     getEntry: vi.fn(async (packId: string) => {
       asked.push(packId);
@@ -524,9 +527,12 @@ function setup(
     },
     looks: { get: (packId) => looks.get(packId) },
     ...(options.motion === undefined ? {} : { motion: options.motion }),
+    onCall: (packId, call) => {
+      calls.push([packId, call]);
+    },
     logError: () => {},
   });
-  return { host, clock, logs, frames, looks, failures, stuck };
+  return { host, clock, logs, frames, looks, failures, stuck, calls };
 }
 
 async function settle(): Promise<void> {
@@ -682,7 +688,7 @@ describe('I/O matrix', () => {
   });
 
   it('1.1 包往右走: a pack whose look declares 1.1 gets in each posted frame each actor’s motion as the motion option gives it that tick; a 1.0 pack’s posted frame has none', async () => {
-    const motions = new Map<string, FrameActorMotion>([
+    const motions = new Map<string, ActorMotion>([
       ['a1', { moving: true, facing: 'right', held: false }],
       ['b1', { moving: true, facing: 'right', held: false }],
     ]);
@@ -702,7 +708,14 @@ describe('I/O matrix', () => {
         {
           actorId: 'a1',
           state: 'working',
-          motion: { moving: true, facing: 'right', held: false },
+          motion: {
+            moving: true,
+            facing: 'right',
+            held: false,
+            move: null,
+            step: 0,
+            progress: 0,
+          },
         },
       ],
       events: [],
@@ -2194,5 +2207,51 @@ describe('I/O matrix', () => {
     t.host.onView(view(stage('working')));
     const back = framesAt(t, 2, stage('error'));
     expect(back.get(ALPHA)?.events).toStrictEqual([]);
+  });
+});
+
+// Story 4.9: a pack's stage.move, checked against its character's moves.
+describe('I/O matrix', () => {
+  function move(actorId: string, key: string | null): unknown {
+    return { type: 'stage.move', actorId, move: key };
+  }
+
+  function dropped(t: ReturnType<typeof setup>): PackLogEntry[] {
+    return t.logs.filter((entry) => entry.kind === 'messages-dropped');
+  }
+
+  it('包觸發: a move the actor’s character declares in the look of the sandbox’s version goes on, and null always does', async () => {
+    const t = setup();
+    await showReady(t, [actor('a1', ALPHA), actor('a2', ALPHA, 'probe-two')]);
+    runTicks(t, 0, 1);
+
+    frameOf(t, ALPHA).handlers.onMessage(move('a1', 'dash'));
+    frameOf(t, ALPHA).handlers.onMessage(move('a2', null));
+
+    expect(t.calls).toStrictEqual([
+      [ALPHA, move('a1', 'dash')],
+      [ALPHA, move('a2', null)],
+    ]);
+    expect(dropped(t)).toStrictEqual([]);
+  });
+
+  it('不認得的招式: a key the character does not declare (another character’s, an inherited name, none at all) is dropped whole, with one line naming the pack', async () => {
+    const t = setup();
+    await showReady(t, [actor('a1', ALPHA), actor('a2', ALPHA, 'probe-two')]);
+    runTicks(t, 0, 1);
+
+    frameOf(t, ALPHA).handlers.onMessage(move('a1', 'spin'));
+    frameOf(t, ALPHA).handlers.onMessage(move('a1', 'constructor'));
+    frameOf(t, ALPHA).handlers.onMessage(move('a2', 'dash'));
+
+    expect(t.calls).toStrictEqual([]);
+    expect(dropped(t)).toStrictEqual([
+      {
+        kind: 'messages-dropped',
+        packId: ALPHA,
+        reason: 'unknown-move',
+        count: 1,
+      },
+    ]);
   });
 });

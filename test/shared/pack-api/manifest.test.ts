@@ -8,6 +8,13 @@ import {
   localPointSchema,
   MANIFEST_CHARACTERS_MAX,
   manifestSchema,
+  MOVE_DISTANCE_MAX,
+  MOVE_SEGMENT_SECONDS_MAX,
+  MOVE_SEGMENT_SECONDS_MIN,
+  MOVE_SEGMENTS_MAX,
+  MOVE_SPEED_MAX,
+  moveOf,
+  MOVES_MAX,
   NEAR_BOXES_MAX,
   type PackApiIssueRule,
   packIdSchema,
@@ -754,5 +761,216 @@ describe('I/O matrix', () => {
       expect(projectileOf({ projectiles }, key), key).toBeUndefined();
     }
     expect(projectileOf({}, 'zap')).toBeUndefined();
+  });
+});
+
+// Story 4.9: a character's moves.
+describe('I/O matrix', () => {
+  const MOVES = [...A, 'moves'] as const;
+  const DASH = [...MOVES, 'dash'] as const;
+  const HOLD = { type: 'hold', duration: 0.5 } as const;
+  const LINE = { type: 'line', dx: 300, duration: 0.4 } as const;
+
+  /** `count` valid moves, `m0`, `m1` and on, of one hold each. */
+  function moves(count: number): Record<string, unknown> {
+    return Object.fromEntries(
+      Array.from({ length: count }, (_, i) => [`m${i}`, [HOLD]]),
+    );
+  }
+
+  it.each<[string, unknown]>([
+    ['舊包: no moves', removed(SAMPLE_MANIFEST, MOVES)],
+    [
+      'every kind of segment and easing',
+      manifestWith(MOVES, {
+        dash: [
+          HOLD,
+          LINE,
+          { type: 'line', dx: -40, dy: 20, duration: 1, easing: 'linear' },
+          { type: 'line', dx: 100, duration: 1, easing: 'in' },
+          { type: 'line', dx: 100, dy: -50, duration: 1, easing: 'out' },
+          { type: 'line', dx: 0, duration: 1, easing: 'in-out' },
+        ],
+      }),
+    ],
+    [`${MOVES_MAX} moves`, manifestWith(MOVES, moves(MOVES_MAX))],
+    [
+      `a move of ${MOVE_SEGMENTS_MAX} segments`,
+      manifestWith(MOVES, { dash: Array(MOVE_SEGMENTS_MAX).fill(HOLD) }),
+    ],
+    [
+      'the shortest and the longest segment',
+      manifestWith(MOVES, {
+        dash: [
+          { type: 'hold', duration: MOVE_SEGMENT_SECONDS_MIN },
+          { type: 'hold', duration: MOVE_SEGMENT_SECONDS_MAX },
+        ],
+      }),
+    ],
+    [
+      'a line exactly as far as the most, dx and dy together',
+      manifestWith(MOVES, {
+        dash: [{ type: 'line', dx: -900, dy: 1200, duration: 1 }],
+      }),
+    ],
+    [
+      'a line exactly as fast as the most',
+      manifestWith(MOVES, {
+        dash: [
+          {
+            type: 'line',
+            dx: MOVE_SPEED_MAX * MOVE_SEGMENT_SECONDS_MIN,
+            duration: MOVE_SEGMENT_SECONDS_MIN,
+          },
+        ],
+      }),
+    ],
+  ])('宣告招式: %s is taken', (_label, manifest) => {
+    expectRoundTrip(manifestSchema, manifest);
+  });
+
+  it.each<[string, unknown, PackApiIssueRule, SamplePath]>([
+    [
+      `${MOVES_MAX + 1} moves`,
+      moves(MOVES_MAX + 1),
+      'too-many-moves',
+      [...MOVES],
+    ],
+    [
+      `${MOVES_MAX + 2} moves, integer-like keys among them`,
+      {
+        ...moves(MOVES_MAX),
+        '70': [HOLD],
+        '12': [HOLD],
+      },
+      'too-many-moves',
+      [...MOVES],
+    ],
+    [
+      'a line farther than the most',
+      { dash: [HOLD, { type: 'line', dx: 900, dy: 1201, duration: 30 }] },
+      'move-too-far',
+      [...DASH, 1],
+    ],
+    [
+      'a line faster than the most on average',
+      {
+        dash: [{ type: 'line', dx: -201, duration: MOVE_SEGMENT_SECONDS_MIN }],
+      },
+      'move-too-fast',
+      [...DASH, 0],
+    ],
+    [
+      'a line faster than the most by its dy',
+      { dash: [{ type: 'line', dx: 0, dy: 1001, duration: 0.5 }] },
+      'move-too-fast',
+      [...DASH, 0],
+    ],
+  ])(
+    '宣告超過上限: %s is rejected, naming the moves, or the move and segment',
+    (_label, value, rule, path) => {
+      const manifest = manifestWith(MOVES, value);
+      expectRuleIssue(manifestSchema, manifest, rule, [...path]);
+      expect(ruleIssues(manifestSchema, manifest)).toHaveLength(1);
+    },
+  );
+
+  it('宣告超過上限: a line both too far and too fast has both issues', () => {
+    expect(
+      ruleIssues(
+        manifestSchema,
+        manifestWith(MOVES, {
+          dash: [{ type: 'line', dx: MOVE_DISTANCE_MAX + 1, duration: 0.5 }],
+        }),
+      ).map((issue) => issue.rule),
+    ).toStrictEqual(['move-too-far', 'move-too-fast']);
+  });
+
+  it.each<[string, unknown, string, SamplePath]>([
+    ['a move of no segment', { dash: [] }, 'too_small', DASH],
+    [
+      `a move of ${MOVE_SEGMENTS_MAX + 1} segments`,
+      { dash: Array(MOVE_SEGMENTS_MAX + 1).fill(HOLD) },
+      'too_big',
+      DASH,
+    ],
+    [
+      'a segment shorter than the least',
+      { dash: [{ type: 'hold', duration: MOVE_SEGMENT_SECONDS_MIN - 0.01 }] },
+      'too_small',
+      [...DASH, 0, 'duration'],
+    ],
+    [
+      'a segment longer than the most',
+      { dash: [{ ...LINE, duration: MOVE_SEGMENT_SECONDS_MAX + 0.01 }] },
+      'too_big',
+      [...DASH, 0, 'duration'],
+    ],
+    [
+      'an unknown easing',
+      { dash: [{ ...LINE, easing: 'bounce' }] },
+      'invalid_value',
+      [...DASH, 0, 'easing'],
+    ],
+    [
+      'an unknown kind of segment (no arcs or jumps)',
+      { dash: [{ type: 'arc', dx: 10, duration: 1 }] },
+      'invalid_union',
+      [...DASH, 0, 'type'],
+    ],
+    [
+      'a line with no dx',
+      { dash: [{ type: 'line', duration: 1 }] },
+      'invalid_type',
+      [...DASH, 0, 'dx'],
+    ],
+    [
+      'a hold with a dx',
+      { dash: [{ ...HOLD, dx: 10 }] },
+      'unrecognized_keys',
+      [...DASH, 0],
+    ],
+    [
+      'a key that is no id',
+      { Dash: [HOLD] },
+      'invalid_key',
+      [...MOVES, 'Dash'],
+    ],
+  ])(
+    '宣告超過上限: %s is rejected, naming the field',
+    (_label, value, code, path) => {
+      const result = manifestSchema.safeParse(manifestWith(MOVES, value));
+      expect(
+        result.error?.issues.map((issue) => [issue.code, issue.path]),
+      ).toStrictEqual([[code, path]]);
+    },
+  );
+
+  it('stateMoves is still no field of a character (Story 4.12)', () => {
+    const result = manifestSchema.safeParse(
+      manifestWith([...A, 'stateMoves'], { working: 'dash' }),
+    );
+    expect(
+      result.error?.issues.map((issue) => [issue.code, issue.path]),
+    ).toStrictEqual([['unrecognized_keys', [...A]]]);
+  });
+
+  it('a __proto__ move is rejected', () => {
+    expectRuleIssue(
+      manifestSchema,
+      manifestWith(MOVES, withProtoKey({ dash: [HOLD] }, [HOLD])),
+      'reserved-key',
+      [...MOVES],
+    );
+  });
+
+  it('moveOf gives the segments of one of the character’s own moves, and nothing for any other name', () => {
+    const character = { moves: { dash: [HOLD, LINE] } };
+
+    expect(moveOf(character, 'dash')).toStrictEqual([HOLD, LINE]);
+    for (const key of ['run', 'constructor', '__proto__', '']) {
+      expect(moveOf(character, key), key).toBeUndefined();
+    }
+    expect(moveOf({}, 'dash')).toBeUndefined();
   });
 });

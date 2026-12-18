@@ -41,7 +41,14 @@
       "fallback": { "done": "waiting", "idle": "waiting" },
       "hitbox": { "x": -30, "y": -110, "width": 60, "height": 110 },
       "bounds": { "x": -40, "y": -130, "width": 80, "height": 130 },
-      "anchor": { "x": 0, "y": -124 }
+      "anchor": { "x": 0, "y": -124 },
+      "moves": {
+        "dash": [
+          { "type": "hold", "duration": 0.3 },
+          { "type": "line", "dx": 160, "duration": 0.6, "easing": "in-out" },
+          { "type": "hold", "duration": 0.3 }
+        ]
+      }
     },
     {
       "id": "probe-two",

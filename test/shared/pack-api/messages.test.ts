@@ -313,11 +313,38 @@ describe('frame actors', () => {
     expectRoundTrip(frameActorSchema, { actorId: 'a1', state: 'done' });
   });
 
+  const NO_MOVE = { move: null, step: 0, progress: 0 } as const;
+
   it.each([
-    { moving: true, facing: 'right', held: false },
-    { moving: false, facing: 'left', held: false },
+    { moving: true, facing: 'right', held: false, ...NO_MOVE },
+    { moving: false, facing: 'left', held: false, ...NO_MOVE },
     // Held by the user (Story 4.4): not moving, the facing kept.
-    { moving: false, facing: 'right', held: true },
+    { moving: false, facing: 'right', held: true, ...NO_MOVE },
+    // In a move (Story 4.9): a line segment, then a hold one at its end.
+    {
+      moving: true,
+      facing: 'left',
+      held: false,
+      move: 'dash',
+      step: 0,
+      progress: 0,
+    },
+    {
+      moving: false,
+      facing: 'right',
+      held: false,
+      move: 'dash',
+      step: 31,
+      progress: 1,
+    },
+    {
+      moving: true,
+      facing: 'right',
+      held: false,
+      move: 'dash',
+      step: 2,
+      progress: 0.25,
+    },
   ])(
     'round-trips an actor with motion %o (API 1.1), alone and in a frame',
     (motion) => {
@@ -375,7 +402,105 @@ describe('frame actors', () => {
       {
         actorId: 'a1',
         state: 'done',
-        motion: { moving: true, facing: 'left', held: false, x: 10 },
+        motion: {
+          moving: true,
+          facing: 'left',
+          held: false,
+          ...NO_MOVE,
+          x: 10,
+        },
+      },
+    ],
+    [
+      'a motion without the move’s fields (Story 4.9)',
+      {
+        actorId: 'a1',
+        state: 'done',
+        motion: { moving: true, facing: 'left', held: false },
+      },
+    ],
+    [
+      'a motion without move',
+      {
+        actorId: 'a1',
+        state: 'done',
+        motion: {
+          moving: true,
+          facing: 'left',
+          held: false,
+          step: 0,
+          progress: 0,
+        },
+      },
+    ],
+    [
+      'a motion whose move is no id',
+      {
+        actorId: 'a1',
+        state: 'done',
+        motion: {
+          moving: true,
+          facing: 'left',
+          held: false,
+          ...NO_MOVE,
+          move: 'Dash',
+        },
+      },
+    ],
+    [
+      'a motion with a negative step',
+      {
+        actorId: 'a1',
+        state: 'done',
+        motion: {
+          moving: true,
+          facing: 'left',
+          held: false,
+          ...NO_MOVE,
+          step: -1,
+        },
+      },
+    ],
+    [
+      'a motion with a fractional step',
+      {
+        actorId: 'a1',
+        state: 'done',
+        motion: {
+          moving: true,
+          facing: 'left',
+          held: false,
+          ...NO_MOVE,
+          step: 0.5,
+        },
+      },
+    ],
+    [
+      'a motion with progress over 1',
+      {
+        actorId: 'a1',
+        state: 'done',
+        motion: {
+          moving: true,
+          facing: 'left',
+          held: false,
+          ...NO_MOVE,
+          progress: 1.01,
+        },
+      },
+    ],
+    [
+      'a motion with negative progress',
+      {
+        actorId: 'a1',
+        state: 'done',
+        motion: {
+          moving: true,
+          facing: 'left',
+          held: false,
+          ...NO_MOVE,
+          progress: -0.01,
+        },
       },
     ],
     ['a null motion', { actorId: 'a1', state: 'done', motion: null }],

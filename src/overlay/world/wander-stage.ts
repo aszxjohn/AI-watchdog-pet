@@ -38,12 +38,16 @@
  *   flight is at that time too.
  * - The packs' `stage.hold` and `stage.face` calls (Story 4.8), already
  *   checked by the pack host (an actor of the pack's own), go to the
- *   wanderer. A pack's sandbox gone, its actors on StageView's stage are
- *   on hold no longer: the one built next does not know what the last one
- *   asked for.
+ *   wanderer. So does `stage.move` (Story 4.9): null as it is, a key with
+ *   the segments its actor's character (as the stage places it now)
+ *   declares for it, and nothing for one the stage cannot place or whose
+ *   character does not declare it. A pack's sandbox gone, its actors on
+ *   StageView's stage are on hold no longer and stop any move they run:
+ *   the one built next does not know what the last one asked for.
  */
 import {
   type FrameEvent,
+  moveOf,
   projectileOf,
   type StageCall,
 } from '../../shared/pack-api';
@@ -108,8 +112,8 @@ export interface WanderStage {
   onTick(tick: WorldTick): void;
   /**
    * The pack host's `onCall`: `call`, from one of `packId`'s actors. Its
-   * `stage.fire` is fired; its `stage.hold` and `stage.face` act on its
-   * actor; any other call does nothing here.
+   * `stage.fire` is fired; its `stage.hold`, `stage.face` and `stage.move`
+   * act on its actor; any other call does nothing here.
    */
   onCall(packId: string, call: StageCall): void;
   /**
@@ -118,7 +122,10 @@ export interface WanderStage {
    */
   placing(): Required<Pick<SceneInput, 'place' | 'facing' | 'projectiles'>> &
     Pick<SceneInput, 'held'>;
-  /** The pack host's `onSandboxGone`: the pack's actors are on hold no longer. */
+  /**
+   * The pack host's `onSandboxGone`: the pack's actors are on hold no
+   * longer, and stop any move.
+   */
   onSandboxGone(packId: string): void;
 }
 
@@ -205,6 +212,34 @@ export function createWanderStage({
     ];
   }
 
+  /**
+   * `packId`'s `stage.move` for `actorId` (Story 4.9): null stops its move;
+   * a key runs the segments its character declares for it, if the stage
+   * places it as one of `packId`'s actors.
+   */
+  function moveActor(
+    packId: string,
+    actorId: string,
+    key: string | null,
+  ): void {
+    if (key === null) {
+      wanderer.move(actorId, null);
+      return;
+    }
+    const current = view();
+    if (current === undefined) {
+      return;
+    }
+    const member = sceneMembers(current, look).members.find(
+      (one) => one.key === actorId && one.look.packId === packId,
+    );
+    const segments =
+      member === undefined ? undefined : moveOf(member.character, key);
+    if (segments !== undefined) {
+      wanderer.move(actorId, { key, segments });
+    }
+  }
+
   return {
     onTick(tick) {
       let events = tick.events;
@@ -225,6 +260,10 @@ export function createWanderStage({
       }
       if (call.type === 'stage.face') {
         wanderer.face(call.actorId, call.direction, time());
+        return;
+      }
+      if (call.type === 'stage.move') {
+        moveActor(packId, call.actorId, call.move);
         return;
       }
       const current = view();
@@ -293,6 +332,7 @@ export function createWanderStage({
       const own = actorsByPack(view()?.actors ?? []).get(packId) ?? [];
       for (const actorId of own) {
         wanderer.hold(actorId, false);
+        wanderer.move(actorId, null);
       }
     },
   };

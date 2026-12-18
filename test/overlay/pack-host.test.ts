@@ -1347,10 +1347,12 @@ describe('I/O matrix', () => {
     expect(t.requests).toStrictEqual([[ALPHA], [ALPHA]]);
   });
 
-  it('不是自己的角色: stage.hold or stage.face with another pack’s actor is dropped whole, with one line naming the pack', async () => {
+  it('不是自己的角色: stage.hold, stage.face or stage.move with another pack’s actor is dropped whole, with one line naming the pack', async () => {
     for (const call of [
       { type: 'stage.hold', actorId: 'b1', on: true },
       { type: 'stage.face', actorId: 'b1', direction: 'right' },
+      { type: 'stage.move', actorId: 'b1', move: 'dash' },
+      { type: 'stage.move', actorId: 'b1', move: null },
     ]) {
       const t = setup();
       await showReady(t, [actor('a1', ALPHA), actor('b1', BRAVO)]);

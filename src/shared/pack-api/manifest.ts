@@ -201,6 +201,86 @@ export const projectileSchema = z.union([
 /** A projectile in its long form. */
 export type PackProjectile = Exclude<z.infer<typeof projectileSchema>, string>;
 
+/** Most moves one character may declare (Story 4.9). */
+export const MOVES_MAX = 16;
+
+/** Most segments one move may have (Story 4.9); it has at least one. */
+export const MOVE_SEGMENTS_MAX = 32;
+
+/** The shortest a move's segment may last, in seconds (Story 4.9). */
+export const MOVE_SEGMENT_SECONDS_MIN = 0.1;
+
+/** The longest a move's segment may last, in seconds (Story 4.9). */
+export const MOVE_SEGMENT_SECONDS_MAX = 30;
+
+/**
+ * How far one `line` segment may go (Story 4.9): the length of its `dx`
+ * and `dy` together, in base pixels; the stage multiplies it by the
+ * actor's 大小.
+ */
+export const MOVE_DISTANCE_MAX = 1500;
+
+/**
+ * How fast one `line` segment may go on average (Story 4.9): its distance
+ * (see MOVE_DISTANCE_MAX) over its `duration`, base pixels a second.
+ */
+export const MOVE_SPEED_MAX = 2000;
+
+/**
+ * How a `line` segment speeds up and slows down over its time (Story
+ * 4.9): evenly (the default), speeding up (`in`), slowing down (`out`) or
+ * both (`in-out`), each a quadratic curve.
+ */
+export const MOVE_EASINGS = ['linear', 'in', 'out', 'in-out'] as const;
+
+export type MoveEasing = (typeof MOVE_EASINGS)[number];
+
+const moveSegmentDurationSchema = z
+  .number()
+  .min(MOVE_SEGMENT_SECONDS_MIN)
+  .max(MOVE_SEGMENT_SECONDS_MAX);
+
+/** A move's segment where the actor stays where it is for `duration`. */
+export const moveHoldSegmentSchema = z.strictObject({
+  type: z.literal('hold'),
+  /** Seconds. */
+  duration: moveSegmentDurationSchema,
+});
+
+/**
+ * A move's segment where the actor goes in a straight line, `dx` the way
+ * it faces (negative: backwards) and `dy` down (0 when not given), base
+ * pixels times its 大小, over `duration` seconds. MOVE_DISTANCE_MAX and
+ * MOVE_SPEED_MAX are checked with the whole manifest.
+ */
+export const moveLineSegmentSchema = z.strictObject({
+  type: z.literal('line'),
+  dx: z.number(),
+  dy: z.number().exactOptional(),
+  /** Seconds. */
+  duration: moveSegmentDurationSchema,
+  /** `linear` when not given. */
+  easing: z.enum(MOVE_EASINGS).exactOptional(),
+});
+
+/** One segment of a move (Story 4.9), told apart by `type`. */
+export const moveSegmentSchema = z.discriminatedUnion('type', [
+  moveHoldSegmentSchema,
+  moveLineSegmentSchema,
+]);
+
+export type MoveSegment = z.infer<typeof moveSegmentSchema>;
+
+export type MoveHoldSegment = z.infer<typeof moveHoldSegmentSchema>;
+
+export type MoveLineSegment = z.infer<typeof moveLineSegmentSchema>;
+
+/** One move: its segments in order, 1 to MOVE_SEGMENTS_MAX. */
+export const moveSchema = z
+  .array(moveSegmentSchema)
+  .min(1)
+  .max(MOVE_SEGMENTS_MAX);
+
 /**
  * One character. Its own fields only: unique parameter keys and states,
  * `fallback`, the hitbox inside the bounds and asset references are checked
@@ -246,6 +326,12 @@ const characterSchema = z.strictObject({
   defaults: characterDefaultsSchema.exactOptional(),
   /** Whether the pack may send `bitmap` commands for it (checked in 3.6). */
   advancedBitmap: z.boolean().exactOptional(),
+  /**
+   * Its moves by key (Story 4.9, API 1.1): what `stage.move` may run, the
+   * stage moving the actor segment by segment. At most MOVES_MAX, checked
+   * with the whole manifest, as are each `line`'s distance and speed.
+   */
+  moves: withoutProtoKey(z.record(idSchema, moveSchema)).exactOptional(),
 });
 
 export type PackCharacter = z.infer<typeof characterSchema>;
@@ -268,8 +354,49 @@ function isInside(inner: LocalBox, outer: LocalBox): boolean {
 }
 
 /**
- * The cross-field rules: references, repeats, `fallback`, the hitbox, and
- * paths that differ only in case.
+ * A character's `moves` (Story 4.9), at `at`: more than MOVES_MAX keys is
+ * one issue at `moves` itself (no key is "the one too many": JavaScript
+ * puts integer-like keys first), and each `line` segment goes at most
+ * MOVE_DISTANCE_MAX, at most MOVE_SPEED_MAX on average, its issue at that
+ * segment.
+ */
+function checkMoves(
+  moves: Readonly<Record<string, readonly MoveSegment[]>>,
+  at: PropertyKey[],
+  issue: (rule: PackApiIssueRule, message: string, path: PropertyKey[]) => void,
+): void {
+  if (Object.keys(moves).length > MOVES_MAX) {
+    issue('too-many-moves', `a character has at most ${MOVES_MAX} moves`, [
+      ...at,
+    ]);
+  }
+  Object.entries(moves).forEach(([key, segments]) => {
+    segments.forEach((segment, s) => {
+      if (segment.type !== 'line') {
+        return;
+      }
+      const distance = Math.hypot(segment.dx, segment.dy ?? 0);
+      if (distance > MOVE_DISTANCE_MAX) {
+        issue(
+          'move-too-far',
+          `a line segment goes at most ${MOVE_DISTANCE_MAX}`,
+          [...at, key, s],
+        );
+      }
+      if (distance / segment.duration > MOVE_SPEED_MAX) {
+        issue(
+          'move-too-fast',
+          `a line segment goes at most ${MOVE_SPEED_MAX} a second on average`,
+          [...at, key, s],
+        );
+      }
+    });
+  });
+}
+
+/**
+ * The cross-field rules: references, repeats, `fallback`, the hitbox,
+ * `moves` (how many, how far, how fast) and paths that differ only in case.
  */
 function checkManifest(manifest: ManifestFields, ctx: z.RefinementCtx): void {
   const hasAsset = (key: string) => Object.hasOwn(manifest.assets, key);
@@ -375,6 +502,8 @@ function checkManifest(manifest: ManifestFields, ctx: z.RefinementCtx): void {
         'hitbox',
       ]);
     }
+
+    checkMoves(character.moves ?? {}, [...at, 'moves'], issue);
   });
 
   for (const [id, value] of Object.entries(manifest.projectiles ?? {})) {
@@ -424,4 +553,19 @@ export function projectileOf(
   }
   const value = projectiles[key];
   return typeof value === 'string' ? { asset: value } : value;
+}
+
+/**
+ * The segments of the move `key` names in `character`'s `moves` (Story
+ * 4.9); undefined when it is not one of its own keys (`key` may be any
+ * string a pack sent: `constructor`, say).
+ */
+export function moveOf(
+  character: Pick<PackCharacter, 'moves'>,
+  key: string,
+): readonly MoveSegment[] | undefined {
+  const { moves } = character;
+  return moves !== undefined && Object.hasOwn(moves, key)
+    ? moves[key]
+    : undefined;
 }

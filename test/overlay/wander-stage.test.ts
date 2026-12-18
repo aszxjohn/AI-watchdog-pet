@@ -22,11 +22,12 @@ import { createWanderStage } from '../../src/overlay/world/wander-stage';
 import type { WorldPoint } from '../../src/overlay/world/layout';
 import type { WorldTick } from '../../src/overlay/world/world';
 import {
+  type ActorMotion,
   FIXED_PARAM_DEFAULTS,
-  type FrameActorMotion,
   type FrameEvent,
   type LocalBox,
   manifestSchema,
+  moveOf,
   type StageCall,
 } from '../../src/shared/pack-api';
 import type { StagePack } from '../../src/shared/packs';
@@ -167,10 +168,10 @@ function setup(
   const steps: Step[] = [];
   const ticks: WorldTick[] = [];
   const positionsAt: number[] = [];
-  /** What the wanderer's `hold` and `face` got, in order. */
+  /** What the wanderer's `hold`, `face` and `move` got, in order. */
   const told: unknown[][] = [];
   const placed = new Map<string, WorldPoint>([['a1', { x: 300, y: 700 }]]);
-  const motions = new Map<string, FrameActorMotion>([
+  const motions = new Map<string, ActorMotion>([
     ['a1', { moving: true, facing: 'right', held: false }],
   ]);
   const wanderer: Wanderer = {
@@ -194,6 +195,9 @@ function setup(
     },
     face: (...args) => {
       told.push(['face', ...args]);
+    },
+    move: (...args) => {
+      told.push(['move', ...args]);
     },
   };
   let view = 'view' in options ? options.view : viewOf();
@@ -901,16 +905,57 @@ describe('I/O matrix', () => {
     ]);
   });
 
-  it('沙盒沒了: every actor of that pack on stage is on hold no longer, and no other pack’s; nothing with no StageView yet', () => {
+  it('沙盒沒了: every actor of that pack on stage is on hold no longer and stops its move (Story 4.9), and no other pack’s; nothing with no StageView yet', () => {
     const t = setup();
     t.stage.onSandboxGone(ALPHA);
     expect(t.told).toStrictEqual([
       ['hold', 'a1', false],
+      ['move', 'a1', null],
       ['hold', 'a2', false],
+      ['move', 'a2', null],
     ]);
 
     const early = setup({ view: undefined });
     early.stage.onSandboxGone(ALPHA);
     expect(early.told).toStrictEqual([]);
+  });
+});
+
+// Story 4.9: the pack host's stage.move.
+describe('I/O matrix', () => {
+  /** The contract pack's `probe-one` `dash` (test/packs/contract-pack). */
+  const DASH = moveOf(
+    LOOK.manifest.characters.find(({ id }) => id === 'probe-one') ?? {},
+    'dash',
+  );
+
+  function move(actorId: string, key: string | null): StageCall {
+    return { type: 'stage.move', actorId, move: key };
+  }
+
+  it('包觸發: a key goes to the wanderer with the segments its actor’s character declares for it; null as it is', () => {
+    expect(DASH?.length).toBeGreaterThan(1);
+    const t = setup();
+
+    t.stage.onCall(ALPHA, move('a1', 'dash'));
+    t.stage.onCall(ALPHA, move('a2', null));
+
+    expect(t.told).toStrictEqual([
+      ['move', 'a1', { key: 'dash', segments: DASH }],
+      ['move', 'a2', null],
+    ]);
+  });
+
+  it('不認得的招式: nothing for a key its character does not declare (an inherited name too), an actor not placed or not of the pack that calls, or with no StageView', () => {
+    const t = setup();
+    t.stage.onCall(ALPHA, move('a1', 'spin'));
+    t.stage.onCall(ALPHA, move('a1', 'constructor'));
+    t.stage.onCall(ALPHA, move('x1', 'dash'));
+    t.stage.onCall('missing-pack', move('a1', 'dash'));
+    expect(t.told).toStrictEqual([]);
+
+    const none = setup({ view: undefined });
+    none.stage.onCall(ALPHA, move('a1', 'dash'));
+    expect(none.told).toStrictEqual([]);
   });
 });

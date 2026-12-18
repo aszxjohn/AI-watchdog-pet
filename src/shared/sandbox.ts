@@ -300,8 +300,9 @@ export type SandboxDestroyReason = (typeof SANDBOX_DESTROY_REASONS)[number];
  * higher than BITMAP_MAX_SIDE (`bitmap-too-large`), or one too many: a
  * second for one actor, one image in two commands, or over
  * BITMAP_MAX_PER_SECOND for its actor (`too-many-bitmaps`; these four
- * since Story 3.6's last part); and the bootstrap's SandboxNoDrawReason
- * for a `frame` that got no `draw`.
+ * since Story 3.6's last part); a `stage.move` naming a move its
+ * actor's character does not declare (`unknown-move`, Story 4.9); and the
+ * bootstrap's SandboxNoDrawReason for a `frame` that got no `draw`.
  */
 export const PACK_MESSAGE_DROP_REASONS = [
   'rate-limited',
@@ -320,6 +321,7 @@ export const PACK_MESSAGE_DROP_REASONS = [
   'bitmap-not-image',
   'bitmap-too-large',
   'too-many-bitmaps',
+  'unknown-move',
   ...SANDBOX_NO_DRAW_REASONS,
 ] as const;
 

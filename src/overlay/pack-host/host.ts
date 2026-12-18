@@ -38,11 +38,14 @@
  *   reason in PACK_DROP_LOG_INTERVAL_MS, the next line counting those in
  *   between. `stage.log` has its own rate (STAGE_LOG_RATE_LIMIT) and goes
  *   to the run log, cut to STAGE_LOG_MAX_LENGTH, with the pack id; `fire`,
- *   `hold` and `face` go to `onCall` (world/wander-stage.ts acts on all
- *   three: Stories 4.6 and 4.8), and only once the sandbox has reported ready
- *   (before it: `not-ready`). `fire` has a limit for each actor too
- *   (Story 4.6: PROJECTILE_FIRE_LIMIT, over it `fire-rate-limited`),
- *   which counts only those passed on.
+ *   `hold`, `face` and `move` go to `onCall` (world/wander-stage.ts acts
+ *   on all four: Stories 4.6, 4.8 and 4.9), and only once the sandbox has
+ *   reported ready (before it: `not-ready`). `fire` has a limit for each
+ *   actor too (Story 4.6: PROJECTILE_FIRE_LIMIT, over it
+ *   `fire-rate-limited`), which counts only those passed on. A `move`
+ *   naming a move (not null) that the actor's character, as the pack was
+ *   last told it in the look of the sandbox's version, does not declare
+ *   is dropped (Story 4.9: `unknown-move`).
  * - A sandbox's iframe removed (failed, destroyed) is told to
  *   `onSandboxGone` (Story 4.8), before any new one of the pack is built:
  *   what its calls asked for lasts no longer than it does.
@@ -158,10 +161,11 @@ import {
   STAGE_LOG_RATE_WINDOW_MS,
 } from '../../shared/constants';
 import type { IpcResult } from '../../shared/ipc';
-import type {
-  FrameActorMotion,
-  StageCall,
-  StageMessage,
+import {
+  type ActorMotion,
+  moveOf,
+  type StageCall,
+  type StageMessage,
 } from '../../shared/pack-api';
 import type { PackEntryResult, StagePack } from '../../shared/packs';
 import {
@@ -284,11 +288,11 @@ export interface PackHostOptions {
    * `frame` of a pack declaring API 1.1 or later; none by default (every
    * actor is then sent standing, facing left).
    */
-  readonly motion?: (actorId: string) => FrameActorMotion | undefined;
+  readonly motion?: (actorId: string) => ActorMotion | undefined;
   /**
    * Hears each accepted `fire` (within its actor's limit, Story 4.6),
-   * `hold` and `face` (world/wander-stage.ts acts on all three, Stories 4.6
-   * and 4.8).
+   * `hold`, `face` (world/wander-stage.ts acts on all of them, Stories 4.6
+   * and 4.8) and `move` (one its character declares, or null: Story 4.9).
    */
   readonly onCall?: (packId: string, call: StageCall) => void;
   /**
@@ -773,6 +777,29 @@ export function createPackHost({
     sandbox.recovering = false;
   }
 
+  /**
+   * Whether the character `sandbox`'s pack knows `actorId` as (its last
+   * `spawn`) declares the move `key` in the look of the sandbox's version
+   * (Story 4.9); not for an actor the pack was not told of yet.
+   */
+  function declaresMove(
+    sandbox: Sandbox,
+    actorId: string,
+    key: string,
+  ): boolean {
+    const characterId = sandbox.stage.actors.get(actorId)?.characterId;
+    const look = looks.get(sandbox.packId);
+    if (
+      characterId === undefined ||
+      look === undefined ||
+      look.version !== sandbox.version
+    ) {
+      return false;
+    }
+    const character = look.character(characterId);
+    return character !== undefined && moveOf(character, key) !== undefined;
+  }
+
   function receive(sandbox: Sandbox, data: unknown): void {
     if (sandboxes.get(sandbox.packId) !== sandbox || sandbox.frame === null) {
       closeBitmaps(data);
@@ -796,7 +823,7 @@ export function createPackHost({
       owners.get(sandbox.packId) ?? NO_ACTORS,
     );
     if (!check.ok) {
-      // A snapshot passed to stage.fire, hold or face: never a valid call.
+      // A snapshot passed to stage.fire, hold, face or move: never valid.
       closeBitmaps(data);
       drop(sandbox, check.reason);
       return;
@@ -805,6 +832,14 @@ export function createPackHost({
     if (call.type !== 'stage.log') {
       if (sandbox.phase !== 'ready') {
         drop(sandbox, 'not-ready');
+        return;
+      }
+      if (
+        call.type === 'stage.move' &&
+        call.move !== null &&
+        !declaresMove(sandbox, call.actorId, call.move)
+      ) {
+        drop(sandbox, 'unknown-move');
         return;
       }
       if (call.type === 'stage.fire') {

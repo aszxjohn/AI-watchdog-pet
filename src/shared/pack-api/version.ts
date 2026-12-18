@@ -23,9 +23,12 @@ export interface ApiVersionParts {
  * itself, the `grab` event with `motion.held` (Story 4.4), the
  * `proximity` event (Story 4.5: coming close, touching), the `hit` event,
  * `stage.fire`'s `from` and `angle` and a manifest projectile's `speed` and
- * `range` (Story 4.6), and the `state-broadcast` event (Story 4.10: an
- * actor's state changing, any pack's, its own included). Later Epic 4
- * stories add the rest of 1.1 (moves) without raising the minor again.
+ * `range` (Story 4.6), the `state-broadcast` event (Story 4.10: an
+ * actor's state changing, any pack's, its own included), and moves (Story
+ * 4.9: a character's `moves` in the manifest, `stage.move`, and
+ * `motion.move`, `motion.step` and `motion.progress`). Later Epic 4
+ * stories add the rest of 1.1 (`stateMoves`, `motion.returning`) without
+ * raising the minor again.
  */
 export const PACK_API_VERSION: ApiVersionParts = Object.freeze({
   major: 1,

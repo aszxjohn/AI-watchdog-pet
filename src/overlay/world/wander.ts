@@ -31,12 +31,13 @@
  * - Facing: `right` for a walk to the right, `left` to the left; a walk
  *   about straight up or down, and a stop, keep it; every actor starts
  *   facing `left`. Its pack may turn it too (`face`, below).
- * - Legs: a stop (`at` until `untilT`) or a walk (`from` to `to`, `startT`
- *   to `endT`), in stage time (world.ts's `t`, ms). `step` alone picks the
- *   next leg, once a tick; `positions` only reads, so a frame drawn between
- *   two ticks gets the point the walk has reached by then, and stage time
- *   standing still (paused) holds everyone where they are. A leg ends at the
- *   first tick at or after its end, and the next starts at that tick.
+ * - Legs: a stop (`at` until `untilT`), a walk (`from` to `to`, `startT`
+ *   to `endT`) or a move's segment (below), in stage time (world.ts's `t`,
+ *   ms). `step` alone picks the next leg, once a tick; `positions` only
+ *   reads, so a frame drawn between two ticks gets the point the walk has
+ *   reached by then, and stage time standing still (paused) holds everyone
+ *   where they are. A leg ends at the first tick at or after its end, and
+ *   the next starts at that tick.
  * - Picked up (Story 4.4, grab.ts): `grab` stops the actor where it is at
  *   that moment and it stops wandering; `dragTo` moves it at once (not
  *   waiting for a tick), clamped into the range of the area as of the last
@@ -60,6 +61,19 @@
  *   walking backwards), as one that starts wandering again does. `face`
  *   does nothing to one held by the user, with `enabled` false or not
  *   placed yet, and is not made up for later.
+ * - Moves (Story 4.9, the `stage.move` call, its segments from the
+ *   character's `moves`; the arithmetic is moves.ts's): `move` starts one
+ *   from the next `step`, where the actor is then, forward the way it
+ *   faces; a new one starts over, null stops it. It comes after held by
+ *   the user and before everything else: it runs whether the actor wanders
+ *   or stays put, and `face` does nothing meanwhile. Each segment ends at
+ *   the first tick at or after its end and the next starts at that tick; a
+ *   `line` turns the actor the way it goes. Its point is always in the
+ *   range: the area changing, it goes on clamped into the new one; not
+ *   fitting, it ends at the centre. Over or stopped, it stays where it got
+ *   to: wandering, a stop first, then on from there; staying put, it stands
+ *   there (going back to where it stood comes later). Picked up, it ends at
+ *   once; a move asked for while held is not run, then or after.
  */
 import {
   WANDER_DIRECTIONS,
@@ -69,9 +83,26 @@ import {
   WANDER_SPEED_DIP_PER_SECOND,
   WANDER_STEP_HEIGHTS,
 } from '../../shared/constants';
-import type { Facing, FrameActorMotion, LocalBox } from '../../shared/pack-api';
+import type {
+  ActorMotion,
+  Facing,
+  LocalBox,
+  MoveEasing,
+  MoveSegment,
+} from '../../shared/pack-api';
 import type { StageCanvas, StageFixedParams } from '../../shared/stage-view';
 import type { WorldPoint, WorldSize } from './layout';
+import {
+  clampInto,
+  forwardOf,
+  linePoint,
+  type MoveDirection,
+  type MoveRequest,
+  planLine,
+  progressAt,
+  type Range,
+  segmentMs,
+} from './moves';
 
 /**
  * How steeply a preferred walk's candidates weigh less away from the
@@ -141,9 +172,12 @@ export interface Wanderer {
   /**
    * How an actor moves as of the last `step`, or since then picked up, put
    * down or turned (for its `frame`, and its facing for drawing); undefined
-   * for one not on stage.
+   * for one not on stage. Running a move (Story 4.9): its key (`move`), the
+   * segment it is in (`step`) and how far through it the last `step` was
+   * (`progress`, 0 to 1), `moving` in a `line` segment only; with no move
+   * these three are left out (none: null, 0 and 0).
    */
-  motion(actorId: string): FrameActorMotion | undefined;
+  motion(actorId: string): ActorMotion | undefined;
   /**
    * The user picks an actor up at stage time `t` (Story 4.4): it stops
    * where it is then and stops wandering until `drop`. False, and nothing
@@ -175,10 +209,20 @@ export interface Wanderer {
    * at once, stopping where it is then if it was walking, whichever way
    * (from the next `step` it stands a while, then wanders on). Nothing for
    * one facing that way already, held by the user, not wandering (its
-   * `wander.enabled` as of the last `step`), not placed yet or not on
-   * stage.
+   * `wander.enabled` as of the last `step`), running a move (its move turns
+   * it), not placed yet or not on stage.
    */
   face(actorId: string, facing: Facing, t: number): void;
+  /**
+   * Its pack asks an actor to run a move once, or to stop the one it runs
+   * (null) (Story 4.9, `stage.move`): from the next `step`, where it is
+   * then, whether wandering, standing, on hold or not wandering. A new
+   * move starts over from there; the last one asked before a `step`
+   * counts; null with no move changes nothing. Nothing for one held by the
+   * user (nor once put down), not placed yet or not on stage. The caller
+   * checks the key is one of the character's `moves`.
+   */
+  move(actorId: string, request: MoveRequest | null): void;
 }
 
 /**
@@ -222,11 +266,44 @@ type Leg =
       readonly to: WorldPoint;
       readonly startT: number;
       readonly endT: number;
-    };
+    }
+  | MoveLeg;
+
+/**
+ * One segment of a move (Story 4.9), from `startT` to `endT`: at `from`
+ * plus `offset` × ease(`easing`, how far through), clamped into `range`
+ * (a `hold` segment: no offset, not `moving`).
+ */
+interface MoveLeg {
+  readonly kind: 'move';
+  /** The move's key, its segments, and which of them this is. */
+  readonly key: string;
+  readonly segments: readonly MoveSegment[];
+  readonly index: number;
+  /** Forward for this segment and the ones after it. */
+  readonly direction: MoveDirection;
+  readonly from: WorldPoint;
+  /** Already × 大小 and turned (planLine); none for a `hold` segment. */
+  readonly offset: WorldPoint;
+  readonly easing: MoveEasing;
+  /** A `line` segment: true; a `hold` one: false. */
+  readonly moving: boolean;
+  readonly startT: number;
+  readonly endT: number;
+  /** Where its origin may be: as the segment started, or since changed. */
+  readonly range: Range;
+}
 
 interface Walker {
   leg: Leg;
   facing: Facing;
+  /**
+   * A move its pack asked for (`move`, Story 4.9), for the next `step`: a
+   * move to start, null to stop the one it runs, undefined none asked.
+   */
+  request: MoveRequest | null | undefined;
+  /** The stage time of the last `step` (a move's `progress` in `motion`). */
+  t: number;
   /** Held by the user (Story 4.4): its leg is a stop until `drop`. */
   held: boolean;
   /** Its `wander.enabled` as of the last `step`: off, `face` does nothing. */
@@ -246,14 +323,6 @@ interface Reach {
   readonly bottom: number;
   readonly middle: number;
   readonly height: number;
-}
-
-/** Where an actor's local origin may be: its hitbox (mirrored too) inside. */
-interface Range {
-  readonly minX: number;
-  readonly maxX: number;
-  readonly minY: number;
-  readonly maxY: number;
 }
 
 function reachOf({ hitbox, scale }: WanderMember): Reach {
@@ -286,13 +355,6 @@ function inside(range: Range, point: WorldPoint): boolean {
     point.y >= range.minY &&
     point.y <= range.maxY
   );
-}
-
-function clampInto(range: Range, point: WorldPoint): WorldPoint {
-  return {
-    x: Math.min(Math.max(point.x, range.minX), range.maxX),
-    y: Math.min(Math.max(point.y, range.minY), range.maxY),
-  };
 }
 
 /** Where an actor stands when it does not fit: its hitbox's middle there. */
@@ -334,6 +396,15 @@ function positionAt(leg: Leg, t: number): WorldPoint {
   if (leg.kind === 'stop') {
     return leg.at;
   }
+  if (leg.kind === 'move') {
+    return linePoint(
+      leg.from,
+      leg.offset,
+      leg.easing,
+      progressAt(leg.startT, leg.endT, t),
+      leg.range,
+    );
+  }
   if (t >= leg.endT) {
     return leg.to;
   }
@@ -348,7 +419,69 @@ function positionAt(leg: Leg, t: number): WorldPoint {
 }
 
 function destinationOf(leg: Leg): WorldPoint {
-  return leg.kind === 'stop' ? leg.at : leg.to;
+  switch (leg.kind) {
+    case 'stop':
+      return leg.at;
+    case 'walk':
+      return leg.to;
+    case 'move':
+      return positionAt(leg, leg.endT);
+  }
+}
+
+function sameRange(a: Range, b: Range): boolean {
+  return (
+    a.minX === b.minX &&
+    a.maxX === b.maxX &&
+    a.minY === b.minY &&
+    a.maxY === b.maxY
+  );
+}
+
+/**
+ * Segment `index` of a move starting at `from` at `t`, forward being
+ * `direction` so far, for an actor of 大小 `scale` in `range`; a `line`
+ * turns the walker to face the way it goes (planLine).
+ */
+function segmentLeg(
+  walker: Walker,
+  { key, segments }: MoveRequest,
+  index: number,
+  direction: MoveDirection,
+  from: WorldPoint,
+  t: number,
+  scale: number,
+  range: Range,
+): MoveLeg {
+  const segment = segments[index] as MoveSegment;
+  const base = {
+    kind: 'move',
+    key,
+    segments,
+    index,
+    from,
+    startT: t,
+    endT: t + segmentMs(segment),
+    range,
+  } as const;
+  if (segment.type === 'hold') {
+    return {
+      ...base,
+      direction,
+      offset: { x: 0, y: 0 },
+      easing: 'linear',
+      moving: false,
+    };
+  }
+  const plan = planLine(segment, from, direction, scale, range);
+  walker.facing = plan.facing;
+  return {
+    ...base,
+    direction: plan.direction,
+    offset: plan.offset,
+    easing: segment.easing ?? 'linear',
+    moving: true,
+  };
 }
 
 export function createWanderer({
@@ -542,6 +675,8 @@ export function createWanderer({
         held: false,
         wanders: member.wander.enabled,
         range,
+        request: undefined,
+        t,
       };
     }
     const at = arrivalPoint(
@@ -561,7 +696,75 @@ export function createWanderer({
       held: false,
       wanders: member.wander.enabled,
       range,
+      request: undefined,
+      t,
     };
+  }
+
+  /**
+   * A move from `step` (Story 4.9): starts or stops the one its pack asked
+   * for, then moves the one it runs on: into a changed `range`, to its
+   * next segment at the first tick at or after a segment's end. Whether it
+   * still runs one; one just over is left a stop with no end, for the rest
+   * of `update` to treat as one that starts wandering again (or stays
+   * put).
+   */
+  function runMove(
+    walker: Walker,
+    member: WanderMember,
+    range: Range,
+    t: number,
+  ): boolean {
+    const { request } = walker;
+    walker.request = undefined;
+    if (request === null && walker.leg.kind === 'move') {
+      walker.leg = {
+        kind: 'stop',
+        at: positionAt(walker.leg, t),
+        untilT: Infinity,
+      };
+    } else if (request !== null && request !== undefined) {
+      // From where it is now (back in, should the range have changed).
+      const from = clampInto(range, positionAt(walker.leg, t));
+      walker.leg = segmentLeg(
+        walker,
+        request,
+        0,
+        forwardOf(walker.facing),
+        from,
+        t,
+        member.scale,
+        range,
+      );
+    }
+    let { leg } = walker;
+    if (leg.kind !== 'move') {
+      return false;
+    }
+    if (!sameRange(leg.range, range)) {
+      // The area or its size changed: it goes on, clamped into the new one.
+      leg = { ...leg, range };
+      walker.leg = leg;
+    }
+    if (t < leg.endT) {
+      return true;
+    }
+    const end = positionAt(leg, leg.endT);
+    if (leg.index + 1 < leg.segments.length) {
+      walker.leg = segmentLeg(
+        walker,
+        leg,
+        leg.index + 1,
+        leg.direction,
+        end,
+        t,
+        member.scale,
+        range,
+      );
+      return true;
+    }
+    walker.leg = { kind: 'stop', at: end, untilT: Infinity };
+    return false;
   }
 
   function update(
@@ -574,6 +777,7 @@ export function createWanderer({
   ): void {
     walker.range = range;
     walker.wanders = member.wander.enabled;
+    walker.t = t;
     if (walker.held) {
       // Held: it stays where it is dragged; only back in if the area shrank.
       const at = positionAt(walker.leg, t);
@@ -593,11 +797,18 @@ export function createWanderer({
       return;
     }
     if (range === null) {
+      // Not fitting ends a move too, and one asked for is not run.
+      walker.request = undefined;
       walker.leg = {
         kind: 'stop',
         at: centreOf(area, reach),
         untilT: Infinity,
       };
+      return;
+    }
+    // A move comes before staying put and wandering; one just over goes
+    // on below as a stop with no end (a pause first, or staying put).
+    if (runMove(walker, member, range, t)) {
       return;
     }
     const staying = staysPut(member);
@@ -616,7 +827,7 @@ export function createWanderer({
     }
     const { leg } = walker;
     if (staying) {
-      if (leg.kind === 'walk' || leg.untilT !== Infinity) {
+      if (leg.kind !== 'stop' || leg.untilT !== Infinity) {
         walker.leg = { kind: 'stop', at: positionAt(leg, t), untilT: Infinity };
       }
       return;
@@ -667,14 +878,26 @@ export function createWanderer({
 
     motion(actorId) {
       const walker = walkers.get(actorId);
-      // Held, its leg is a stop: not moving.
-      return walker === undefined
-        ? undefined
-        : {
-            moving: walker.leg.kind === 'walk',
-            facing: walker.facing,
-            held: walker.held,
-          };
+      if (walker === undefined) {
+        return undefined;
+      }
+      const { leg } = walker;
+      if (leg.kind === 'move') {
+        return {
+          moving: leg.moving,
+          facing: walker.facing,
+          held: false,
+          move: leg.key,
+          step: leg.index,
+          progress: progressAt(leg.startT, leg.endT, walker.t),
+        };
+      }
+      // Held, its leg is a stop: not moving. No move: its fields left out.
+      return {
+        moving: leg.kind === 'walk',
+        facing: walker.facing,
+        held: walker.held,
+      };
     },
 
     grab(actorId, t) {
@@ -683,6 +906,8 @@ export function createWanderer({
         return false;
       }
       walker.held = true;
+      // A move it runs ends here; one asked for is not run, then or later.
+      walker.request = undefined;
       walker.leg = {
         kind: 'stop',
         at: positionAt(walker.leg, t),
@@ -731,7 +956,8 @@ export function createWanderer({
         walker === undefined ||
         walker.held ||
         !walker.wanders ||
-        walker.facing === facing
+        walker.facing === facing ||
+        walker.leg.kind === 'move'
       ) {
         return;
       }
@@ -744,6 +970,14 @@ export function createWanderer({
           untilT: Infinity,
         };
       }
+    },
+
+    move(actorId, request) {
+      const walker = walkers.get(actorId);
+      if (walker === undefined || walker.held) {
+        return;
+      }
+      walker.request = request;
     },
   };
 }
