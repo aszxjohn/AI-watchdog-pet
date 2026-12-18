@@ -38,11 +38,13 @@
  *   reason in PACK_DROP_LOG_INTERVAL_MS, the next line counting those in
  *   between. `stage.log` has its own rate (STAGE_LOG_RATE_LIMIT) and goes
  *   to the run log, cut to STAGE_LOG_MAX_LENGTH, with the pack id; `fire`,
- *   `hold` and `face` go to `onCall` (world/wander-stage.ts acts on all
- *   three: Stories 4.6 and 4.8), and only once the sandbox has reported ready
- *   (before it: `not-ready`). `fire` has a limit for each actor too
- *   (Story 4.6: PROJECTILE_FIRE_LIMIT, over it `fire-rate-limited`),
- *   which counts only those passed on.
+ *   `hold`, `face` and `interact` go to `onCall` (world/wander-stage.ts
+ *   acts on them: Stories 4.6, 4.8 and 4.11), and only once the sandbox
+ *   has reported ready (before it: `not-ready`). `fire` and `interact`
+ *   have a limit for each actor too (Story 4.6: PROJECTILE_FIRE_LIMIT,
+ *   over it `fire-rate-limited`; Story 4.11: INTERACT_LIMIT, over it
+ *   `interact-rate-limited`), which counts only those passed on, whatever
+ *   the world then does with them.
  * - A sandbox's iframe removed (failed, destroyed) is told to
  *   `onSandboxGone` (Story 4.8), before any new one of the pack is built:
  *   what its calls asked for lasts no longer than it does.
@@ -146,6 +148,8 @@ import {
   DRAW_TIMEOUT_TICKS,
   HEARTBEAT_TICKS,
   HEARTBEAT_TIMEOUT_TICKS,
+  INTERACT_LIMIT,
+  INTERACT_WINDOW_MS,
   PACK_DROP_LOG_INTERVAL_MS,
   SANDBOX_BOOT_TIMEOUT_MS,
   PACK_MESSAGE_RATE_LIMIT,
@@ -287,8 +291,8 @@ export interface PackHostOptions {
   readonly motion?: (actorId: string) => FrameActorMotion | undefined;
   /**
    * Hears each accepted `fire` (within its actor's limit, Story 4.6),
-   * `hold` and `face` (world/wander-stage.ts acts on all three, Stories 4.6
-   * and 4.8).
+   * `hold`, `face` (Story 4.8) and `interact` (within its actor's limit,
+   * Story 4.11); world/wander-stage.ts acts on them.
    */
   readonly onCall?: (packId: string, call: StageCall) => void;
   /**
@@ -362,6 +366,8 @@ interface Sandbox {
   readonly bitmaps: ActorWindow;
   /** Each actor's `stage.fire` calls passed on, over a sliding window. */
   readonly fires: ActorWindow;
+  /** Each actor's `stage.interact` calls passed on, over a sliding window. */
+  readonly interacts: ActorWindow;
   /**
    * Whether it rebuilds a sandbox of the pack that failed and has not
    * given a valid draw yet (Story 3.9).
@@ -796,7 +802,8 @@ export function createPackHost({
       owners.get(sandbox.packId) ?? NO_ACTORS,
     );
     if (!check.ok) {
-      // A snapshot passed to stage.fire, hold or face: never a valid call.
+      // A snapshot passed to stage.fire, hold, face or interact: never a
+      // valid call.
       closeBitmaps(data);
       drop(sandbox, check.reason);
       return;
@@ -813,6 +820,13 @@ export function createPackHost({
           return;
         }
         sandbox.fires.take([call.actorId]);
+      }
+      if (call.type === 'stage.interact') {
+        if (sandbox.interacts.allowance(call.actorId) <= 0) {
+          drop(sandbox, 'interact-rate-limited');
+          return;
+        }
+        sandbox.interacts.take([call.actorId]);
       }
       onCall(sandbox.packId, call);
       return;
@@ -860,6 +874,11 @@ export function createPackHost({
         () => clock.now(),
         PROJECTILE_FIRE_LIMIT,
         PROJECTILE_FIRE_WINDOW_MS,
+      ),
+      interacts: createActorWindow(
+        () => clock.now(),
+        INTERACT_LIMIT,
+        INTERACT_WINDOW_MS,
       ),
       recovering,
       stopped: false,

@@ -1017,6 +1017,35 @@ describe('I/O matrix', () => {
     expect(lastFrameEvents(secondFrame('1.0'))).toStrictEqual([]);
   });
 
+  it('1.0 包: a pack declaring 1.0 gets no interact event, even one its own actor did; a 1.1 pack gets each, in order (Story 4.11)', () => {
+    const events: FrameEvent[] = [
+      {
+        type: 'interact',
+        actorId: 'a1',
+        targetId: 'b1',
+        kind: 'greet',
+        side: 'left',
+      },
+      {
+        type: 'interact',
+        actorId: 'a1',
+        targetId: 'b2',
+        kind: 'greet',
+        side: 'right',
+      },
+    ];
+    const one = [actor('a1', `${PACK}/probe-one`)];
+    const secondFrame = (apiVersion: string): StageMessage[] => {
+      const state = newPackStageState();
+      tick(state, input(one, { apiVersion }));
+      answer(state);
+      return tick(state, input(one, { apiVersion, t: 33, events }));
+    };
+
+    expect(lastFrameEvents(secondFrame('1.1'))).toStrictEqual(events);
+    expect(lastFrameEvents(secondFrame('1.0'))).toStrictEqual([]);
+  });
+
   it('隱私: two packs on stage, both 1.1: what each is sent, the proximity and state-broadcast events about both packs’ actors included, has no session key and none of the other pack’s packId, characterId or display name; every event has only type, actorId, otherActorId, phase, kind and state', () => {
     const secret = 'secret-character';
     const stage: StageActor[] = [

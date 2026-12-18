@@ -620,7 +620,9 @@ function releaseCanvas(actor: OwnActor | undefined): void {
  * undefined; a missing or broken number in them (undefined, NaN, an
  * infinity) goes as null rather than throwing, so a shot without a valid
  * `from` is the stage's to drop and log, not the end of the pack's
- * `frame`. `ownActors` are the pack's actors as the stage told it
+ * `frame`. `interact` (Story 4.11) takes `kind` and `targets` alone from
+ * its action, the same way (a missing one is the stage's to drop as
+ * invalid). `ownActors` are the pack's actors as the stage told it
  * (`init`, `spawn`, `despawn`; read at each call): `random` answers only
  * for those.
  *
@@ -771,6 +773,21 @@ export function createStage(
     },
     face(actorId: unknown, direction: unknown): void {
       send('face', { type: 'stage.face', actorId, direction });
+    },
+    interact(actorId: unknown, action: unknown): void {
+      const { kind, targets } = (
+        typeof action === 'object' && action !== null ? action : {}
+      ) as Readonly<Record<string, unknown>>;
+      send(
+        'interact',
+        {
+          type: 'stage.interact',
+          actorId,
+          ...(kind === undefined ? {} : { kind }),
+          ...(targets === undefined ? {} : { targets }),
+        },
+        true,
+      );
     },
   });
 }

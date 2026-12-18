@@ -12,6 +12,9 @@ import {
   HIT_PROJECTILE_KINDS,
   hitEventSchema,
   initMessageSchema,
+  INTERACT_KINDS,
+  INTERACT_SIDES,
+  interactEventSchema,
   leaveEventSchema,
   metaMessageSchema,
   otherActorSchema,
@@ -548,6 +551,44 @@ describe('stateBroadcastEventSchema', () => {
     ['an unknown state', changed(FAILED, ['state'], 'sleeping')],
   ])('rejects one with %s', (_label, value) => {
     expectRejected(stateBroadcastEventSchema, value);
+    expectRejected(frameEventSchema, value);
+  });
+});
+
+// Story 4.11: one actor did something to another (any pack's), API 1.1.
+describe('interactEventSchema', () => {
+  const GREET = {
+    type: 'interact',
+    actorId: 'a1',
+    targetId: 'b1',
+    kind: 'greet',
+    side: 'right',
+  } as const;
+
+  it.each(
+    INTERACT_KINDS.flatMap((kind) =>
+      INTERACT_SIDES.map((side) => ({ ...GREET, kind, side })),
+    ),
+  )('round-trips %o alone, as a frame event and in a frame', (event) => {
+    expectRoundTrip(interactEventSchema, event);
+    expectRoundTrip(frameEventSchema, event);
+    expectRoundTrip(
+      stageMessageSchema,
+      changed(MESSAGES.frame, ['events', 2], event),
+    );
+  });
+
+  it.each<[string, unknown]>([
+    ['a pack id', changed(GREET, ['packId'], 'other-pack')],
+    ['a character id', changed(GREET, ['characterId'], 'probe-a')],
+    ['how far apart', changed(GREET, ['distance'], 10)],
+    ['where it is', changed(GREET, ['x'], 10)],
+    ['no target', removed(GREET, ['targetId'])],
+    ['no side', removed(GREET, ['side'])],
+    ['another side', changed(GREET, ['side'], 'up')],
+    ['a kind not in the list', changed(GREET, ['kind'], 'hug')],
+  ])('rejects one with %s', (_label, value) => {
+    expectRejected(interactEventSchema, value);
     expectRejected(frameEventSchema, value);
   });
 });

@@ -5,8 +5,8 @@ import { paramValuesSchema } from './params';
 
 /**
  * Messages the stage sends a pack (API 1.0; 1.1 adds a `frame` actor's
- * `motion` and the `grab`, `proximity`, `hit` and `state-broadcast` events, see
- * PACK_API_VERSION).
+ * `motion` and the `grab`, `proximity`, `hit`, `state-broadcast` and
+ * `interact` events, see PACK_API_VERSION).
  * Stage and pack address actors only by `actorId`; `characterId` only
  * picks a character's look and parameters, and one character may have
  * several actors at once. A pack never sees session keys, sources,
@@ -209,10 +209,45 @@ export const stateBroadcastEventSchema = z.strictObject({
 });
 
 /**
+ * What `stage.interact` does (API 1.1, Story 4.11): a fixed list (AD-18),
+ * which a pack cannot add to. Here rather than in stage.ts, which takes it
+ * from here, as both the call and the `interact` event name it.
+ */
+export const INTERACT_KINDS = [
+  'greet',
+  'high-five',
+  'cheer',
+  'tease',
+  'gift',
+] as const;
+
+export type InteractKind = (typeof INTERACT_KINDS)[number];
+
+/**
+ * Where an `interact` event's target is, seen from the actor that did it:
+ * to its left or right on the screen (API 1.1).
+ */
+export const INTERACT_SIDES = ['left', 'right'] as const;
+
+/**
+ * `actorId` did `kind` to `targetId` (`stage.interact`) since the previous
+ * tick (API 1.1, Story 4.11; any pack's actors, either may be the pack's
+ * own). `side`: whether `targetId` was to `actorId`'s left or right when
+ * it did. Never how far apart they are, where, nor whose they are.
+ */
+export const interactEventSchema = z.strictObject({
+  type: z.literal('interact'),
+  actorId: actorIdSchema,
+  targetId: actorIdSchema,
+  kind: z.enum(INTERACT_KINDS),
+  side: z.enum(INTERACT_SIDES),
+});
+
+/**
  * A `frame` event. API 1.0 has only `enter` and `leave`; 1.1 adds `grab`
  * (GRAB_API_VERSION), `proximity` (PROXIMITY_API_VERSION), `hit`
- * (HIT_API_VERSION) and `state-broadcast` (STATE_BROADCAST_API_VERSION),
- * which a 1.0 pack is not sent.
+ * (HIT_API_VERSION), `state-broadcast` (STATE_BROADCAST_API_VERSION) and
+ * `interact` (INTERACT_API_VERSION), which a 1.0 pack is not sent.
  */
 export const frameEventSchema = z.discriminatedUnion('type', [
   enterEventSchema,
@@ -221,6 +256,7 @@ export const frameEventSchema = z.discriminatedUnion('type', [
   proximityEventSchema,
   hitEventSchema,
   stateBroadcastEventSchema,
+  interactEventSchema,
 ]);
 
 export type FrameEvent = z.infer<typeof frameEventSchema>;

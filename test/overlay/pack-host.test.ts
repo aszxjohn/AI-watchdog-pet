@@ -28,6 +28,8 @@ import {
   packIdOf,
 } from '../../src/overlay/pack-host/rules';
 import {
+  INTERACT_LIMIT,
+  INTERACT_WINDOW_MS,
   PACK_DROP_LOG_INTERVAL_MS,
   SANDBOX_BOOT_TIMEOUT_MS,
   PACK_MESSAGE_MAX_BYTES,
@@ -1105,6 +1107,119 @@ describe('I/O matrix', () => {
     fire('a1');
     fire('a1');
     expect(firedBy('a1')).toBe(PROJECTILE_FIRE_LIMIT + 1);
+  });
+
+  // Story 4.11: stage.interact's checks in pack-host.
+  it('正常: a stage.interact of an own actor at another pack’s actors goes to onCall as sent; one whose actorId is another pack’s is dropped whole as not-own-actor', async () => {
+    const t = setup();
+    await showReady(t, [actor('a1', ALPHA), actor('b1', BRAVO)]);
+    t.logs.length = 0;
+    const greet = {
+      type: 'stage.interact',
+      actorId: 'a1',
+      kind: 'greet',
+      targets: ['b1', 'a1', 'gone'],
+    };
+
+    t.frames[0]?.handlers.onMessage(greet);
+    t.frames[0]?.handlers.onMessage({ ...greet, actorId: 'b1' });
+
+    expect(t.calls).toStrictEqual([[ALPHA, greet]]);
+    expect(t.logs).toStrictEqual([
+      {
+        kind: 'messages-dropped',
+        packId: ALPHA,
+        reason: 'not-own-actor',
+        count: 1,
+      },
+    ]);
+  });
+
+  it.each<[string, object]>([
+    ['a kind not in the list', { kind: 'hug', targets: ['b1'] }],
+    ['no targets', { kind: 'greet', targets: [] }],
+    ['9 targets', { kind: 'greet', targets: Array(9).fill('b1') }],
+    ['no kind', { targets: ['b1'] }],
+  ])(
+    '格式錯: a stage.interact with %s is dropped whole as invalid, and does not count against the limit',
+    async (_label, action) => {
+      const t = setup();
+      await showReady(t, [actor('a1', ALPHA), actor('b1', BRAVO)]);
+      t.logs.length = 0;
+      const call = { type: 'stage.interact', actorId: 'a1', ...action };
+
+      t.frames[0]?.handlers.onMessage(call);
+      const valid = {
+        type: 'stage.interact',
+        actorId: 'a1',
+        kind: 'cheer',
+        targets: ['b1'],
+      };
+      t.frames[0]?.handlers.onMessage(valid);
+
+      expect(t.calls).toStrictEqual([[ALPHA, valid]]);
+      expect(t.logs).toStrictEqual([
+        {
+          kind: 'messages-dropped',
+          packId: ALPHA,
+          reason: 'invalid',
+          count: 1,
+        },
+      ]);
+    },
+  );
+
+  it(`太頻繁: past ${INTERACT_LIMIT} stage.interact of one actor in ${INTERACT_WINDOW_MS} ms the rest are dropped whole, logged with the pack id as interact-rate-limited; another actor, and other calls, go through; once ${INTERACT_WINDOW_MS} ms have passed it may again`, async () => {
+    const t = setup();
+    await showReady(t, [actor('a1', ALPHA), actor('a2', ALPHA)]);
+    t.logs.length = 0;
+    const interact = (actorId: string, kind: string) => {
+      t.frames[0]?.handlers.onMessage({
+        type: 'stage.interact',
+        actorId,
+        kind,
+        targets: ['b9'],
+      });
+    };
+    const interactsBy = (actorId: string) =>
+      t.calls.filter(([, sent]) =>
+        isDeepStrictEqual(sent, {
+          ...(sent as object),
+          type: 'stage.interact',
+          actorId,
+        }),
+      ).length;
+
+    // Its targets are all gone: it counts all the same.
+    for (let i = 0; i < INTERACT_LIMIT; i += 1) {
+      interact('a1', 'greet');
+    }
+    expect(interactsBy('a1')).toBe(INTERACT_LIMIT);
+
+    t.clock.advance(INTERACT_WINDOW_MS - 1);
+    interact('a1', 'high-five');
+    interact('a2', 'greet');
+    t.frames[0]?.handlers.onMessage({
+      type: 'stage.fire',
+      actorId: 'a1',
+      from: { x: 0, y: -60 },
+    });
+    expect(interactsBy('a1')).toBe(INTERACT_LIMIT);
+    expect(interactsBy('a2')).toBe(1);
+    expect(t.calls.at(-1)?.[1]).toMatchObject({ type: 'stage.fire' });
+    expect(t.logs).toStrictEqual([
+      {
+        kind: 'messages-dropped',
+        packId: ALPHA,
+        reason: 'interact-rate-limited',
+        count: 1,
+      },
+    ]);
+
+    // The dropped one did not count: 2 s after the first it may again.
+    t.clock.advance(1);
+    interact('a1', 'cheer');
+    expect(interactsBy('a1')).toBe(INTERACT_LIMIT + 1);
   });
 
   it(`stage.log: written with the pack id, cut to ${STAGE_LOG_MAX_LENGTH}; past ${STAGE_LOG_RATE_LIMIT} in ${STAGE_LOG_RATE_WINDOW_MS} ms the rest are dropped`, async () => {

@@ -517,6 +517,17 @@ export const PROJECTILE_FIRE_LIMIT = 5;
 export const PROJECTILE_FIRE_WINDOW_MS = 1000;
 
 /**
+ * Most `stage.interact` calls one actor may make in INTERACT_WINDOW_MS
+ * (Story 4.11): a sliding window by when pack-host received each, counting
+ * every call passed on, whatever targets it reached; one more is dropped
+ * whole (`interact-rate-limited`).
+ */
+export const INTERACT_LIMIT = 1;
+
+/** See INTERACT_LIMIT. */
+export const INTERACT_WINDOW_MS = 2000;
+
+/**
  * Most projectiles of one actor in flight at once (Story 4.6): one more is
  * not fired, so slow ones do not pile up.
  */

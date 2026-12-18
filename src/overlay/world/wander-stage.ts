@@ -17,8 +17,8 @@
  *   With no StageView yet or the canvas not placed, nobody moves (they keep
  *   their places), no pairing begins or ends but for an actor gone from the
  *   stage, and the pack host still hears the tick. It hears it even if
- *   wandering throws, with the tick's own events only; the throw then goes
- *   on to the world, which logs it.
+ *   wandering throws, with the tick's own events and the `interact` ones
+ *   waiting only; the throw then goes on to the world, which logs it.
  * - A pack's `stage.fire` (onCall, Story 4.6, once the pack host let it
  *   through) is fired at once, at the world's stage time then, from its
  *   `from` × 大小 at its actor's place (projectiles.ts): `from` and `angle`
@@ -41,11 +41,21 @@
  *   wanderer. A pack's sandbox gone, its actors on StageView's stage are
  *   on hold no longer: the one built next does not know what the last one
  *   asked for.
+ * - A pack's `stage.interact` (onCall, Story 4.11, once the pack host let
+ *   it through within its actor's limit) is judged at once, where the
+ *   actors are at the world's stage time then (targets.ts's
+ *   interactTargets, over the same bodies as `proximity`): nothing for an
+ *   actor not placed now or not of the pack that calls. Its `interact`
+ *   events, one for each target reached in the order named, wait for the
+ *   next tick and follow its `hit` ones (even if wandering throws); at
+ *   most FRAME_EVENTS_MAX wait, the oldest going first.
  */
+import { FRAME_EVENTS_MAX } from '../../shared/constants';
 import {
   type FrameEvent,
   projectileOf,
   type StageCall,
+  type StageCallOf,
 } from '../../shared/pack-api';
 import type { StageView } from '../../shared/stage-view';
 import type { PackLook } from '../looks';
@@ -67,7 +77,7 @@ import {
   type ProjectileImage,
 } from './projectiles';
 import { createProximity, type ProximityBody } from './proximity';
-import { centreOf, findTarget } from './targets';
+import { centreOf, findTarget, interactTargets } from './targets';
 import { wanderAreaOf, type Wanderer } from './wander';
 import type { WorldTick } from './world';
 
@@ -109,7 +119,8 @@ export interface WanderStage {
   /**
    * The pack host's `onCall`: `call`, from one of `packId`'s actors. Its
    * `stage.fire` is fired; its `stage.hold` and `stage.face` act on its
-   * actor; any other call does nothing here.
+   * actor; its `stage.interact`'s events go with the next tick; any other
+   * call does nothing here.
    */
   onCall(packId: string, call: StageCall): void;
   /**
@@ -134,6 +145,8 @@ export function createWanderStage({
 }: WanderStageOptions): WanderStage {
   const proximity = createProximity();
   const projectiles = createProjectiles(random === undefined ? {} : { random });
+  /** `interact` events waiting for the next tick, in the order made. */
+  let interacts: FrameEvent[] = [];
 
   /** Whether `image` is there to draw with now. */
   function isUp({ packId, version, asset, frame }: ProjectileImage): boolean {
@@ -205,16 +218,57 @@ export function createWanderStage({
     ];
   }
 
+  /**
+   * Judges `packId`'s `call` where the actors are now, and keeps its
+   * events for the next tick (see the module comment).
+   */
+  function interact(
+    packId: string,
+    call: StageCallOf<'stage.interact'>,
+    current: NonNullable<ReturnType<WanderStageOptions['view']>>,
+  ): void {
+    const { actorId, kind, targets } = call;
+    const { members } = sceneMembers(current, look);
+    if (
+      !members.some(
+        (member) => member.key === actorId && member.look.packId === packId,
+      )
+    ) {
+      return;
+    }
+    const bodies = bodiesOf(members, time());
+    const from = bodies.find((body) => body.actorId === actorId);
+    if (from === undefined) {
+      return;
+    }
+    const facing = wanderer.motion(actorId)?.facing ?? 'left';
+    for (const { targetId, side } of interactTargets(
+      bodies,
+      from,
+      facing,
+      targets,
+      kind,
+    )) {
+      interacts.push({ type: 'interact', actorId, targetId, kind, side });
+    }
+    if (interacts.length > FRAME_EVENTS_MAX) {
+      interacts = interacts.slice(-FRAME_EVENTS_MAX);
+    }
+  }
+
   return {
     onTick(tick) {
-      let events = tick.events;
+      let found: FrameEvent[] = [];
       try {
-        const found = moveOn(tick.t);
-        if (found.length > 0) {
-          events = [...tick.events, ...found];
-        }
+        found = moveOn(tick.t);
       } finally {
-        packHost?.tick(events === tick.events ? tick : { t: tick.t, events });
+        const added = [...found, ...interacts];
+        interacts = [];
+        packHost?.tick(
+          added.length === 0
+            ? tick
+            : { t: tick.t, events: [...tick.events, ...added] },
+        );
       }
     },
 
@@ -228,6 +282,12 @@ export function createWanderStage({
         return;
       }
       const current = view();
+      if (call.type === 'stage.interact') {
+        if (current !== undefined) {
+          interact(packId, call, current);
+        }
+        return;
+      }
       if (call.type !== 'stage.fire' || current === undefined) {
         return;
       }

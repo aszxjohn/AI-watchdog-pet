@@ -23,8 +23,10 @@ export interface ApiVersionParts {
  * itself, the `grab` event with `motion.held` (Story 4.4), the
  * `proximity` event (Story 4.5: coming close, touching), the `hit` event,
  * `stage.fire`'s `from` and `angle` and a manifest projectile's `speed` and
- * `range` (Story 4.6), and the `state-broadcast` event (Story 4.10: an
- * actor's state changing, any pack's, its own included). Later Epic 4
+ * `range` (Story 4.6), the `state-broadcast` event (Story 4.10: an
+ * actor's state changing, any pack's, its own included), and the
+ * `interact` event (Story 4.11: what `stage.interact` sends, which a 1.0
+ * pack may call too). Later Epic 4
  * stories add the rest of 1.1 (moves) without raising the minor again.
  */
 export const PACK_API_VERSION: ApiVersionParts = Object.freeze({
@@ -113,6 +115,16 @@ export const HIT_API_VERSION: ApiVersionParts = Object.freeze({
  * changes of state are sent to the others' packs all the same).
  */
 export const STATE_BROADCAST_API_VERSION: ApiVersionParts = Object.freeze({
+  major: 1,
+  minor: 1,
+});
+
+/**
+ * The API version the `interact` event came in (Story 4.11). A pack
+ * declaring an older minor is not sent `interact` (it may still call
+ * `stage.interact`, and its actors be targets).
+ */
+export const INTERACT_API_VERSION: ApiVersionParts = Object.freeze({
   major: 1,
   minor: 1,
 });

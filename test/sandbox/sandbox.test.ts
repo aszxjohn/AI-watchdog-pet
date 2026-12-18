@@ -540,6 +540,7 @@ type TestStage = Record<string, unknown> & {
   fire(actorId: unknown, shot: unknown): void;
   hold(actorId: unknown, on: unknown): void;
   face(actorId: unknown, direction: unknown): void;
+  interact(actorId: unknown, action: unknown): void;
 };
 
 /** A stage over a recording post, hardened by deep freeze. */
@@ -623,6 +624,7 @@ describe('the Worker bootstrap: stage', () => {
       'fire',
       'hold',
       'face',
+      'interact',
     ]);
     expect(typeof stage.canvas).toBe('function');
     expect(typeof stage.snapshot).toBe('function');
@@ -706,6 +708,63 @@ describe('the Worker bootstrap: stage', () => {
       ]);
       expect(stageCallSchema.safeParse(posted[0]).success).toBe(true);
     });
+  });
+
+  // Story 4.11: what stage.interact sends.
+  describe('I/O matrix', () => {
+    it('正常: interact takes kind and targets alone from its action, each read once, and sends a valid call', () => {
+      const posted: StageCallMessage[] = [];
+      let reads = 0;
+      const targets = ['b1', 'c1'];
+      const action = {
+        get kind() {
+          reads += 1;
+          return reads === 1 ? 'greet' : 'gift';
+        },
+        targets,
+        side: 'left',
+      };
+
+      stageWith((call) => posted.push(call)).interact('a1', action);
+      targets.push('d1');
+
+      expect(reads).toBe(1);
+      expect(posted).toStrictEqual([
+        {
+          type: 'stage.interact',
+          actorId: 'a1',
+          kind: 'greet',
+          targets: ['b1', 'c1'],
+        },
+      ]);
+      expect(stageCallSchema.safeParse(posted[0]).success).toBe(true);
+    });
+
+    it.each<[string, unknown, object]>([
+      ['no action', undefined, {}],
+      ['no targets', { kind: 'greet' }, { kind: 'greet' }],
+      [
+        'a kind left undefined',
+        { kind: undefined, targets: ['b1'] },
+        { targets: ['b1'] },
+      ],
+      [
+        'an undefined target',
+        { kind: 'greet', targets: ['b1', undefined] },
+        { kind: 'greet', targets: ['b1', null] },
+      ],
+    ])(
+      '格式錯: an interact with %s does not throw; it is sent, as a call the stage drops',
+      (_label, action, sent) => {
+        const posted: StageCallMessage[] = [];
+        stageWith((call) => posted.push(call)).interact('a1', action);
+
+        expect(posted).toStrictEqual([
+          { type: 'stage.interact', actorId: 'a1', ...sent },
+        ]);
+        expect(stageCallSchema.safeParse(posted[0]).success).toBe(false);
+      },
+    );
   });
 
   it('a call post cannot send throws a TypeError of its own, not post’s DOMException; one whose arguments cannot be copied never reaches post', () => {

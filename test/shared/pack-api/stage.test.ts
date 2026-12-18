@@ -1,11 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import {
   FACE_DIRECTIONS,
+  INTERACT_CLOSE_KINDS,
+  INTERACT_KINDS,
+  INTERACT_TARGETS_MAX,
   STAGE_CALL_TYPES,
   stageCallSchema,
   stageFaceCallSchema,
   stageFireCallSchema,
   stageHoldCallSchema,
+  stageInteractCallSchema,
   stageLogCallSchema,
 } from '../../../src/shared/pack-api';
 import { expectRejected, expectRoundTrip } from '../schema-helpers';
@@ -23,10 +27,16 @@ const CALLS = {
   },
   'stage.hold': { type: 'stage.hold', actorId: 'a1', on: true },
   'stage.face': { type: 'stage.face', actorId: 'a1', direction: 'left' },
+  'stage.interact': {
+    type: 'stage.interact',
+    actorId: 'a1',
+    kind: 'greet',
+    targets: ['b1', 'c1'],
+  },
 } as const;
 
 describe('stage.* calls (Story 3.5)', () => {
-  it('lists the four calls a pack sends as messages', () => {
+  it('lists the five calls a pack sends as messages', () => {
     expect(STAGE_CALL_TYPES).toStrictEqual(Object.keys(CALLS));
     expect(FACE_DIRECTIONS).toStrictEqual(['left', 'right']);
   });
@@ -40,6 +50,7 @@ describe('stage.* calls (Story 3.5)', () => {
     expectRoundTrip(stageFireCallSchema, CALLS['stage.fire']);
     expectRoundTrip(stageHoldCallSchema, CALLS['stage.hold']);
     expectRoundTrip(stageFaceCallSchema, CALLS['stage.face']);
+    expectRoundTrip(stageInteractCallSchema, CALLS['stage.interact']);
     expectRoundTrip(stageLogCallSchema, { type: 'stage.log', text: '' });
   });
 
@@ -106,5 +117,54 @@ describe('I/O matrix', () => {
       stageCallSchema,
       from === undefined ? rest : { ...rest, from },
     );
+  });
+});
+
+// Story 4.11: what stage.interact takes.
+describe('I/O matrix', () => {
+  const GREET = CALLS['stage.interact'];
+  const targets = (count: number): string[] =>
+    Array.from({ length: count }, (_, i) => `t${i}`);
+
+  it('the kinds are the fixed five; high-five, tease and gift only when close; at most 8 targets', () => {
+    expect(INTERACT_KINDS).toStrictEqual([
+      'greet',
+      'high-five',
+      'cheer',
+      'tease',
+      'gift',
+    ]);
+    expect(INTERACT_CLOSE_KINDS).toStrictEqual(['high-five', 'tease', 'gift']);
+    expect(INTERACT_TARGETS_MAX).toBe(8);
+  });
+
+  it.each<[string, unknown]>([
+    ...INTERACT_KINDS.map((kind): [string, unknown] => [
+      `正常: ${kind}`,
+      { ...GREET, kind },
+    ]),
+    ['正常: one target', { ...GREET, targets: ['b1'] }],
+    ['正常: 8 targets', { ...GREET, targets: targets(8) }],
+    [
+      '對象跳過: itself and one twice still pass the schema (the stage skips them)',
+      { ...GREET, targets: ['a1', 'b1', 'b1'] },
+    ],
+  ])('%s is a valid call', (_label, call) => {
+    expectRoundTrip(stageCallSchema, call);
+  });
+
+  it.each<[string, unknown]>([
+    ['格式錯: a kind not in the list', { ...GREET, kind: 'hug' }],
+    ['格式錯: no kind', { type: GREET.type, actorId: 'a1', targets: ['b1'] }],
+    ['格式錯: no targets', { type: GREET.type, actorId: 'a1', kind: 'greet' }],
+    ['格式錯: no actor', { type: GREET.type, kind: 'greet', targets: ['b1'] }],
+    ['格式錯: empty targets', { ...GREET, targets: [] }],
+    ['格式錯: 9 targets', { ...GREET, targets: targets(9) }],
+    ['格式錯: a target that is no actor id', { ...GREET, targets: [''] }],
+    ['格式錯: a null target', { ...GREET, targets: ['b1', null] }],
+    ['格式錯: targets that are a string', { ...GREET, targets: 'b1' }],
+    ['格式錯: an extra field', { ...GREET, side: 'left' }],
+  ])('%s is no valid call', (_label, call) => {
+    expectRejected(stageCallSchema, call);
   });
 });

@@ -7,7 +7,9 @@
  * actors' hitboxes and `near` boxes × 大小, mirrored as they face;
  * `stage.fire` (Story 4.6): where it is fired from and at, with what, and
  * the `hit` events each tick adds after those; the packs' `hold` and
- * `face` calls, and a pack's sandbox gone (Story 4.8).
+ * `face` calls, and a pack's sandbox gone (Story 4.8); `stage.interact`
+ * (Story 4.11): which targets it reaches, on which side, and the next tick
+ * adding its `interact` events after the `hit` ones.
  */
 import { describe, expect, it } from 'vitest';
 import { packLook, type PackLook } from '../../src/overlay/looks';
@@ -912,5 +914,169 @@ describe('I/O matrix', () => {
     const early = setup({ view: undefined });
     early.stage.onSandboxGone(ALPHA);
     expect(early.told).toStrictEqual([]);
+  });
+});
+
+// Story 4.11: a pack's stage.interact.
+type InteractCall = Extract<StageCall, { type: 'stage.interact' }>;
+
+/** a1's `stage.interact` doing `kind` to `targets`. */
+function interact(
+  targets: string[],
+  kind: InteractCall['kind'] = 'greet',
+  actorId = 'a1',
+): InteractCall {
+  return { type: 'stage.interact', actorId, kind, targets };
+}
+
+function interacted(
+  targetId: string,
+  side: 'left' | 'right',
+  kind: InteractCall['kind'] = 'greet',
+): FrameEvent {
+  return { type: 'interact', actorId: 'a1', targetId, kind, side };
+}
+
+/**
+ * a1 at (300, 700) facing left, its pack's API 1.1 (hitboxes not
+ * mirrored): at 大小 1.5 its hitbox is 255 to 315 across (middle 285) and,
+ * with NEAR, its first near box 90 to 240.
+ */
+function interacting(near?: readonly LocalBox[]) {
+  const t = setup({ look: lookWith('1.1', near) });
+  t.motions.set('a1', { moving: false, facing: 'left', held: false });
+  return t;
+}
+
+describe('I/O matrix', () => {
+  it('正常: the next tick adds each call’s events, in the order called, after its own, proximity and hit, judged at the world’s stage time when called; the tick after has none', () => {
+    const t = interacting(NEAR);
+    // a2 (55 to 115 across) is in a1's near box, to its left.
+    t.placed.set('a2', { x: 100, y: 700 });
+    t.setTime(1000);
+    t.stage.onCall(ALPHA, fire({ target: 'a2' }));
+    t.stage.onCall(ALPHA, interact(['a2']));
+    t.stage.onCall(ALPHA, interact(['a1'], 'cheer', 'a2'));
+    expect(new Set(t.positionsAt)).toStrictEqual(new Set([1000]));
+
+    t.stage.onTick({ t: 1200, events: ENTERS });
+    t.stage.onTick({ t: 1300, events: [] });
+
+    expect(t.ticks.map((tick) => tick.events)).toStrictEqual([
+      [
+        ...ENTERS,
+        proximity('a1', 'a2', 'begin', 'near'),
+        hit('a2', 'a1'),
+        interacted('a2', 'left'),
+        {
+          type: 'interact',
+          actorId: 'a2',
+          targetId: 'a1',
+          kind: 'cheer',
+          side: 'right',
+        },
+      ],
+      [],
+    ]);
+  });
+
+  it('正常: side is where the middle of the target’s hitbox was across from the actor’s when called; level with it, the way the actor faces; greet and cheer go however far', () => {
+    const t = interacting();
+    t.placed.set('a2', { x: 1000, y: 400 });
+    t.stage.onCall(ALPHA, interact(['a2'], 'cheer'));
+    t.placed.set('a2', { x: 300, y: 100 });
+    t.stage.onCall(ALPHA, interact(['a2']));
+    t.motions.set('a1', { moving: false, facing: 'right', held: false });
+    t.stage.onCall(ALPHA, interact(['a2']));
+
+    t.stage.onTick({ t: 0, events: [] });
+
+    expect(t.ticks[0]?.events).toStrictEqual([
+      interacted('a2', 'right', 'cheer'),
+      interacted('a2', 'left'),
+      interacted('a2', 'right'),
+    ]);
+  });
+
+  it('對象跳過: one gone from the stage, not placed now, the actor itself, or named twice (sent once) is skipped; the others go', () => {
+    const t = interacting();
+    t.placed.set('a2', { x: 1000, y: 400 });
+
+    t.stage.onCall(ALPHA, interact(['gone', 'a2', 'x1', 'a1', 'a2']));
+    t.stage.onTick({ t: 0, events: [] });
+
+    expect(t.ticks[0]?.events).toStrictEqual([interacted('a2', 'right')]);
+  });
+
+  it('太遠: high-five, tease and gift reach only a target in the actor’s near box or touching it; none once it is away', () => {
+    for (const kind of ['high-five', 'tease', 'gift'] as const) {
+      const t = interacting(NEAR);
+      // Neither in a1's near box nor touching it.
+      t.placed.set('a2', { x: 1000, y: 700 });
+      t.stage.onCall(ALPHA, interact(['a2'], kind));
+      t.stage.onTick({ t: 0, events: [] });
+      // In its near box.
+      t.placed.set('a2', { x: 100, y: 700 });
+      t.stage.onCall(ALPHA, interact(['a2'], kind));
+      t.stage.onTick({ t: 50, events: [] });
+
+      expect(t.ticks.map((tick) => tick.events)).toStrictEqual([
+        [],
+        [
+          proximity('a1', 'a2', 'begin', 'near'),
+          interacted('a2', 'left', kind),
+        ],
+      ]);
+    }
+  });
+
+  it('太遠: with no near box, only a target touching the actor is close', () => {
+    const t = interacting();
+    // Just left of a1's near box were it declared: 55 to 115.
+    t.placed.set('a2', { x: 100, y: 700 });
+    t.stage.onCall(ALPHA, interact(['a2'], 'high-five'));
+    // 285 to 345 across: touching a1's 255 to 315.
+    t.placed.set('a2', { x: 330, y: 700 });
+    t.stage.onCall(ALPHA, interact(['a2'], 'high-five'));
+
+    t.stage.onTick({ t: 0, events: [] });
+
+    expect(t.ticks[0]?.events).toStrictEqual([
+      proximity('a1', 'a2', 'begin', 'touch'),
+      proximity('a2', 'a1', 'begin', 'touch'),
+      interacted('a2', 'right', 'high-five'),
+    ]);
+  });
+
+  it('發起者沒位置: nothing for an actor not placed now (no position, its pack’s look not come), not of the pack that calls, or with no StageView', () => {
+    const t = interacting();
+    t.placed.set('a2', { x: 1000, y: 400 });
+    t.stage.onCall('missing-pack', interact(['a2']));
+    t.stage.onCall(ALPHA, interact(['a2'], 'greet', 'x1'));
+    t.placed.delete('a1');
+    t.stage.onCall(ALPHA, interact(['a2']));
+    t.stage.onTick({ t: 0, events: [] });
+    expect(t.ticks[0]?.events).toStrictEqual([]);
+
+    const none = setup({ view: undefined });
+    none.stage.onCall(ALPHA, interact(['a2']));
+    none.setView(viewOf());
+    none.placed.set('a2', { x: 1000, y: 400 });
+    none.stage.onTick({ t: 0, events: [] });
+    expect(none.ticks[0]?.events).toStrictEqual([]);
+  });
+
+  it('the waiting events go with the tick even if wandering throws, after its own', () => {
+    const t = setup({ throws: true, look: lookWith('1.1') });
+    t.motions.set('a1', { moving: false, facing: 'left', held: false });
+    t.placed.set('a2', { x: 1000, y: 400 });
+    t.stage.onCall(ALPHA, interact(['a2']));
+
+    expect(() => t.stage.onTick({ t: 0, events: ENTERS })).toThrow(
+      'wandering failed',
+    );
+    expect(t.ticks).toStrictEqual([
+      { t: 0, events: [...ENTERS, interacted('a2', 'right')] },
+    ]);
   });
 });

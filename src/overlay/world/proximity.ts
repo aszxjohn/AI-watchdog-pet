@@ -23,6 +23,10 @@
  *   ...); within a pair its ends, touch before near, then its begins, near
  *   before touch, the earlier actor's `near` before the later one's.
  * - Never an actor with itself.
+ *
+ * overlaps and isNear are shared with targets.ts (Story 4.11: whether a
+ * `stage.interact` target is close to the actor), so both go by the same
+ * rule.
  */
 import type { FrameEvent } from '../../shared/pack-api';
 import type { WorldRect } from './wander';
@@ -56,7 +60,7 @@ export interface Proximity {
 type Pairing = Pick<ProximityEvent, 'actorId' | 'otherActorId' | 'kind'>;
 
 /** Whether `a` and `b` share some area (touching edges do not). */
-function overlaps(a: WorldRect, b: WorldRect): boolean {
+export function overlaps(a: WorldRect, b: WorldRect): boolean {
   return (
     a.x < b.x + b.width &&
     b.x < a.x + a.width &&
@@ -66,7 +70,7 @@ function overlaps(a: WorldRect, b: WorldRect): boolean {
 }
 
 /** Whether `other`'s hitbox is in `body`'s `near` area. */
-function isNear(body: ProximityBody, other: ProximityBody): boolean {
+export function isNear(body: ProximityBody, other: ProximityBody): boolean {
   return body.near.some((box) => overlaps(box, other.hitbox));
 }
 

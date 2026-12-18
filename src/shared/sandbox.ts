@@ -286,8 +286,10 @@ export type SandboxDestroyReason = (typeof SANDBOX_DESTROY_REASONS)[number];
  * DRAW_MAX_BYTES), not a valid `stage.*` call or `draw`, an `actorId` that
  * is not the pack's (a `draw`: not one of its `frame`'s actors), a
  * `stage.log` over its own rate, a call other than `stage.log` before the
- * sandbox reported ready (`not-ready`), or a `stage.fire` over
- * PROJECTILE_FIRE_LIMIT for its actor (`fire-rate-limited`, Story 4.6).
+ * sandbox reported ready (`not-ready`), a `stage.fire` over
+ * PROJECTILE_FIRE_LIMIT for its actor (`fire-rate-limited`, Story 4.6), or
+ * a `stage.interact` over INTERACT_LIMIT for its actor
+ * (`interact-rate-limited`, Story 4.11).
  * And for a `draw` (Story 3.6):
  * more than DRAW_MAX_COMMANDS commands (`too-many-commands`), a sprite's
  * `asset` that is not a key of the pack's manifest (`unknown-asset`), a
@@ -311,6 +313,7 @@ export const PACK_MESSAGE_DROP_REASONS = [
   'log-rate-limited',
   'not-ready',
   'fire-rate-limited',
+  'interact-rate-limited',
   'too-many-commands',
   'unknown-asset',
   'unknown-frame',

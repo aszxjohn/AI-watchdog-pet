@@ -400,3 +400,6 @@
 - source_spec: `_bmad-output/implementation-artifacts/spec-3-10-default-pack.md`
   summary: 需求與註解還寫著沒有預設角色包的舊行為：`SPEC.md` CAP-18 的成功條件「全新安裝啟動後，畫布是空的」；`src/main/packs/store.ts` 檔頭說只有它寫 `userData/packs/`（現在 `default-pack.ts` 也在那裡寫記號檔）
   evidence: 3.10 審查 B15（low）。`SPEC.md` 不在這次允許修改的範圍；`store.ts` 當時 B7 正在改，等合併後再補。
+- source_spec: `_bmad-output/implementation-artifacts/spec-4-11-targeted-interact.md`
+  summary: 角色包作者文件 `docs/pack-api-v1.md` 補上 Story 4.11：第 7 節 `events[]` 的 `interact`（欄位、誰收得到、1.0 收不到）、8.2 表格與「`stage.interact`（定案）」一段（固定清單、要靠近的三種與「靠近」的定義、每隻 2 秒一次、1～8 個對象、跳過規則、1.0 可發起、範例）、8.4 的頻率句、第 9 節「目前只實作了」、第 11 節 `stage` 已定案清單
+  evidence: 使用者 2026-12-17 在 4.11 spec 超過 1,600 token 時選「拆小」。文件沒有測試綁住程式清單，可以在程式合併後單獨做（只改文件，可走 oneshot）；定案內容照 4.11 spec 的凍結段與 Code Map 的「靠近」代決。

@@ -42,7 +42,9 @@
  *   (Story 4.6, from overlay/world: something one actor fired hit
  *   another, any pack's; HIT_API_VERSION) and `state-broadcast`
  *   (Story 4.10, broadcast.ts: any pack's actor changed state, its real
- *   one, not mapped through `fallback`; STATE_BROADCAST_API_VERSION). A
+ *   one, not mapped through `fallback`; STATE_BROADCAST_API_VERSION) and
+ *   `interact` (Story 4.11, from overlay/world: one actor did something to
+ *   another with `stage.interact`, any pack's; INTERACT_API_VERSION). A
  *   1.0 pack is sent only `enter` and `leave` (the others are not kept for
  *   it either).
  * - Never sent: fixed parameters, session keys, sources, confidence,
@@ -57,6 +59,7 @@ import {
   type FrameEvent,
   GRAB_API_VERSION,
   HIT_API_VERSION,
+  INTERACT_API_VERSION,
   MOTION_API_VERSION,
   type PackCharacter,
   type ParamValues,
@@ -200,6 +203,7 @@ const EVENT_API_VERSIONS: Readonly<
   proximity: PROXIMITY_API_VERSION,
   hit: HIT_API_VERSION,
   'state-broadcast': STATE_BROADCAST_API_VERSION,
+  interact: INTERACT_API_VERSION,
 };
 
 /**

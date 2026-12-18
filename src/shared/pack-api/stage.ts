@@ -1,6 +1,6 @@
 import { z } from '../zod-setup';
 import { localPointSchema } from './manifest';
-import { actorIdSchema } from './messages';
+import { actorIdSchema, INTERACT_KINDS, type InteractKind } from './messages';
 
 /**
  * The `stage.*` calls a pack makes that reach the stage as messages (API
@@ -11,7 +11,7 @@ import { actorIdSchema } from './messages';
  *
  * The stage drops a whole call whose `actorId` is not one of the pack's
  * actors. `fire`, `hold` and `face` act on the world (overlay/world,
- * Stories 4.6 and 4.8).
+ * Stories 4.6 and 4.8); `interact` sends `interact` events (Story 4.11).
  */
 
 /** `stage.log(…)`: one line for the run log; the stage adds the pack id. */
@@ -70,11 +70,41 @@ export const stageFaceCallSchema = z.strictObject({
   direction: z.enum(FACE_DIRECTIONS),
 });
 
+/**
+ * The INTERACT_KINDS sent to a target only when it is close to the actor:
+ * its hitbox touching the actor's, or in the actor's `near` area. The
+ * others go however far apart they are.
+ */
+export const INTERACT_CLOSE_KINDS = [
+  'high-five',
+  'tease',
+  'gift',
+] as const satisfies readonly InteractKind[];
+
+/** Most actors one `stage.interact` names. */
+export const INTERACT_TARGETS_MAX = 8;
+
+/**
+ * `stage.interact(actorId, { kind, targets })` (API 1.1, Story 4.11): one
+ * of the pack's actors does `kind` to each of `targets` (any pack's
+ * actors, in that order). The stage sends one `interact` event for each
+ * target it does not skip: one not on stage or with no place on it yet,
+ * `actorId` itself, one named twice (sent once), and for an
+ * INTERACT_CLOSE_KINDS one not close. Nothing tells the pack which went.
+ */
+export const stageInteractCallSchema = z.strictObject({
+  type: z.literal('stage.interact'),
+  actorId: actorIdSchema,
+  kind: z.enum(INTERACT_KINDS),
+  targets: z.array(actorIdSchema).min(1).max(INTERACT_TARGETS_MAX),
+});
+
 export const STAGE_CALL_TYPES = [
   'stage.log',
   'stage.fire',
   'stage.hold',
   'stage.face',
+  'stage.interact',
 ] as const;
 
 /** Any `stage.*` call, told apart by `type`. */
@@ -83,6 +113,7 @@ export const stageCallSchema = z.discriminatedUnion('type', [
   stageFireCallSchema,
   stageHoldCallSchema,
   stageFaceCallSchema,
+  stageInteractCallSchema,
 ]);
 
 export type StageCall = z.infer<typeof stageCallSchema>;
