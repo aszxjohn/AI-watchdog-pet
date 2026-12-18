@@ -24,10 +24,13 @@ export interface ApiVersionParts {
  * `proximity` event (Story 4.5: coming close, touching), the `hit` event,
  * `stage.fire`'s `from` and `angle` and a manifest projectile's `speed` and
  * `range` (Story 4.6), the `state-broadcast` event (Story 4.10: an
- * actor's state changing, any pack's, its own included), and the
+ * actor's state changing, any pack's, its own included), moves (Story
+ * 4.9: a character's `moves` in the manifest, `stage.move`, and
+ * `motion.move`, `motion.step` and `motion.progress`), a move run over
+ * and over in a state with going back to where an actor stood (Story
+ * 4.12: a character's `stateMoves` and `motion.returning`), and the
  * `interact` event (Story 4.11: what `stage.interact` sends, which a 1.0
- * pack may call too). Later Epic 4
- * stories add the rest of 1.1 (moves) without raising the minor again.
+ * pack may call too), all without raising the minor again.
  */
 export const PACK_API_VERSION: ApiVersionParts = Object.freeze({
   major: 1,

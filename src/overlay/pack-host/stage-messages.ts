@@ -52,6 +52,7 @@
  */
 import { FRAME_EVENTS_MAX } from '../../shared/constants';
 import {
+  type ActorMotion,
   type ApiVersion,
   type ApiVersionParts,
   declaresAtLeast,
@@ -137,7 +138,7 @@ export interface PackTickInput {
    * How the stage moves an actor as of this tick (world/wander.ts);
    * undefined for one it has no place for.
    */
-  readonly motion: (actorId: string) => FrameActorMotion | undefined;
+  readonly motion: (actorId: string) => ActorMotion | undefined;
   /** Stage time, ms. */
   readonly t: number;
   /** This tick's events. */
@@ -179,15 +180,31 @@ function ownActors(input: PackTickInput): OwnActor[] {
 }
 
 /**
- * An own actor's `motion` for a 1.1 pack: only its three fields (the
- * schema is strict), standing, facing left and not held when the stage has
- * no place for it.
+ * An own actor's `motion` for a 1.1 pack: only its own fields (the schema
+ * is strict), a move's left out as none (null, 0, 0, Story 4.9); standing,
+ * facing left, not held and in no move when the stage has no place for it.
  */
 function motionOf(input: PackTickInput, actorId: string): FrameActorMotion {
   const motion = input.motion(actorId);
   return motion === undefined
-    ? { moving: false, facing: 'left', held: false }
-    : { moving: motion.moving, facing: motion.facing, held: motion.held };
+    ? {
+        moving: false,
+        facing: 'left',
+        held: false,
+        move: null,
+        step: 0,
+        progress: 0,
+        returning: false,
+      }
+    : {
+        moving: motion.moving,
+        facing: motion.facing,
+        held: motion.held,
+        move: motion.move ?? null,
+        step: motion.step ?? 0,
+        progress: motion.progress ?? 0,
+        returning: motion.returning ?? false,
+      };
 }
 
 /**

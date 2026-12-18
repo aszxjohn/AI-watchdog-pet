@@ -774,6 +774,9 @@ export function createStage(
     face(actorId: unknown, direction: unknown): void {
       send('face', { type: 'stage.face', actorId, direction });
     },
+    move(actorId: unknown, key: unknown): void {
+      send('move', { type: 'stage.move', actorId, move: key });
+    },
     interact(actorId: unknown, action: unknown): void {
       const { kind, targets } = (
         typeof action === 'object' && action !== null ? action : {}

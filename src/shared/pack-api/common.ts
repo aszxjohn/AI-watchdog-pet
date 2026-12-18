@@ -57,6 +57,11 @@ export const PACK_API_ISSUE_RULES = [
   'duplicate-actor-id',
   'duplicate-emitter-id',
   'bitmap-image-not-object',
+  'too-many-moves',
+  'move-too-far',
+  'move-too-fast',
+  'state-move-not-in-states',
+  'missing-state-move',
 ] as const;
 
 export type PackApiIssueRule = (typeof PACK_API_ISSUE_RULES)[number];

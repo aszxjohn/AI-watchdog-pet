@@ -368,6 +368,7 @@ describe('Story 3.6: no-draw reports and the drawing lines', () => {
       'bitmap-not-image',
       'bitmap-too-large',
       'too-many-bitmaps',
+      'unknown-move',
       ...SANDBOX_NO_DRAW_REASONS,
     ]);
     for (const codes of [PACK_MESSAGE_DROP_REASONS, PACK_NOT_DRAWN_REASONS]) {

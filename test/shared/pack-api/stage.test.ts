@@ -11,6 +11,7 @@ import {
   stageHoldCallSchema,
   stageInteractCallSchema,
   stageLogCallSchema,
+  stageMoveCallSchema,
 } from '../../../src/shared/pack-api';
 import { expectRejected, expectRoundTrip } from '../schema-helpers';
 
@@ -27,6 +28,7 @@ const CALLS = {
   },
   'stage.hold': { type: 'stage.hold', actorId: 'a1', on: true },
   'stage.face': { type: 'stage.face', actorId: 'a1', direction: 'left' },
+  'stage.move': { type: 'stage.move', actorId: 'a1', move: 'dash' },
   'stage.interact': {
     type: 'stage.interact',
     actorId: 'a1',
@@ -50,6 +52,7 @@ describe('stage.* calls (Story 3.5)', () => {
     expectRoundTrip(stageFireCallSchema, CALLS['stage.fire']);
     expectRoundTrip(stageHoldCallSchema, CALLS['stage.hold']);
     expectRoundTrip(stageFaceCallSchema, CALLS['stage.face']);
+    expectRoundTrip(stageMoveCallSchema, CALLS['stage.move']);
     expectRoundTrip(stageInteractCallSchema, CALLS['stage.interact']);
     expectRoundTrip(stageLogCallSchema, { type: 'stage.log', text: '' });
   });
@@ -120,8 +123,34 @@ describe('I/O matrix', () => {
   });
 });
 
-// Story 4.11: what stage.interact takes.
+// Story 4.9: what stage.move takes.
 describe('I/O matrix', () => {
+  const MOVE = CALLS['stage.move'];
+
+  it.each<[string, unknown]>([
+    ['包觸發: a move key', MOVE],
+    ['停止: null', { ...MOVE, move: null }],
+    [
+      '不認得的招式: a key that is an id but no move of the character',
+      { ...MOVE, move: 'no-such-move' },
+    ],
+  ])('%s is a valid call', (_label, call) => {
+    expectRoundTrip(stageCallSchema, call);
+  });
+
+  it.each<[string, unknown]>([
+    ['no move', { type: 'stage.move', actorId: 'a1' }],
+    ['a key that is no id', { ...MOVE, move: 'Dash' }],
+    ['a key that is not a string', { ...MOVE, move: 1 }],
+    ['no actor', { type: 'stage.move', move: 'dash' }],
+    ['an extra field', { ...MOVE, segments: [] }],
+  ])('a move with %s is no valid call', (_label, call) => {
+    expectRejected(stageCallSchema, call);
+  });
+});
+
+// Story 4.11: what stage.interact takes.
+describe('I/O matrix (stage.interact)', () => {
   const GREET = CALLS['stage.interact'];
   const targets = (count: number): string[] =>
     Array.from({ length: count }, (_, i) => `t${i}`);

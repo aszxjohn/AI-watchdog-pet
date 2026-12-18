@@ -7,7 +7,11 @@
  * - At each world tick, first the actors move on to its stage time: within
  *   the canvas display's work area (wanderAreaOf), those renderer/scene.ts
  *   can place (sceneMembers) wandering and every actor on StageView's stage
- *   kept. Then (Story 4.5) the same members, where the wanderer has them
+ *   kept, each with the state its pack is sent (states.ts's sentState) and
+ *   the move its character's `stateMoves` names for that state (Story
+ *   4.12; none while its pack is in trouble, pack-host's troubled(): a
+ *   placeholder dashing about would look broken), which wander.ts runs over
+ *   and over. Then (Story 4.5) the same members, where the wanderer has them
  *   now and facing as it says, go to proximity.ts, each with its hitbox as
  *   it takes the mouse (scene.ts's placedHitbox: a 1.0 pack's actor facing
  *   right mirrored) and its character's `near` boxes (mirrored while it
@@ -38,9 +42,12 @@
  *   flight is at that time too.
  * - The packs' `stage.hold` and `stage.face` calls (Story 4.8), already
  *   checked by the pack host (an actor of the pack's own), go to the
- *   wanderer. A pack's sandbox gone, its actors on StageView's stage are
- *   on hold no longer: the one built next does not know what the last one
- *   asked for.
+ *   wanderer. So does `stage.move` (Story 4.9): null as it is, a key with
+ *   the segments its actor's character (as the stage places it now)
+ *   declares for it, and nothing for one the stage cannot place or whose
+ *   character does not declare it. A pack's sandbox gone, its actors on
+ *   StageView's stage are on hold no longer and stop any move they run:
+ *   the one built next does not know what the last one asked for.
  * - A pack's `stage.interact` (onCall, Story 4.11, once the pack host let
  *   it through within its actor's limit) is judged at once, where the
  *   actors are at the world's stage time then (targets.ts's
@@ -53,10 +60,13 @@
 import { FRAME_EVENTS_MAX } from '../../shared/constants';
 import {
   type FrameEvent,
+  moveOf,
+  type PackCharacter,
   projectileOf,
   type StageCall,
   type StageCallOf,
 } from '../../shared/pack-api';
+import type { StateCode } from '../../shared/states';
 import type { StageView } from '../../shared/stage-view';
 import type { PackLook } from '../looks';
 import type { PackHost } from '../pack-host/host';
@@ -77,14 +87,20 @@ import {
   type ProjectileImage,
 } from './projectiles';
 import { createProximity, type ProximityBody } from './proximity';
+import type { MoveRequest } from './moves';
+import { sentState } from './states';
 import { centreOf, findTarget, interactTargets } from './targets';
-import { wanderAreaOf, type Wanderer } from './wander';
+import { wanderAreaOf, type Wanderer, type WanderMember } from './wander';
 import type { WorldTick } from './world';
 
 export interface WanderStageOptions {
   readonly wanderer: Wanderer;
-  /** Hears each tick once the actors moved; none without the preload API. */
-  readonly packHost: Pick<PackHost, 'tick'> | undefined;
+  /**
+   * Hears each tick once the actors moved, and says which packs are in
+   * trouble (Story 4.12: no state's move for their actors); none without
+   * the preload API.
+   */
+  readonly packHost: Pick<PackHost, 'tick' | 'troubled'> | undefined;
   /** The latest StageView, if one has come. */
   readonly view: () =>
     | Pick<StageView, 'actors' | 'characters' | 'packs' | 'canvas'>
@@ -118,9 +134,9 @@ export interface WanderStage {
   onTick(tick: WorldTick): void;
   /**
    * The pack host's `onCall`: `call`, from one of `packId`'s actors. Its
-   * `stage.fire` is fired; its `stage.hold` and `stage.face` act on its
-   * actor; its `stage.interact`'s events go with the next tick; any other
-   * call does nothing here.
+   * `stage.fire` is fired; its `stage.hold`, `stage.face` and `stage.move`
+   * act on its actor; its `stage.interact`'s events go with the next tick;
+   * any other call does nothing here.
    */
   onCall(packId: string, call: StageCall): void;
   /**
@@ -129,8 +145,25 @@ export interface WanderStage {
    */
   placing(): Required<Pick<SceneInput, 'place' | 'facing' | 'projectiles'>> &
     Pick<SceneInput, 'held'>;
-  /** The pack host's `onSandboxGone`: the pack's actors are on hold no longer. */
+  /**
+   * The pack host's `onSandboxGone`: the pack's actors are on hold no
+   * longer, and the stage stops any move (the wanderer's `stop`: a state's
+   * move then starts over, not stopped for that state).
+   */
   onSandboxGone(packId: string): void;
+}
+
+/**
+ * The move `character`'s `stateMoves` names for `state` (Story 4.12), with
+ * its segments; null for none.
+ */
+function stateMoveOf(
+  character: PackCharacter,
+  state: StateCode,
+): MoveRequest | null {
+  const key = character.stateMoves?.[state];
+  const segments = key === undefined ? undefined : moveOf(character, key);
+  return key === undefined || segments === undefined ? null : { key, segments };
 }
 
 export function createWanderStage({
@@ -193,6 +226,20 @@ export function createWanderStage({
   }
 
   /**
+   * `member` with the state its pack is sent and that state's move (Story
+   * 4.12): the move its character's `stateMoves` names for it, none while
+   * its pack is in trouble.
+   */
+  function withState(member: SceneMember): WanderMember {
+    const state = sentState(member.character, member.actor.state);
+    const stateMove =
+      packHost?.troubled(member.look.packId) === true
+        ? null
+        : stateMoveOf(member.character, state);
+    return { ...member, state, stateMove };
+  }
+
+  /**
    * Moves the actors, and what is in flight, on to stage time `t`, and
    * answers this tick's `proximity` and `hit` events (see the module
    * comment).
@@ -210,7 +257,12 @@ export function createWanderStage({
       return proximity.update(onStage, []);
     }
     const { members } = sceneMembers(current, look);
-    wanderer.step(t, wanderAreaOf(current.canvas), members, new Set(onStage));
+    wanderer.step(
+      t,
+      wanderAreaOf(current.canvas),
+      members.map(withState),
+      new Set(onStage),
+    );
     const bodies = bodiesOf(members, t);
     return [
       ...proximity.update(onStage, bodies),
@@ -256,6 +308,34 @@ export function createWanderStage({
     }
   }
 
+  /**
+   * `packId`'s `stage.move` for `actorId` (Story 4.9): null stops its move;
+   * a key runs the segments its character declares for it, if the stage
+   * places it as one of `packId`'s actors.
+   */
+  function moveActor(
+    packId: string,
+    actorId: string,
+    key: string | null,
+  ): void {
+    if (key === null) {
+      wanderer.move(actorId, null);
+      return;
+    }
+    const current = view();
+    if (current === undefined) {
+      return;
+    }
+    const member = sceneMembers(current, look).members.find(
+      (one) => one.key === actorId && one.look.packId === packId,
+    );
+    const segments =
+      member === undefined ? undefined : moveOf(member.character, key);
+    if (segments !== undefined) {
+      wanderer.move(actorId, { key, segments });
+    }
+  }
+
   return {
     onTick(tick) {
       let found: FrameEvent[] = [];
@@ -279,6 +359,10 @@ export function createWanderStage({
       }
       if (call.type === 'stage.face') {
         wanderer.face(call.actorId, call.direction, time());
+        return;
+      }
+      if (call.type === 'stage.move') {
+        moveActor(packId, call.actorId, call.move);
         return;
       }
       const current = view();
@@ -353,6 +437,8 @@ export function createWanderStage({
       const own = actorsByPack(view()?.actors ?? []).get(packId) ?? [];
       for (const actorId of own) {
         wanderer.hold(actorId, false);
+        // The stage's stop, not the pack's null: a state's move starts over.
+        wanderer.stop(actorId);
       }
     },
   };

@@ -272,20 +272,50 @@ export type Facing = z.infer<typeof facingSchema>;
  * How the stage is moving an actor this tick (API 1.1, Story 4.1), in step
  * with where the stage draws it: whether it is walking (`moving`) and which
  * way it faces (`facing`: `left` or `right` as it last walked, or as its
- * pack last turned it with `stage.face`, Story 4.8; a vertical walk or a
- * stop keeps the facing) and whether the user holds it with the mouse
- * (`held`, Story 4.4: then it is not `moving`, and keeps its facing; its
- * pack's `stage.hold` is not this, only not `moving`). The stage alone
- * moves actors; a pack picks its frames by this and never times a move
- * itself, nor learns where the actor is.
+ * pack last turned it with `stage.face`, Story 4.8, or as its move goes,
+ * Story 4.9; a vertical walk or a stop keeps the facing) and whether the
+ * user holds it with the mouse (`held`, Story 4.4: then it is not
+ * `moving`, and keeps its facing; its pack's `stage.hold` is not this,
+ * only not `moving`). While it runs a move (Story 4.9, `stage.move`),
+ * `move` is the move's key, `step` the index of the segment it is in and
+ * `progress` how far through that segment it is, 0 to 1, by the same
+ * stage time as where it is drawn; `moving` is true in a `line` segment
+ * and false in a `hold` one. With no move these are null, 0 and 0; all
+ * three are always there. A move also runs over and over while the actor
+ * is in a state its character's `stateMoves` names (Story 4.12). An actor
+ * that stays put (its wandering off, or its pack's `stage.hold`) walks
+ * straight back to where it stood once a move ends or stops: meanwhile
+ * `returning` is true, `moving` true and `move` null; else `returning` is
+ * false, and always there. The stage alone moves actors; a pack picks its
+ * frames by this and never times a move itself, nor learns where the
+ * actor is.
  */
 export const frameActorMotionSchema = z.strictObject({
   moving: z.boolean(),
   facing: facingSchema,
   held: z.boolean(),
+  move: idSchema.nullable(),
+  step: z.int().nonnegative(),
+  progress: z.number().min(0).max(1),
+  returning: z.boolean(),
 });
 
 export type FrameActorMotion = z.infer<typeof frameActorMotionSchema>;
+
+/**
+ * The fields of FrameActorMotion that tell how far a move is (Story 4.9)
+ * and whether the actor walks back to where it stood (Story 4.12).
+ */
+type MoveProgressField = 'move' | 'step' | 'progress' | 'returning';
+
+/**
+ * FrameActorMotion as the stage passes it around inside itself (Stories
+ * 4.9, 4.12): the move's fields and `returning` may be left out, which
+ * means no move and not going back (null, 0, 0 and false). The stage
+ * always sends all four in a `frame`.
+ */
+export type ActorMotion = Omit<FrameActorMotion, MoveProgressField> &
+  Partial<Pick<FrameActorMotion, MoveProgressField>>;
 
 /**
  * One of this pack's actors in a `frame`: its state, after `fallback` (one

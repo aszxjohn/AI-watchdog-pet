@@ -449,6 +449,13 @@ export const WANDER_SPEED_DIP_PER_SECOND: Readonly<
 > = Object.freeze({ slow: 50, medium: 100, fast: 200 });
 
 /**
+ * How fast an actor that stays put walks straight back to where it stood
+ * once a move ends or stops (Story 4.12): DIP a second at 大小 1, times
+ * its 大小.
+ */
+export const MOVE_RETURN_SPEED_DIP_PER_SECOND = 300;
+
+/**
  * How long a wandering character stands between two walks (Story 4.1), by
  * its `wander.activity`: a time between `min` and `max` ms, drawn afresh
  * for each stop. The busier, the shorter.

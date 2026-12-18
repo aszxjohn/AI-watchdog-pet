@@ -770,7 +770,7 @@ So that 桌寵看起來是活的，又不會老是待在我不想要的地方。
 
 **Given** 某角色的遊走偏好 `enabled` 為關
 **When** world 推進
-**Then** 該角色不閒逛；招式照跑，跑完回到停留點（Story 4.9）
+**Then** 該角色不閒逛；招式照跑，跑完回到停留點（Story 4.9 招式、Story 4.12 回停留點）
 
 ### Story 4.2: 游標在角色上才接收滑鼠
 
@@ -990,44 +990,72 @@ So that 例如「坐下來工作」時角色不會一邊坐一邊被拖著走。
 
 ### Story 4.9: 招式：舞台照包宣告的節奏移動角色
 
+> 使用者 2026-12-17 決定拆成兩個：本 story 做「包叫一次就跑一次」；狀態自動循環（`stateMoves`）、停住的角色回停留點（`motion.returning`）移到 Story 4.12。
+
 As a 角色包作者,
-I want 把有節奏的移動（例如狙擊時的高速衝刺、變速、停頓）宣告成招式交給舞台執行,
+I want 把有節奏的移動（例如高速衝刺、變速、停頓）宣告成招式，由包叫舞台跑一次,
 So that 衝刺時受擊框、名牌與繪圖範圍跟著角色走、不會被畫框切掉，動畫也跟移動對得上。
 
 **Acceptance Criteria:**
 
-**Given** manifest 角色宣告 `moves`（招式 key → 段落清單；段落為 `hold` 或 `line`）與選填 `stateMoves`（狀態碼 → 招式 key）
+**Given** manifest 角色宣告 `moves`（招式 key → 段落清單；段落為 `hold` 或 `line`）
 **When** 安裝
-**Then** schema 驗證段數、速度、距離上限（shared 常數），超出拒絕並說明原因；沒有這兩個欄位的 v1.0 包照常安裝〔FR18、AD-27〕
+**Then** schema 驗證招式數、段數、每段時間、距離（一段最遠 1500）、速度（每秒 2000）上限（shared 常數，乘「大小」），超出拒絕並說明原因；沒有 `moves` 的包照常安裝；`stateMoves` 仍不接受（4.12）〔FR18、AD-27〕
 
-**Given** 角色進入有 `stateMoves` 的狀態，或包呼叫 `stage.move(actorId, key)`
+**Given** 包呼叫 `stage.move(actorId, key)`
 **When** world 推進
-**Then** world 依段落移動 actor 的世界位置，受擊框、名牌、`bounds`、發射起點都跟著走；狀態的招式在該狀態期間循環，包觸發的招式跑一次、跑完回到狀態的招式；`stage.move(actorId, null)` 停止；狀態改變時中斷
-**And** 每則 `frame` 的 `motion` 帶 `move`、`step`、`progress`（0～1）、`returning`、`moving`、`facing`、`held`，與 world 的位置一致
+**Then** world 依段落移動 actor 的世界位置，受擊框、名牌、`bounds`、發射起點都跟著走；招式跑一次，重複呼叫從頭再跑，`stage.move(actorId, null)` 停止
+**And** 每則 `frame` 的 `motion` 帶 `move`、`step`、`progress`（0～1）、`moving`、`facing`、`held`，與 world 的位置一致
 
 **Given** 角色在遊走中
 **When** 招式開始與結束
-**Then** 招式期間暫停遊走，結束後從新位置繼續遊走
+**Then** 招式期間暫停遊走，結束後先停一段時間，再從新位置繼續遊走
 
 **Given** 角色停留中（使用者設不遊走，或包 `hold(true)`）
-**When** 招式結束或被中斷
-**Then** world 以回位速度把角色帶回停留點，期間 `motion.returning` 為 `true`
+**When** 招式開始與結束
+**Then** 招式照跑；跑完留在新位置站著（回停留點在 Story 4.12 補上，作者文件註明）
 
 **Given** 某段 `line` 的終點會讓 `hitbox` 水平超出畫面
 **When** world 開始該段
-**Then** 把該段與之後各段的水平方向翻過來並改面向，下一則 `frame` 的 `facing` 反映；翻了仍放不下、或垂直超出時停在邊上
+**Then** 把該段與之後各段的水平方向翻過來並改面向，下一則 `frame` 的 `facing` 反映；翻了仍放不下就往空間大的那邊跑，仍超出或垂直超出時停在邊上
 
 **Given** 招式進行中角色被捏起來
 **When** `grab` 開始
-**Then** 招式立即中止；放開後照 Story 4.4 從放下處恢復；停留中的角色以放下處為新停留點
+**Then** 招式立即中止；放開後照 Story 4.4、4.8 恢復；捏著時呼叫 `stage.move` 沒有效果，放開後也不補跑
 
 **Given** 包對不屬於自己的 `actorId` 呼叫 `stage.move`，或 key 不在該角色的 `moves`
 **When** pack-host 驗證
 **Then** 整則丟棄並記錄 `packId`
 
 **Given** world 的單元測試（假時鐘）
-**When** 跑一個含 `hold` 與 `line`（各種 `easing`）的招式，涵蓋遊走、停留回位、邊界翻轉、捏起來中止
-**Then** 每個 tick 的世界位置與 `motion` 的 `step`／`progress` 一致；契約測試包加一個招式，端到端可看到角色移動
+**When** 跑一個含 `hold` 與 `line`（各種 `easing`）的招式，涵蓋遊走、邊界翻轉、捏起來中止
+**Then** 每個 tick 的世界位置與 `motion` 的 `step`／`progress` 一致；契約測試包加一個招式，端到端可看到招式從開始跑到結束
+
+### Story 4.12: 狀態自動循環與回停留點
+
+> 從 Story 4.9 拆出（使用者 2026-12-17），接在 4.9 後面做。
+
+As a 角色包作者,
+I want 角色進入某個狀態時自動一直重複招式，停住的角色跑完會回到原位,
+So that 「工作中」這類狀態不用包自己反覆呼叫，停住的角色也不會越跑越遠。
+
+**Acceptance Criteria:**
+
+**Given** manifest 角色宣告選填 `stateMoves`（狀態碼 → 招式 key）
+**When** 安裝
+**Then** 狀態不在 `states`、或招式不在 `moves` 就拒絕並說明原因
+
+**Given** 角色進入有 `stateMoves` 的狀態（看送給包的狀態，經過 `fallback` 對應）
+**When** world 推進
+**Then** 該狀態期間一直循環；狀態改變時中斷，新狀態有招式就接著跑；`stage.move` 的招式優先，跑完回到狀態的招式；`stage.move(actorId, null)` 停掉狀態的招式後，這個狀態期間不再跑
+
+**Given** 角色停留中（使用者設不遊走，或包 `hold(true)`）
+**When** 招式跑完或被中斷
+**Then** world 以回位速度把角色帶回停留點，期間 `motion.returning` 為 `true`：轉身走回去，到了再轉回原來的方向；循環的招式每跑完一圈就回原位，再跑下一圈
+
+**Given** 狀態的招式跑到一半角色被捏起來
+**When** 放下
+**Then** 先停一下（照 Story 4.4 放下的停頓），再從頭循環；停留中的角色以放下處為新停留點
 
 ## Epic 5: 調整角色與預覽
 

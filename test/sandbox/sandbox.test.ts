@@ -540,6 +540,7 @@ type TestStage = Record<string, unknown> & {
   fire(actorId: unknown, shot: unknown): void;
   hold(actorId: unknown, on: unknown): void;
   face(actorId: unknown, direction: unknown): void;
+  move(actorId: unknown, key: unknown): void;
   interact(actorId: unknown, action: unknown): void;
 };
 
@@ -624,6 +625,7 @@ describe('the Worker bootstrap: stage', () => {
       'fire',
       'hold',
       'face',
+      'move',
       'interact',
     ]);
     expect(typeof stage.canvas).toBe('function');
@@ -631,7 +633,7 @@ describe('the Worker bootstrap: stage', () => {
     expect(Object.isFrozen(stage)).toBe(true);
   });
 
-  it('log, fire, hold and face each send one stage.* call as the pack made it; of its shot fire takes from, object, angle and target alone', () => {
+  it('log, fire, hold, face and move each send one stage.* call as the pack made it; of its shot fire takes from, object, angle and target alone', () => {
     const posted: StageCallMessage[] = [];
     const stage = stageWith((call) => posted.push(call));
 
@@ -645,6 +647,8 @@ describe('the Worker bootstrap: stage', () => {
     });
     stage.hold('a1', true);
     stage.face('a1', 'left');
+    stage.move('a1', 'dash');
+    stage.move('a1', null);
 
     expect(posted).toStrictEqual([
       { type: 'stage.log', text: 'hi 2' },
@@ -658,6 +662,8 @@ describe('the Worker bootstrap: stage', () => {
       },
       { type: 'stage.hold', actorId: 'a1', on: true },
       { type: 'stage.face', actorId: 'a1', direction: 'left' },
+      { type: 'stage.move', actorId: 'a1', move: 'dash' },
+      { type: 'stage.move', actorId: 'a1', move: null },
     ]);
   });
 

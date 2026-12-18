@@ -25,6 +25,9 @@ import type { IpcError, IpcResult } from '../shared/ipc';
 import {
   type ApiIncompatibilityReason,
   formatApiVersion,
+  MOVE_DISTANCE_MAX,
+  MOVE_SPEED_MAX,
+  MOVES_MAX,
   PACK_API_VERSION,
   type PackApiIssueRule,
   SCALE_GRID,
@@ -82,6 +85,12 @@ export const ISSUE_RULE_TEXTS: Readonly<Record<PackApiIssueRule, string>> =
     'duplicate-actor-id': 'actor id 重複了',
     'duplicate-emitter-id': '粒子發射器的 id 重複了',
     'bitmap-image-not-object': 'bitmap 的 image 必須是物件',
+    'too-many-moves': `一個角色最多 ${MOVES_MAX} 個招式，這個角色的招式太多了`,
+    'move-too-far': `招式的一段 line 最遠 ${MOVE_DISTANCE_MAX} 基準像素（dx、dy 合起來的距離，還沒乘上「大小」），這一段太遠了`,
+    'move-too-fast': `招式的一段 line 平均每秒最多 ${MOVE_SPEED_MAX} 基準像素（距離除以 duration，還沒乘上「大小」），這一段太快了`,
+    'state-move-not-in-states':
+      'stateMoves 只能替 states 裡的狀態指定招式，這個狀態不在 states 裡',
+    'missing-state-move': 'stateMoves 指定的招式不是這個角色 moves 裡的 key',
   });
 
 /**

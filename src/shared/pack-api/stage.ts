@@ -1,4 +1,5 @@
 import { z } from '../zod-setup';
+import { idSchema } from './common';
 import { localPointSchema } from './manifest';
 import { actorIdSchema, INTERACT_KINDS, type InteractKind } from './messages';
 
@@ -10,8 +11,9 @@ import { actorIdSchema, INTERACT_KINDS, type InteractKind } from './messages';
  * sandbox and send nothing.
  *
  * The stage drops a whole call whose `actorId` is not one of the pack's
- * actors. `fire`, `hold` and `face` act on the world (overlay/world,
- * Stories 4.6 and 4.8); `interact` sends `interact` events (Story 4.11).
+ * actors. `fire`, `hold`, `face` and `move` act on the world
+ * (overlay/world, Stories 4.6, 4.8 and 4.9); `interact` sends `interact`
+ * events (Story 4.11).
  */
 
 /** `stage.log(…)`: one line for the run log; the stage adds the pack id. */
@@ -62,12 +64,27 @@ export const FACE_DIRECTIONS = ['left', 'right'] as const;
  * `stage.face(actorId, direction)`: the actor turns to face `direction`,
  * stopping first if it is walking (about straight up or down too); nothing
  * when it faces that way already, nor while the user holds it or has its
- * wandering off, or the stage has no place for it yet.
+ * wandering off, or the stage has no place for it yet, nor while it runs a
+ * move (Story 4.9: the move decides which way it faces).
  */
 export const stageFaceCallSchema = z.strictObject({
   type: z.literal('stage.face'),
   actorId: actorIdSchema,
   direction: z.enum(FACE_DIRECTIONS),
+});
+
+/**
+ * `stage.move(actorId, move)` (Story 4.9): the stage runs the move `move`
+ * names in the actor's character's `moves` once, from where the actor is,
+ * starting at the next tick; one running already stops for it. `null`
+ * stops the one running (nothing when none is). The stage drops a whole
+ * call naming a move the character does not declare, and does nothing
+ * while the user holds the actor (nor makes up for it later).
+ */
+export const stageMoveCallSchema = z.strictObject({
+  type: z.literal('stage.move'),
+  actorId: actorIdSchema,
+  move: idSchema.nullable(),
 });
 
 /**
@@ -104,6 +121,7 @@ export const STAGE_CALL_TYPES = [
   'stage.fire',
   'stage.hold',
   'stage.face',
+  'stage.move',
   'stage.interact',
 ] as const;
 
@@ -113,6 +131,7 @@ export const stageCallSchema = z.discriminatedUnion('type', [
   stageFireCallSchema,
   stageHoldCallSchema,
   stageFaceCallSchema,
+  stageMoveCallSchema,
   stageInteractCallSchema,
 ]);
 

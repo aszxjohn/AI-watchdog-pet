@@ -7,7 +7,8 @@
  * actors' hitboxes and `near` boxes × 大小, mirrored as they face;
  * `stage.fire` (Story 4.6): where it is fired from and at, with what, and
  * the `hit` events each tick adds after those; the packs' `hold` and
- * `face` calls, and a pack's sandbox gone (Story 4.8); `stage.interact`
+ * `face` calls, and a pack's sandbox gone (Story 4.8); the state and the
+ * state's move each member is stepped with (Story 4.12); `stage.interact`
  * (Story 4.11): which targets it reaches, on which side, and the next tick
  * adding its `interact` events after the `hit` ones.
  */
@@ -24,11 +25,12 @@ import { createWanderStage } from '../../src/overlay/world/wander-stage';
 import type { WorldPoint } from '../../src/overlay/world/layout';
 import type { WorldTick } from '../../src/overlay/world/world';
 import {
+  type ActorMotion,
   FIXED_PARAM_DEFAULTS,
-  type FrameActorMotion,
   type FrameEvent,
   type LocalBox,
   manifestSchema,
+  moveOf,
   type StageCall,
 } from '../../src/shared/pack-api';
 import type { StagePack } from '../../src/shared/packs';
@@ -163,16 +165,18 @@ function setup(
     throws?: boolean;
     look?: PackLook;
     random?: () => number;
+    /** The packs in trouble (pack-host's troubled()); none by default. */
+    troubled?: ReadonlySet<string>;
   } = {},
 ) {
   const calls: string[] = [];
   const steps: Step[] = [];
   const ticks: WorldTick[] = [];
   const positionsAt: number[] = [];
-  /** What the wanderer's `hold` and `face` got, in order. */
+  /** What the wanderer's `hold`, `face` and `move` got, in order. */
   const told: unknown[][] = [];
   const placed = new Map<string, WorldPoint>([['a1', { x: 300, y: 700 }]]);
-  const motions = new Map<string, FrameActorMotion>([
+  const motions = new Map<string, ActorMotion>([
     ['a1', { moving: true, facing: 'right', held: false }],
   ]);
   const wanderer: Wanderer = {
@@ -197,6 +201,12 @@ function setup(
     face: (...args) => {
       told.push(['face', ...args]);
     },
+    move: (...args) => {
+      told.push(['move', ...args]);
+    },
+    stop: (...args) => {
+      told.push(['stop', ...args]);
+    },
   };
   let view = 'view' in options ? options.view : viewOf();
   let holding: string | undefined;
@@ -210,6 +220,7 @@ function setup(
         calls.push('tick');
         ticks.push(tick);
       },
+      troubled: (packId) => options.troubled?.has(packId) === true,
     },
     view: () => view,
     look: (packId) => (packId === ALPHA ? (options.look ?? LOOK) : undefined),
@@ -453,7 +464,7 @@ describe('I/O matrix', () => {
     const ticks: WorldTick[] = [];
     const stage = createWanderStage({
       wanderer,
-      packHost: { tick: (tick) => ticks.push(tick) },
+      packHost: { tick: (tick) => ticks.push(tick), troubled: () => false },
       view: () => viewOf(),
       look: (packId) => (packId === ALPHA ? lookWith('1.0', NEAR) : undefined),
       time: () => 0,
@@ -903,17 +914,156 @@ describe('I/O matrix', () => {
     ]);
   });
 
-  it('沙盒沒了: every actor of that pack on stage is on hold no longer, and no other pack’s; nothing with no StageView yet', () => {
+  it('沙盒沒了: every actor of that pack on stage is on hold no longer and has its move stopped by the stage (Stories 4.9, 4.12), and no other pack’s; nothing with no StageView yet', () => {
     const t = setup();
     t.stage.onSandboxGone(ALPHA);
     expect(t.told).toStrictEqual([
       ['hold', 'a1', false],
+      ['stop', 'a1'],
       ['hold', 'a2', false],
+      ['stop', 'a2'],
     ]);
 
     const early = setup({ view: undefined });
     early.stage.onSandboxGone(ALPHA);
     expect(early.told).toStrictEqual([]);
+  });
+});
+
+// Story 4.9: the pack host's stage.move.
+describe('I/O matrix', () => {
+  /** The contract pack's `probe-one` `dash` (test/packs/contract-pack). */
+  const DASH = moveOf(
+    LOOK.manifest.characters.find(({ id }) => id === 'probe-one') ?? {},
+    'dash',
+  );
+
+  function move(actorId: string, key: string | null): StageCall {
+    return { type: 'stage.move', actorId, move: key };
+  }
+
+  it('包觸發: a key goes to the wanderer with the segments its actor’s character declares for it; null as it is', () => {
+    expect(DASH?.length).toBeGreaterThan(1);
+    const t = setup();
+
+    t.stage.onCall(ALPHA, move('a1', 'dash'));
+    t.stage.onCall(ALPHA, move('a2', null));
+
+    expect(t.told).toStrictEqual([
+      ['move', 'a1', { key: 'dash', segments: DASH }],
+      ['move', 'a2', null],
+    ]);
+  });
+
+  it('不認得的招式: nothing for a key its character does not declare (an inherited name too), an actor not placed or not of the pack that calls, or with no StageView', () => {
+    const t = setup();
+    t.stage.onCall(ALPHA, move('a1', 'spin'));
+    t.stage.onCall(ALPHA, move('a1', 'constructor'));
+    t.stage.onCall(ALPHA, move('x1', 'dash'));
+    t.stage.onCall('missing-pack', move('a1', 'dash'));
+    expect(t.told).toStrictEqual([]);
+
+    const none = setup({ view: undefined });
+    none.stage.onCall(ALPHA, move('a1', 'dash'));
+    expect(none.told).toStrictEqual([]);
+  });
+});
+
+// Story 4.12: each member's state and its state's move.
+describe('I/O matrix', () => {
+  /** The contract pack with `probe-one` declaring `stateMoves`. */
+  function lookStateMoves(stateMoves: Record<string, string>): PackLook {
+    const manifest = contractManifest();
+    const [probeOne, ...others] = manifest['characters'] as Record<
+      string,
+      unknown
+    >[];
+    return packLook(
+      ALPHA,
+      '1.0.0',
+      manifestSchema.parse({
+        ...manifest,
+        id: ALPHA,
+        characters: [{ ...probeOne, stateMoves }, ...others],
+      }),
+      {},
+    );
+  }
+
+  const STATE_LOOK = lookStateMoves({ thinking: 'dash', waiting: 'dash' });
+  const DASH = moveOf(
+    STATE_LOOK.manifest.characters.find(({ id }) => id === 'probe-one') ?? {},
+    'dash',
+  );
+
+  /** viewOf() with a1 `done` (sent as `waiting`), a2 `working`. */
+  function stateView(): View {
+    return {
+      ...viewOf(),
+      actors: [
+        actor('a1', `${ALPHA}/probe-one`, 'done'),
+        actor('a2', `${ALPHA}/probe-one`, 'working'),
+        actor('x1', 'missing-pack/probe-one'),
+      ],
+    };
+  }
+
+  function stepped(t: ReturnType<typeof setup>) {
+    return t.steps[0]?.members.map(({ key, state, stateMove }) => ({
+      key,
+      state,
+      stateMove,
+    }));
+  }
+
+  it('狀態循環: each member is stepped with the state its pack is sent (after fallback) and the move its stateMoves names for that state, with its segments; null for a state with none', () => {
+    expect(DASH?.length).toBeGreaterThan(1);
+    const t = setup({ view: stateView(), look: STATE_LOOK });
+
+    t.stage.onTick({ t: 0, events: [] });
+
+    expect(stepped(t)).toStrictEqual([
+      {
+        key: 'a1',
+        state: 'waiting',
+        stateMove: { key: 'dash', segments: DASH },
+      },
+      { key: 'a2', state: 'working', stateMove: null },
+    ]);
+  });
+
+  it('包出問題: while its pack is in trouble a member has no state’s move, its state all the same', () => {
+    const t = setup({
+      view: stateView(),
+      look: STATE_LOOK,
+      troubled: new Set([ALPHA]),
+    });
+
+    t.stage.onTick({ t: 0, events: [] });
+
+    expect(stepped(t)).toStrictEqual([
+      { key: 'a1', state: 'waiting', stateMove: null },
+      { key: 'a2', state: 'working', stateMove: null },
+    ]);
+  });
+
+  it('狀態循環: with the real wanderer, an actor in a state its stateMoves names runs that move from the next tick with no stage.move', () => {
+    const wanderer = createWanderer({ random: () => 0.5 });
+    const stage = createWanderStage({
+      wanderer,
+      packHost: { tick: () => {}, troubled: () => false },
+      view: () => stateView(),
+      look: (packId) => (packId === ALPHA ? STATE_LOOK : undefined),
+      time: () => 0,
+      held: () => undefined,
+      imageReady: () => true,
+    });
+
+    stage.onTick({ t: 0, events: [] });
+    stage.onTick({ t: 50, events: [] });
+
+    expect(wanderer.motion('a1')?.move).toBe('dash');
+    expect(wanderer.motion('a2')?.move ?? null).toBeNull();
   });
 });
 

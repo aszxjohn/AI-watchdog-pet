@@ -194,7 +194,16 @@ function play({
       actors: buddies.map(({ actorId }) => ({
         actorId,
         state: now,
-        motion: { moving: false, facing: 'left', held: false, ...motion },
+        motion: {
+          moving: false,
+          facing: 'left',
+          held: false,
+          move: null,
+          step: 0,
+          progress: 0,
+          returning: false,
+          ...motion,
+        },
       })),
       events: [],
     });

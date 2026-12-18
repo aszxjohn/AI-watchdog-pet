@@ -16,7 +16,7 @@ import {
   type PackTickInput,
 } from '../../src/overlay/pack-host/stage-messages';
 import {
-  type FrameActorMotion,
+  type ActorMotion,
   type FrameEvent,
   manifestSchema,
   type PackCharacter,
@@ -71,7 +71,7 @@ function actor(
 }
 
 /** What the stage says of every actor unless a case says otherwise. */
-const WALKING_RIGHT: FrameActorMotion = {
+const WALKING_RIGHT: ActorMotion = {
   moving: true,
   facing: 'right',
   held: false,
@@ -737,7 +737,7 @@ describe('I/O matrix', () => {
 // Story 4.1: a frame actor's motion, API 1.1.
 describe('I/O matrix', () => {
   it('1.1 包往右走: a pack declaring 1.1 gets each own actor’s motion in every frame, as the stage has it this tick (walking right: moving, right), standing and facing left for one it has no place for yet; init and spawn carry none; a 1.0 pack gets none', () => {
-    const motions = new Map<string, FrameActorMotion>([['a1', WALKING_RIGHT]]);
+    const motions = new Map<string, ActorMotion>([['a1', WALKING_RIGHT]]);
     const motion = (actorId: string) => motions.get(actorId);
     const state = newPackStageState();
     const one = [actor('a1', `${PACK}/probe-one`)];
@@ -812,7 +812,7 @@ describe('I/O matrix', () => {
   };
 
   it('捏起來: a pack declaring 1.1 gets each own actor’s motion with held as the stage has it this tick (held: not moving, its facing kept), not held for one it has no place for; the grab event in its next frame after enter and leave, for any pack’s actor', () => {
-    const motions = new Map<string, FrameActorMotion>([
+    const motions = new Map<string, ActorMotion>([
       ['a1', { moving: false, facing: 'right', held: true }],
     ]);
     const motion = (actorId: string) => motions.get(actorId);
@@ -845,12 +845,28 @@ describe('I/O matrix', () => {
         {
           actorId: 'a1',
           state: 'working',
-          motion: { moving: false, facing: 'right', held: true },
+          motion: {
+            moving: false,
+            facing: 'right',
+            held: true,
+            move: null,
+            step: 0,
+            progress: 0,
+            returning: false,
+          },
         },
         {
           actorId: 'a2',
           state: 'working',
-          motion: { moving: false, facing: 'left', held: false },
+          motion: {
+            moving: false,
+            facing: 'left',
+            held: false,
+            move: null,
+            step: 0,
+            progress: 0,
+            returning: false,
+          },
         },
       ],
       events,
@@ -1120,5 +1136,92 @@ describe('I/O matrix', () => {
         }
       }
     }
+  });
+});
+
+// Story 4.9: a move's fields in a frame actor's motion.
+describe('I/O matrix', () => {
+  it('包觸發: a pack declaring 1.1 gets the move, step and progress the stage has for its actor this tick, as they are; null, 0 and 0 when the stage leaves them out', () => {
+    const motions = new Map<string, ActorMotion>([
+      [
+        'a1',
+        {
+          moving: true,
+          facing: 'left',
+          held: false,
+          move: 'dash',
+          step: 1,
+          progress: 0.25,
+        },
+      ],
+      ['a2', WALKING_RIGHT],
+    ]);
+    const state = newPackStageState();
+
+    const sent = tick(
+      state,
+      input(
+        [actor('a1', `${PACK}/probe-one`), actor('a2', `${PACK}/probe-one`)],
+        { apiVersion: '1.1', motion: (actorId) => motions.get(actorId) },
+      ),
+    );
+
+    expect(sent.at(-1)).toMatchObject({
+      type: 'frame',
+      actors: [
+        {
+          actorId: 'a1',
+          motion: {
+            moving: true,
+            facing: 'left',
+            held: false,
+            move: 'dash',
+            step: 1,
+            progress: 0.25,
+          },
+        },
+        {
+          actorId: 'a2',
+          motion: {
+            moving: true,
+            facing: 'right',
+            held: false,
+            move: null,
+            step: 0,
+            progress: 0,
+          },
+        },
+      ],
+    });
+  });
+});
+
+// Story 4.12: going back to where an actor stays.
+describe('I/O matrix', () => {
+  it('停留回位: a pack declaring 1.1 gets returning as the stage has it for its actor this tick; false when the stage leaves it out', () => {
+    const motions = new Map<string, ActorMotion>([
+      ['a1', { moving: true, facing: 'right', held: false, returning: true }],
+      ['a2', WALKING_RIGHT],
+    ]);
+    const state = newPackStageState();
+
+    const sent = tick(
+      state,
+      input(
+        [actor('a1', `${PACK}/probe-one`), actor('a2', `${PACK}/probe-one`)],
+        { apiVersion: '1.1', motion: (actorId) => motions.get(actorId) },
+      ),
+    );
+
+    expect(sent.at(-1)).toMatchObject({
+      type: 'frame',
+      actors: [
+        {
+          actorId: 'a1',
+          motion: { moving: true, move: null, returning: true },
+        },
+        { actorId: 'a2', motion: { returning: false } },
+      ],
+    });
   });
 });
