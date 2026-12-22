@@ -1,0 +1,9 @@
+#!/bin/sh
+# Cancels the commit when the staged changes add a secret, this machine's home
+# path, or a name on the local list. See scripts/scan-sensitive.mjs.
+# Enable once per clone: git config core.hooksPath .githooks
+if ! command -v node >/dev/null 2>&1; then
+  echo '[掃描] 找不到 node,無法掃描,commit 已取消。' >&2
+  exit 1
+fi
+exec node "$(git rev-parse --show-toplevel)/scripts/scan-sensitive.mjs" --staged

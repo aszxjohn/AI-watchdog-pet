@@ -33,6 +33,18 @@
 | Phase 6 逐條簽收 | 每條需求附證據 | 每條都有證據 |
 | Phase 7 交付 | commit、確認 CI | CI 全綠 |
 
+### commit 前掃描
+
+這是公開 repo，commit 前會掃描這次新增的內容，有金鑰、密碼、本機的個人路徑或名稱清單裡的字就取消 commit。clone 之後執行一次才會生效：
+
+```bash
+git config core.hooksPath .githooks
+```
+
+- 名稱清單在 `.git/info/sensitive-names.txt`，一行一個，只存在本機。
+- 確定是假資料時，在那一行加上 `scan-allow: 原因`。
+- 掃描整個 repo：`node scripts/scan-sensitive.mjs --all`。
+
 ### 目錄
 
 | 路徑 | 內容 |

@@ -17,6 +17,7 @@ Covers src/, the non-test helpers under test/, and scripts/. Grep this file befo
 - `scripts/lint.mjs` — `npm run lint` / `npm run lint:fix`, on macOS and Windows alike.
 - `scripts/resolve-bin.mjs` — exports: resolveBin
 - `scripts/sandbox-plugin.ts` — The sandbox document's build (AD-7, Story 3.5): a plugin of the main process's Vite build (vite.main.config.mts), so `npm start` and the packaged app both get … — exports: SandboxBuild, buildSandboxDocument, sandboxDocumentPlugin
+- `scripts/scan-sensitive.mjs` — Looks for content that must not reach this public repo: secrets, the home path of whoever runs it, and the names on a local list. — exports: parseNames, findSensitive, addedLines
 
 ## src
 
