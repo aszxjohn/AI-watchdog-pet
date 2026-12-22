@@ -480,6 +480,7 @@ zip -r -X contract-pack.awpet contract-pack -x '*.DS_Store'
     - 包在中途才開始時（沙盒重建後也是），`init` 送出時已經靠近或碰到的配對不會補 `begin`，`init` 也不會列出來，包無從得知。這些配對之後可能只收到 `end`，要等分開再靠近才有新的 `begin`。包沒有己方 actor 的期間收不到事件，也會這樣漏掉。
     - 狀態請依（`actorId`、`otherActorId`、`kind`）各自記。一隻角色可以同時靠近好幾隻，而且同一則 `frame` 裡，對 B 的 `begin` 可能排在對 C 的 `end` 前面；只記一個「目前對象」的話，收到 C 的 `end` 會把 B 清掉。沒記過的 `end` 直接忽略。
     - 事件只帶兩個 `actorId`，不帶座標、距離，也不帶對方是哪一包、哪個角色。宣告 1.0 的包收不到 `proximity`，它的角色一樣會被算進去。
+    - 想讓同包的角色互相反應，就檢查 `actorId`、`otherActorId` 是不是都是己方的 actor。範例包的 `entry.js` 有寫法（兩隻靠近時各跳一下）；範例包宣告的是 1.0，要改成 1.1 並替角色加上 `near` 才會觸發。
   - `hit`（1.1）：`{ type: 'hit', actorId, byActorId, projectile }`，代表 `byActorId` 用 `stage.fire`（8.2）丟出的東西打中了 `actorId`。`projectile` 是打中當下畫的樣子：`custom` 是發射那包自己的圖，`generic` 是舞台的通用物件。
     - 一次打中一則；沒打中就沒有事件。什麼情況算打中見 8.2。
     - 任何兩隻角色都算，同包的也算；送給所有有 actor 而且宣告 API 1.1 以上的包，被打中的與發射的那包也都會收到。在下一則 `frame` 送達，排在同一個 tick 的 `enter`、`leave`、`grab`、`proximity` 之後；同一個 tick 打中好幾次時，照發射的先後排。

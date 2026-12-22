@@ -4,7 +4,9 @@
  * scripts/e2e-build.mjs) launched by Playwright's `_electron` with a
  * temporary HOME and userData. A synthetic Claude Code session in that
  * HOME gets a character of the stage probe pack: the contract test pack
- * under another id, its entry wrapped so that the first message of each
+ * under another id and declaring API 1.1, its entry wrapped so that each
+ * `state-broadcast` event it gets (Story 4.10's, checked here in the real
+ * sandbox by Story 4.7) and the first message of each
  * type it gets is written back with `stage.log`, and so is its own
  * actor's state in a `frame` whenever it differs from the one before, as
  * `awp-stage state <state>` (no other change: what it draws is the
@@ -76,6 +78,9 @@ const TELL_PREFIX = 'awp-stage ';
 /** What starts the probe's `stage.log` line of its actor's state. */
 const STATE_PREFIX = `${TELL_PREFIX}state `;
 
+/** What starts the probe's `stage.log` line of each state-broadcast event. */
+const BROADCAST_PREFIX = `${TELL_PREFIX}broadcast `;
+
 /** How long the probe's sandbox may take to be ready once launched. */
 const READY_TIMEOUT_MS = 90_000;
 
@@ -120,13 +125,15 @@ const MANIFEST = manifestSchema.parse({
   ...contractManifest(),
   id: STAGE_PACK_ID,
   name: 'Stage probe',
+  apiVersion: '1.1',
 });
 
 /**
  * The probe's entry: the contract pack's factory, called with `stage`,
  * inside a factory that writes the first message of each type back with
  * `stage.log` as `awp-stage <type> <JSON>` (non-ASCII written as `\uXXXX`),
- * and, at a `frame` whose own actor's state differs from the one in the
+ * writes each `state-broadcast` event of a `frame` as `awp-stage broadcast
+ * <JSON>` (ASCII: an actor id and a state code), and, at a `frame` whose own actor's state differs from the one in the
  * `frame` before (any, at the first), writes `awp-stage state <state>`
  * (ASCII: a state code), then hands the message on.
  */
@@ -162,6 +169,11 @@ ${contract}
     params: pass('params'),
     meta: pass('meta'),
     frame: function (message) {
+      message.events.forEach(function (event) {
+        if (event.type === 'state-broadcast') {
+          stage.log(${JSON.stringify(BROADCAST_PREFIX)} + JSON.stringify(event));
+        }
+      });
       var own = message.actors[0];
       if (own !== undefined && own.state !== lastState) {
         lastState = own.state;
@@ -317,6 +329,16 @@ async function lastStateAt(state: string): Promise<number> {
   return last?.at ?? Number.NEGATIVE_INFINITY;
 }
 
+/** The state-broadcast events the probe wrote back, whole, in order. */
+function broadcasts(): unknown[] {
+  const prefix = `pack ${STAGE_PACK_ID}: stage.log: ${BROADCAST_PREFIX}`;
+  return readRunLog(dirs.logs).flatMap((line) =>
+    line.category === 'packs' && line.message.startsWith(prefix)
+      ? [JSON.parse(line.message.slice(prefix.length)) as unknown]
+      : [],
+  );
+}
+
 /** A run log line of main/windows starting with `message`. */
 function windowsLine(message: string): (line: RunLogLine) => boolean {
   return (line) =>
@@ -417,14 +439,13 @@ test.describe('I/O matrix', () => {
     ).toStrictEqual([]);
   });
 
-  test('隱私: what the probe got has no session key, source, confidence, fixed parameter or motion', async () => {
+  test('隱私: what the probe got has no session key, source, confidence or fixed parameter', async () => {
     const messages = [await told('init'), await told('frame')];
     const keys = new Set(messages.flatMap(keysIn));
     for (const key of [
       'sessionKey',
       'source',
       'confidence',
-      'motion',
       'fixed',
       'scale',
       'inPool',
@@ -515,7 +536,7 @@ test.describe('I/O matrix', () => {
     ).toStrictEqual([]);
   });
 
-  test('過場: a turn ended is done for 5 seconds, then waiting: StageView has done before T + 5000 and first has waiting no earlier than T + 5000 (T: just before the answer was appended); the probe (probe-one maps done to waiting) gets thinking, then waiting, never done; one actor drawn all along, never the placeholder', async () => {
+  test('過場: a turn ended is done for 5 seconds, then waiting: StageView has done before T + 5000 and first has waiting no earlier than T + 5000 (T: just before the answer was appended); the probe (probe-one maps done to waiting) gets thinking, then waiting, never done, while its state-broadcast events (API 1.1) say done, then waiting, with nothing but type, actorId and state; one actor drawn all along, never the placeholder', async () => {
     // The previous turn's end has reached the probe, as waiting.
     const since = await lastStateAt('waiting');
     /** What was drawn each time the state was read. */
@@ -534,6 +555,9 @@ test.describe('I/O matrix', () => {
       .toBe('thinking');
     // The probe has had a frame with thinking before the turn ends.
     await lastStateAt('thinking');
+    // The events up to that frame are written before its state line.
+    const broadcastsBefore = broadcasts().length;
+    const actorId = (await panelsSnapshot()).view.actors[0]?.actorId;
 
     const answeredAt = Date.now();
     appendClaudeRecord(dirs.home, session, 'answer');
@@ -577,6 +601,13 @@ test.describe('I/O matrix', () => {
     await expect
       .poll(() => probeStates(since).map((line) => line.state))
       .toStrictEqual(['thinking', 'waiting']);
+    // The real states, not mapped through probe-one's fallback.
+    await expect
+      .poll(() => broadcasts().slice(broadcastsBefore))
+      .toStrictEqual([
+        { type: 'state-broadcast', actorId, state: 'done' },
+        { type: 'state-broadcast', actorId, state: 'waiting' },
+      ]);
   });
 
   test('佔位: an API error while thinking (its sparkle drawn) is error, which probe-one neither draws nor maps: drawn as the stage’s placeholder, at once without the sparkle or any sprite, one actor that takes the mouse; the probe still gets error itself; the placeholder’s opacity rises and falls; with the WebGL context lost it is not drawn (no opacity), and once restored it is drawn and takes the mouse again, the overlay logging no error', async () => {

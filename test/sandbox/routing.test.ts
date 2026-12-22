@@ -29,6 +29,7 @@ import {
 } from '../../src/sandbox/worker-bootstrap';
 import {
   drawMessageSchema,
+  manifestSchema,
   type StageMessage,
 } from '../../src/shared/pack-api';
 import { DRAW_MAX_BYTES, DRAW_MAX_COMMANDS } from '../../src/shared/constants';
@@ -38,6 +39,7 @@ import {
   sandboxPingMessage,
   sandboxReportSchema,
 } from '../../src/shared/sandbox';
+import { contractManifest } from '../helpers/awpet';
 import {
   FakeImageBitmap,
   fakeOffscreenCanvas,
@@ -467,6 +469,149 @@ describe('I/O matrix', () => {
         },
       },
     ]);
+  });
+
+  // Story 4.7: the contract test pack's own same-pack reaction.
+  /** A frame at `t` of a1 and a2 (both working) with `events`. */
+  function pairFrame(
+    seq: number,
+    t: number,
+    events: readonly unknown[] = [],
+  ): StageMessage {
+    return { ...frame(seq, ['a1', 'a2']), t, events } as StageMessage;
+  }
+
+  /** a1 near a2, begun: both are this pack's (b1 is another's). */
+  const NEAR_BEGIN = {
+    type: 'proximity',
+    actorId: 'a1',
+    otherActorId: 'a2',
+    phase: 'begin',
+    kind: 'near',
+  };
+
+  /**
+   * The draws the contract test pack answers `frames` with after INIT
+   * and SPAWN, parsed; and the draws it answers the same frames with,
+   * their events left out (its usual look at those times).
+   */
+  function drawsOf(frames: readonly StageMessage[]) {
+    const answer = (messages: readonly StageMessage[]) => {
+      const ownActors: OwnActors = new Map();
+      return route(
+        contractHandlers(ownActors),
+        [INIT, SPAWN, ...messages],
+        ownActors,
+      ).replies.map((reply) => drawMessageSchema.parse(reply).actors);
+    };
+    return {
+      draws: answer(frames),
+      usual: answer(
+        frames.map((message) => ({ ...message, events: [] }) as StageMessage),
+      ),
+    };
+  }
+
+  function pairReact(commands: readonly unknown[] | undefined) {
+    return (commands ?? []).filter(
+      (command) =>
+        (command as { emitterId?: unknown }).emitterId === 'pair-react',
+    );
+  }
+
+  function spriteY(commands: readonly unknown[] | undefined): number {
+    // NaN (no such command) fails every comparison made with it.
+    return (commands?.[0] as { y: number } | undefined)?.y ?? Number.NaN;
+  }
+
+  it('同包靠近: a near begin between two of its own actors makes both react from that frame: pair-react sparkles at the top of each, and each sprite goes up and comes down by half a sine wave, all within its bounds', () => {
+    const { draws, usual } = drawsOf([
+      pairFrame(0, 0),
+      pairFrame(1, 100, [NEAR_BEGIN]),
+      pairFrame(2, 350),
+      pairFrame(3, 600),
+    ]);
+
+    // Before it: the usual look.
+    expect(draws[0]).toStrictEqual(usual[0]);
+    for (const [actorId, characterId] of [
+      ['a1', 'probe-one'],
+      ['a2', 'probe-two'],
+    ] as const) {
+      const boundsTop =
+        manifestSchema
+          .parse(contractManifest())
+          .characters.find((each) => each.id === characterId)?.bounds.y ??
+        Number.NaN;
+      for (const [index, progress] of [
+        [1, 0],
+        [2, 0.25],
+        [3, 0.5],
+      ] as const) {
+        const commands = draws[index]?.[actorId];
+        const usualY = spriteY(usual[index]?.[actorId]);
+        expect(pairReact(commands)).toStrictEqual([
+          {
+            type: 'particles',
+            emitterId: 'pair-react',
+            preset: 'sparkle',
+            x: 0,
+            y: usualY,
+          },
+        ]);
+        // The jump: 12 base pixels up at its top, half a second in.
+        expect(spriteY(commands)).toBeCloseTo(
+          usualY - 12 * Math.sin(progress * Math.PI),
+        );
+        // The stage cuts off what is drawn above bounds.
+        expect(spriteY(commands)).toBeGreaterThanOrEqual(boundsTop);
+      }
+    }
+  });
+
+  it("別包靠近: a near begin with another pack's actor (either way round), or a touch or a near end between its own, makes neither react: its usual draws", () => {
+    const events = [
+      { ...NEAR_BEGIN, otherActorId: 'b1' },
+      { ...NEAR_BEGIN, actorId: 'b1', otherActorId: 'a2' },
+      { ...NEAR_BEGIN, kind: 'touch' },
+      { ...NEAR_BEGIN, phase: 'end' },
+    ];
+    const { draws, usual } = drawsOf([
+      pairFrame(0, 0, events),
+      pairFrame(1, 500),
+    ]);
+
+    expect(draws).toStrictEqual(usual);
+    expect(pairReact(draws[1]?.a1)).toStrictEqual([]);
+  });
+
+  it('反應結束: the reaction lasts 1000 ms of frame.t: at 999 ms it still sparkles; from 1000 ms on both are drawn as usual', () => {
+    const { draws, usual } = drawsOf([
+      pairFrame(0, 100, [NEAR_BEGIN]),
+      pairFrame(1, 1099),
+      pairFrame(2, 1100),
+      pairFrame(3, 1500),
+    ]);
+
+    expect(pairReact(draws[1]?.a1)).toHaveLength(1);
+    expect(pairReact(draws[1]?.a2)).toHaveLength(1);
+    expect(draws.slice(2)).toStrictEqual(usual.slice(2));
+  });
+
+  it('再次靠近: another near begin starts both over, while they react and after they have ended', () => {
+    const { draws, usual } = drawsOf([
+      pairFrame(0, 0, [NEAR_BEGIN]),
+      pairFrame(1, 600, [NEAR_BEGIN]),
+      pairFrame(2, 1500),
+      pairFrame(3, 1600),
+      pairFrame(4, 3000, [NEAR_BEGIN]),
+    ]);
+
+    for (const actorId of ['a1', 'a2']) {
+      expect(pairReact(draws[2]?.[actorId])).toHaveLength(1);
+      expect(pairReact(draws[4]?.[actorId])).toHaveLength(1);
+    }
+    expect(draws[3]).toStrictEqual(usual[3]);
   });
 });
 

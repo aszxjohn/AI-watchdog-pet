@@ -403,3 +403,6 @@
 - source_spec: `_bmad-output/implementation-artifacts/spec-4-11-targeted-interact.md`
   summary: 角色包作者文件 `docs/pack-api-v1.md` 補上 Story 4.11：第 7 節 `events[]` 的 `interact`（欄位、誰收得到、1.0 收不到）、8.2 表格與「`stage.interact`（定案）」一段（固定清單、要靠近的三種與「靠近」的定義、每隻 2 秒一次、1～8 個對象、跳過規則、1.0 可發起、範例）、8.4 的頻率句、第 9 節「目前只實作了」、第 11 節 `stage` 已定案清單
   evidence: 使用者 2026-12-17 在 4.11 spec 超過 1,600 token 時選「拆小」。文件沒有測試綁住程式清單，可以在程式合併後單獨做（只改文件，可走 oneshot）；定案內容照 4.11 spec 的凍結段與 Code Map 的「靠近」代決。
+- source_spec: `_bmad-output/implementation-artifacts/spec-4-7-same-pack-interaction.md`
+  summary: 4.10 留給 4.7 的「1.1 的包在真的沙盒裡收到 `state-broadcast` 的 e2e」已處理
+  evidence: 2026-12-22 補進 `test/e2e/stage.spec.ts` 的 `過場`；`proximity` 由新的 `test/e2e/pair.spec.ts` 驗。
