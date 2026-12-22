@@ -29,7 +29,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 # - Retrospective appends its action items to action_items; the status view surfaces open ones
 generated: 11-03-2026 15:49
-last_updated: 12-22-2026 10:36
+last_updated: 12-22-2026 13:12
 project: gundam-pet
 project_key: NOKEY
 tracking_system: file-system
@@ -82,13 +82,13 @@ development_status:
   4-8-包請角色停下-恢復遊走與轉向: done # main CI 2026-12-17 全綠
   4-9-招式-舞台照包宣告的節奏移動角色: done # 使用者 2026-12-17 拆成兩個：4.9 包叫一次就跑一次、4.12 狀態循環與回停留點；main CI 2026-12-18 全綠
   4-12-狀態自動循環與回停留點: done # 從 4.9 拆出，接在 4.9 後面做；main CI 2026-12-18 全綠
-  epic-4-retrospective: optional
+  epic-4-retrospective: done
 
   epic-5: done
   5-1-角色編輯頁-固定參數: done
   5-2-依角色包宣告自動產生參數欄位: done
   5-3-展示模式與編輯頁預覽: done
-  epic-5-retrospective: optional  # 2026-12-08 使用者決定：等 Epic 4 結束一起做
+  epic-5-retrospective: done      # 2026-12-08 使用者決定：等 Epic 4 結束一起做
 
   epic-6: backlog
   6-1-copilot-cli-轉接器-需真實-session-驗證: backlog
@@ -225,3 +225,51 @@ action_items:
     owner: "Claude（驗收清單）"
     status: open
     ref: "_bmad-output/implementation-artifacts/epic-2-retro-2026-11-13.md"
+  - id: "epic-4-retro-d1-preview-command"
+    epic: 4
+    action: "D1 預覽改成一行指令：隔離資料夾、合成 session、只有預覽包上台（P2）"
+    owner: "開發：Epic 4、5 收尾"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-4-retro-2026-12-22.md"
+  - id: "epic-4-retro-d2-see-previews"
+    epic: 4
+    action: "D2 用 D1 補看 4.6、4.7、4.8、4.9、4.11、4.12 的畫面（P1）"
+    owner: "使用者"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-4-retro-2026-12-22.md"
+  - id: "epic-4-retro-d3-stage-seams"
+    epic: 4
+    action: "D3 修舞台的四個跨 story 問題（S1～S4）"
+    owner: "開發：Epic 4、5 收尾"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-4-retro-2026-12-22.md"
+  - id: "epic-4-retro-d5-docs"
+    epic: 4
+    action: "D5 補 interact 作者文件、README 現況、規劃文件（R1～R4），AD-8 寫明 1.1 在第一次發行時凍結（D9）"
+    owner: "開發：Epic 4、5 收尾"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-4-retro-2026-12-22.md"
+  - id: "epic-4-retro-d6-spec-deferred-grep"
+    epic: 4
+    action: "D6 規則加一條：寫規格前用 story 編號搜尋延後清單（L2）"
+    owner: "開發：Epic 4、5 收尾"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-4-retro-2026-12-22.md"
+  - id: "epic-4-retro-d8-split-wander"
+    epic: 4
+    action: "D8 下一個移動功能之前拆 wander.ts，把命中計算搬出 renderer（A2、A3、A6）"
+    owner: "下一個移動功能的 story"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-4-retro-2026-12-22.md"
+  - id: "epic-5-retro-d4-preview-demo-seams"
+    epic: 5
+    action: "D4 修預覽當掉、示範模式、管理 session 說明三個問題（S5～S7）"
+    owner: "開發：Epic 4、5 收尾"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-4-retro-2026-12-22.md"
+  - id: "epic-5-retro-d7-split-panels"
+    epic: 5
+    action: "D7 下一個面板 story 之前拆 App.tsx 與 character-edit.ts（A1、A4）"
+    owner: "下一個面板 story"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-4-retro-2026-12-22.md"
