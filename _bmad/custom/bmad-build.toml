@@ -5,8 +5,8 @@
 # Source: token-saving rules agreed on 2026-11-18, and on 2026-11-26 lighter
 # testing ("make sure it works; the user checks the result by hand anyway") plus
 # a user preview before review, so a result the user rejects never pays for the
-# three review layers or the full test run. On 2026-11-27, two parallel lanes
-# (Epic 4 and Epic 5), each in its own git worktree.
+# three review layers or the full test run. The two parallel lanes of 2026-11-27
+# were replaced on 2026-12-22 by one main session with optional child sessions.
 # These used to live only in Claude's memory, which subagents never see.
 
 [workflow]
@@ -24,7 +24,7 @@ persistent_facts = [
 - A spec's `context:` lists only the epic context. Decisions from a previous spec go into this spec's Code Map as a summary; never load the whole previous spec.
 - When a spec exceeds about 3,000 tokens or has 5 or more tasks, implement it by dependency layer with 2-3 fresh implementation subagents in sequence (e.g. shared contract -> producer -> consumer and e2e). Each reads the spec plus its own layer's Code Map and runs its own layer's tests; review still covers the whole diff.
 - Never read `_bmad-output/implementation-artifacts/deferred-work.md` in full (about 100 entries). Grep it for the current epic, module or keywords and read only matching entries.
-- Each story starts in a new session and picks up from its spec, sprint-status, and the relevant deferred-work entries.""",
+- A story picks up from its spec, sprint-status, and the relevant deferred-work entries, in the conversation the user is already in; it does not need a new session.""",
 
 """User preview checkpoint (user decision 2026-11-26: much of what gets built is not what the user wanted, so the user looks at the result before the review layers and the full test run are paid for):
 - Place: after step-03 is finished (Tasks & Acceptance Verification and Matrix Test Audit done) and before you read step-04. It is a checkpoint: HALT and wait for the user.
@@ -51,22 +51,20 @@ persistent_facts = [
 - Implementation subagents and Verification Gap read `_bmad-output/implementation-artifacts/review-patterns.md` and avoid the known defect patterns.
 - Before presenting the result, run `npm run codemap` so `CODEMAP.md` matches the code; CI fails when they differ.""",
 
-"""Parallel lanes (user decision 2026-11-27: two stories run at once, each in its own git worktree and session, so one lane builds while the user reviews the other):
-- Lanes (user decision 2026-12-09): A = Epic 4 (mostly `src/overlay/`), B = Epic 2 leftovers (B7 cleanup, then 2.5; mostly `src/main/detection/`); Epic 5, lane B's earlier work, was finished on 2026-12-08. Open a third lane only when the user asks. Story 5.3 (preview in the edit page) may touch the overlay: before writing its spec, check lane A's changes under `src/overlay/` and tell the user about any overlap.
-- Where you are: the main checkout is the parent folder of `git rev-parse --path-format=absolute --git-common-dir`; it stays on `main` and is only for merging and small fixes while lanes are open. At session start, run `git rev-parse --show-toplevel` and `git branch --show-current`, and build only your lane's stories. If `git log --oneline HEAD..main` lists commits, give the user `git merge main` to run in this worktree before starting the story.
-- Files outside your lane's folder (`src/shared/`, `src/main/`, `src/preload/`, `test/e2e/helpers.ts`, `package.json`, config files, `.github/`): change them only when the story needs it, list them in the spec's Code Map under "Shared files touched", and change shared contracts additively (add fields or functions; do not rename or remove) so the other lane still compiles after the merge.
-- Bookkeeping files both lanes write:
-  - `sprint-status.yaml`: change only your own story's line, its epic's line (bmad-build's sprint sync does both) and `last_updated`. On a merge conflict keep both lanes' lines and the later `last_updated`.
-  - `deferred-work.md` and `review-patterns.md`: append at the end only; do not edit or delete existing entries while the other lane is open. `.gitattributes` merges them with `merge=union`, which keeps both lanes' appended entries.
-  - `CODEMAP.md`: generated. After every merge, and on a conflict, run `npm run codemap` instead of resolving by hand.
-- A new worktree has no `node_modules`. If it is missing, give the user `npm ci` to run in that worktree and wait; do not install it yourself and do not run tests without it.
-- User preview: the app takes a single-instance lock (`requestSingleInstanceLock` in `src/main/main.ts`), so only one lane's `npm start` can run. In the preview instructions, tell the user to quit the other lane's app first; otherwise the new start exits and the old build stays on screen.
-- Merging a finished story. A hook blocks git write commands for Claude, so the user runs them; merge one lane at a time:
-  1. The user commits the story in the lane worktree, as before.
-  2. Check that the main checkout is clean (`git -C <main checkout> status --short`), then give the user `git -C <main checkout> merge <lane branch>`.
-  3. Resolve conflicts by the rules above, editing files only. Then, in the main checkout, run `npm run codemap`, `npm run typecheck`, `npx vitest run --reporter=dot` and `npm run lint`; e2e stays with CI.
-  4. Give the user the add, commit and push commands for the main checkout. CI runs only on pushes to `main` and on pull requests, so a lane branch gets no CI until it is merged.
-  5. The story becomes `done` when a green `main` CI run (macOS and Windows) includes its commit. A newer push cancels an older run (`cancel-in-progress`), so a later green run that contains the commit counts.""",
+"""Main session and child sessions (user decision 2026-12-22, replaces the parallel lanes of 2026-11-27):
+- A story does not get a session of its own by default: build it in the conversation the user is talking in.
+- There is at most one main session, the one the user talks to. It may run several child sessions at once and manages all of them.
+- A child session never starts, hands off to, or proposes another session. Say so in every child's brief.
+- Do not lean on this: start a child only when different things are being worked on at the same time. One thing after another, or one story however large, stays in the main session.
+- The user does not see child sessions. Children send questions, previews, choices and git commands to the main session, which puts them to the user and passes the answers back; a child waiting on an answer must not go unmentioned.
+- The implementation and review subagents of this workflow are not sessions and stay as they are; tell the user what they found.
+- When a story is built in a git worktree:
+  - The main checkout is the parent folder of `git rev-parse --path-format=absolute --git-common-dir`. If `git log --oneline HEAD..main` lists commits, give the user `git merge main` to run in the worktree before starting the story.
+  - A new worktree has no `node_modules`. If it is missing, give the user `npm ci` to run there and wait; do not install it yourself.
+  - The app takes a single-instance lock (`requestSingleInstanceLock` in `src/main/main.ts`): before a preview, the user quits any other running copy.
+- `CODEMAP.md` is generated: after a merge, and on a conflict, run `npm run codemap` instead of resolving by hand.
+- Merging a finished story. A hook blocks git write commands for Claude, so the user runs them: commit in the worktree, `git -C <main checkout> merge --ff-only <branch>`, then push `main`. CI runs only on pushes to `main` and on pull requests.
+- The story becomes `done` when a green `main` CI run (macOS and Windows) includes its commit. A newer push cancels an older run (`cancel-in-progress`), so a later green run that contains the commit counts.""",
 ]
 
 implementation_handoff = """
