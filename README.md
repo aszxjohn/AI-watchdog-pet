@@ -6,7 +6,7 @@
 
 | 分支 | 內容 |
 |---|---|
-| `main` | 重新開始，用 BMAD-METHOD 從需求規劃做起。目前只有 BMAD 與這份 README，還沒有程式碼。 |
+| `main` | 新版（Electron／TypeScript），開發中。 |
 | `Demo` | 舊版（macOS／Swift，SD 鋼彈力天使），保留作參考。 |
 
 ## 已知限制
@@ -18,35 +18,30 @@
 - **Windows：** 前景是權限比桌寵高的視窗（例如以系統管理員身分執行的終端機）時，系統不把游標位置轉給畫布，這段期間角色點不到，點擊會落到底下的視窗。
 - **Linux：** Electron 在 Linux 不支援把游標位置轉給穿透中的視窗，所以畫布整個視窗都讓滑鼠穿透，角色接不到滑鼠，操作改從系統匣圖示的選單。桌面環境不顯示系統匣圖示時（例如沒裝 AppIndicator 擴充的 GNOME）就沒有這個選單；Wayland 下畫布也可能無法保持在最上層。
 
-## 開發方式：BMAD-METHOD
+## 開發方式
 
-已安裝 [BMAD-METHOD](https://github.com/bmad-code-org/BMAD-METHOD) v6.12.4，模組 `core`、`bmm`，工具 Claude Code。在專案資料夾開 Claude Code，不確定下一步時叫 `bmad-help`。
+用 Claude Code 開發，流程寫在 `.claude/skills/dev-workflow/`。在專案資料夾開 Claude Code，直接說想做什麼就會從 Phase 0 開始。
 
-| 階段 | Skill | 產出 |
+| 階段 | 做什麼 | 誰放行 |
 |---|---|---|
-| 構想 | `bmad-brainstorming`、`bmad-product-brief` | 產品簡述 |
-| 規劃 | `bmad-prd` → `bmad-ux`（有介面時建議做） | PRD、UX 設計 |
-| 架構 | `bmad-architecture` | 架構決策 |
-| 拆單 | `bmad-create-epics-and-stories` → `bmad-sprint-planning` | Epic／Story、Sprint 狀態檔 |
-| 實作 | `bmad-build`（內含審查）→ `bmad-code-review`（選用） | 程式碼 |
-| 收尾 | `bmad-retrospective`（選用） | 回顧 |
+| Phase 0 需求確認 | 問清楚要什麼，寫成規格 | 使用者 |
+| Phase 1 程式調查 | 查現有程式，提出方案 | 使用者 |
+| Phase 2 實作計畫 | 拆成任務 | 使用者 |
+| Phase 3 測試計畫 | 每條需求對應測試 | 使用者說可以開始寫 |
+| Phase 4 實作與看成品 | 寫程式，給使用者看成品 | 使用者 |
+| Phase 5 審查與完整測試 | 對照規格、審查、跑全套測試 | 沒有嚴重問題 |
+| Phase 6 逐條簽收 | 每條需求附證據 | 每條都有證據 |
+| Phase 7 交付 | commit、確認 CI | CI 全綠 |
 
 ### 目錄
 
 | 路徑 | 內容 |
 |---|---|
-| `_bmad/` | BMAD 核心與設定。`config.toml`、`config.user.toml` 由安裝器產生，重裝會被覆蓋；要固定設定請改 `_bmad/custom/` |
-| `.claude/skills/` | BMAD 的 skill（29 個） |
-| `_bmad-output/` | 規劃文件（`planning-artifacts/`）與實作紀錄（`implementation-artifacts/`） |
-| `docs/` | 長期專案知識（BMAD 預設位置） |
-
-### 更新 BMAD
-
-在專案根目錄重跑安裝器，會沿用上次的選項：
-
-```bash
-npx bmad-method install
-```
+| `.claude/skills/dev-workflow/` | 開發流程 |
+| `workflow-records/` | 每張單的規格、計畫與報告（有第一張單後才會出現） |
+| `_bmad-output/` | 架構文件（AD 編號）、舊的規格與回顧、延後清單、常見錯誤表。早期用 BMAD-METHOD 規劃時產生，仍在使用 |
+| `CODEMAP.md` | 程式地圖，用 `npm run codemap` 產生 |
+| `docs/` | 長期專案知識 |
 
 ## 不在 repo 裡的東西
 
