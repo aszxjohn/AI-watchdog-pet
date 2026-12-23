@@ -29,7 +29,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 # - Retrospective appends its action items to action_items; the status view surfaces open ones
 generated: 11-03-2026 15:49
-last_updated: 12-23-2026 11:30
+last_updated: 12-23-2026 13:37
 project: gundam-pet
 project_key: NOKEY
 tracking_system: file-system
@@ -69,7 +69,7 @@ development_status:
   3-10-預設角色包: done # 2026-12-16 使用者看到 4.6 預覽包的小人後提出；main CI 2026-12-17 全綠
   epic-3-retrospective: optional
 
-  epic-4: in-progress
+  epic-4: done
   4-1-角色遊走: done
   4-2-游標在角色上才接收滑鼠: done
   4-3-右鍵角色選單: done
@@ -78,7 +78,7 @@ development_status:
   4-10-狀態廣播: done # 從 4.5 拆出，在 4.7 之前做；main CI 2026-12-17 全綠（含在 B7 那次）
   4-6-發射物件與被擊中: done # main CI 2026-12-17 全綠
   4-11-指定對象的互動: done # 使用者 2026-12-16 新增，在 4.7 之前做；main CI 2026-12-18 全綠
-  4-7-同包角色的特殊互動: review
+  4-7-同包角色的特殊互動: done # main CI 2026-12-22 全綠（0864a2d，run 50994461004）
   4-8-包請角色停下-恢復遊走與轉向: done # main CI 2026-12-17 全綠
   4-9-招式-舞台照包宣告的節奏移動角色: done # 使用者 2026-12-17 拆成兩個：4.9 包叫一次就跑一次、4.12 狀態循環與回停留點；main CI 2026-12-18 全綠
   4-12-狀態自動循環與回停留點: done # 從 4.9 拆出，接在 4.9 後面做；main CI 2026-12-18 全綠
@@ -155,7 +155,7 @@ action_items:
     action: "A8 Story 3.5 驗收條件：dev server 只放行 overlay、panels 頂層框架發出的請求，pack:// 發出的一律
       cancel（R4）"
     owner: "Story 3.5 規格"
-    status: open
+    status: done
     ref: "_bmad-output/implementation-artifacts/epic-1-retro-2026-11-06.md"
   - id: "epic-1-retro-a9-first-use"
     epic: 1
@@ -217,7 +217,7 @@ action_items:
     epic: 2
     action: "B8 為端到端測試（Playwright、不連網斷言、CI 建置與 preload 檢查）與面板渲染測試指定承接 story（AV5、VG）"
     owner: "使用者／PM"
-    status: open
+    status: done
     ref: "_bmad-output/implementation-artifacts/epic-2-retro-2026-11-13.md"
   - id: "epic-2-retro-b10-nfr1"
     epic: 2
@@ -269,7 +269,7 @@ action_items:
     ref: "_bmad-output/implementation-artifacts/epic-4-retro-2026-12-22.md"
   - id: "epic-5-retro-d7-split-panels"
     epic: 5
-    action: "D7 下一個面板 story 之前拆 App.tsx 與 character-edit.ts（A1、A4）"
+    action: "D7 下一個面板 story 之前拆 App.tsx 與 character-edit.ts（A1、A4），並補面板渲染測試（B8 剩下的部分）"
     owner: "下一個面板 story"
     status: open
     ref: "_bmad-output/implementation-artifacts/epic-4-retro-2026-12-22.md"

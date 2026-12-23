@@ -142,7 +142,9 @@ context:
 - 2026-12-22 使用者已把 `main`（`0864a2d`）合進本 worktree；README 指令表已加回。
 - 2026-12-23 使用者決定：需要他動手的測試最後一次做完，先把其他部分完成。
 - 2026-12-23 使用者重跑第 5、6 個預覽包（審查修正之後）：兩個都「有上台，執行失敗 0 次」。兩個加起來開了約 14 秒，看得很短。
-- 目前階段：Phase 7，等使用者 commit、push 和 main 的 CI 全綠。
+- 2026-12-23 已 commit、合併、push（`4ca249b`）。main CI run 51238324247：check Windows、check macOS、e2e Windows 成功；e2e macOS 沒排到機器（「not acquired by Runner」），沒有執行任何步驟。
+- 4.7 與 Epic 4 已標 done：依據是前一次 main CI（`0864a2d`，run 50994461004）四項全綠，它包含 4.7。本收尾的改動不在那一次裡。
+- 目前階段：Phase 7，等 CI（只差 e2e macOS）。
 
 ## Spec Change Log
 
