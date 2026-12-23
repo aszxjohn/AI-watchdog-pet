@@ -41,7 +41,7 @@ commit 前會自動掃描敏感內容。被擋下來就改掉內容,不要建議
 ### 5. 確認 CI
 
 1. 確認最新的 commit 真的包含這次改動。
-2. push 後看 `main` 的 CI,macOS 和 Windows 都要通過。
+2. push 後看 `main` 的 CI,check 和 e2e 都要通過。CI 只跑 Windows,macOS 靠 Phase 5 在本機跑的檢查。
 3. 較新的 push 會取消舊的那次;較新一次有包含這個 commit 而且全綠,也算通過。
 4. 失敗時先分清楚是程式問題,還是排不到機器。排不到機器就請使用者按「Re-run failed jobs」。程式問題照 `phases/fix-loop.md` 處理。
 

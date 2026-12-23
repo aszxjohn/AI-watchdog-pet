@@ -78,7 +78,7 @@ NFR13: 繪圖效能：邏輯節拍 30 Hz；全部角色用單一 PixiJS WebGL �
 - **載入鏈與生命週期：** 每包一個沙盒、閒置銷毀；固定載入順序；心跳以 tick 計；失敗由 pack-host 移除 iframe；更新時保留 `actorId` 以新版本 URL 重載。〔AD-19〕
 - **manifest：** `id`、`name`、`version`、`apiVersion`、`entry`、`assets`、`characters`（`id`、`name`、參數宣告、`states`、`fallback`、`hitbox`、`bounds`、`anchor`、`advancedBitmap`、v1.1 起 `moves`、`stateMoves`）、`projectiles`（v1.1 起也可寫成 `{ asset, speed, range }`）；id 格式 `^[a-z0-9][a-z0-9-]{1,63}$`。〔AD-13、AD-27〕
 - **滑鼠穿透：** `setIgnoreMouseEvents(true, { forward: true })`；穿透狀態由 overlay 擁有、帶 `seq` 請求；macOS `type: 'panel'`；Windows 前景為管理員視窗時 forward 暫停（已知限制）。〔AD-14〕
-- **測試與 CI：** Vitest（shared、main、world）；轉接器以去識別化真實紀錄做快照測試；判斷器與推測做表格測試（假時鐘）；zod schema 往返與拒絕測試；沙盒安全以 Playwright `_electron` 在真的 Electron 裡驗（fetch、XHR、WebSocket、EventSource、importScripts、巢狀 Worker、parent／top、indexedDB、`Date.now`、`Math.random`、OffscreenCanvas webgl 全失敗）；`test/packs/contract-pack/` 契約測試包；端到端以 `demo` 轉接器；CI 跑 macOS 與 Windows。〔AD-25〕
+- **測試與 CI：** Vitest（shared、main、world）；轉接器以去識別化真實紀錄做快照測試；判斷器與推測做表格測試（假時鐘）；zod schema 往返與拒絕測試；沙盒安全以 Playwright `_electron` 在真的 Electron 裡驗（fetch、XHR、WebSocket、EventSource、importScripts、巢狀 Worker、parent／top、indexedDB、`Date.now`、`Math.random`、OffscreenCanvas webgl 全失敗）；`test/packs/contract-pack/` 契約測試包；端到端以 `demo` 轉接器；CI 跑 Windows，macOS 在開發者的 Mac 上跑（2026-12-23 改）。〔AD-25〕
 - **運行：** 單一實例、離線、轉接器健康、`render-process-gone` 重建、`powerMonitor` 暫停節拍。〔AD-24、AD-26〕
 
 ### UX Design Requirements

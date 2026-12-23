@@ -320,9 +320,9 @@ graph LR
   - 純邏輯（`src/shared`、`src/main`、`overlay/world`）用 Vitest。
   - 每個轉接器以 `test/fixtures/<source>/` 的去識別化真實紀錄（Claude Code 含狀態檔樣本）做「紀錄 → 共用事件」快照測試；判斷器與推測用「事件序列 → 狀態序列」表格測試，以假時鐘涵蓋優先序、`done`／`idle`、`replay`、推測。
   - 每個 zod schema 做往返與拒絕測試。
-  - 沙盒安全測試在真的 Electron 裡以 Playwright `_electron` 執行，CI 的 macOS 與 Windows 都要跑：fetch、XHR、WebSocket、EventSource、importScripts、巢狀 Worker、存取 parent／top、indexedDB、`Date.now`、`Math.random`、OffscreenCanvas 的 webgl 全部必須失敗；另外必須斷言 (1) 測試包在 Compartment 內成功執行並回報（正向對照，避免沙盒根本沒跑起來時「全部失敗」照樣通過）、(2) Worker 從載入 SES 到 `lockdown()` 結束的 console 輸出為 0 行、(3) `src/sandbox` 清單每一條都回報已移除（不存在的要明確標出）。
+  - 沙盒安全測試在真的 Electron 裡以 Playwright `_electron` 執行，Windows 由 CI 跑，macOS 由開發者在自己的 Mac 上跑 `npm run e2e`：fetch、XHR、WebSocket、EventSource、importScripts、巢狀 Worker、存取 parent／top、indexedDB、`Date.now`、`Math.random`、OffscreenCanvas 的 webgl 全部必須失敗；另外必須斷言 (1) 測試包在 Compartment 內成功執行並回報（正向對照，避免沙盒根本沒跑起來時「全部失敗」照樣通過）、(2) Worker 從載入 SES 到 `lockdown()` 結束的 console 輸出為 0 行、(3) `src/sandbox` 清單每一條都回報已移除（不存在的要明確標出）。
   - `test/packs/contract-pack/` 是不含任何角色名稱的契約測試包，作為角色包 API v1 的驗收樣本；端到端測試以 `demo` 轉接器為事件來源。
-  - CI 至少跑 macOS 與 Windows；dependency-cruiser 強制 AD-2 的依賴方向；掃描 `src/` 不得出現測試包的 `packId`、`characterId` 字面值（AD-1）。
+  - CI 只跑 Windows（2026-12-23 使用者決定：GitHub 的 macOS 機器常排不到，會拖慢開發），macOS 由開發者在自己的 Mac 上跑同一套檢查；dependency-cruiser 強制 AD-2 的依賴方向；掃描 `src/` 不得出現測試包的 `packId`、`characterId` 字面值（AD-1）。
 
 ### AD-26 — 運行、離線與打包
 
