@@ -1,11 +1,13 @@
 /**
  * One `settings:patch`, one StageView delta (Story 3.6, Epic 1 retro R10),
- * one install or removal of a pack, one delta, and (Story 3.9) the sandbox
- * failure that marks a pack failed, one delta: main wired as main.ts wires
+ * one install or removal of a pack, one delta, (Story 3.9) the sandbox
+ * failure that marks a pack failed, one delta, and (Epic 4 and 5 retro S5)
+ * the change of a value that gives it another try: main wired as main.ts wires
  * it (real settings, detection on a fake clock with a fake codex adapter,
  * pool store, packs store, the packs' importer with its install in a
  * StageView batch, the pool's assigner, main/settings' characters, the
- * windows source laid out by watchDisplays on a fake screen, StageView, the
+ * windows source laid out by watchDisplays on a fake screen, the pool's
+ * demo mode, StageView, main/packs' watch on the characters' values, the
  * settings IPC handlers, `packs:remove` and `packs:runtime-failed` each in
  * a batch), driven through the panels' and the overlay's channels over
  * fake electron. This is also the settings → StageView → watchDisplays →
@@ -28,7 +30,9 @@ import { readInstalledManifest } from '../../src/main/packs/manifest';
 import { removePack } from '../../src/main/packs/remove';
 import { createRuntimeFailures } from '../../src/main/packs/runtime-failures';
 import { loadPacks, type PacksStore } from '../../src/main/packs/store';
+import { watchPackValues } from '../../src/main/packs/value-changes';
 import { createAssigner } from '../../src/main/pool/assign';
+import { createDemoMode } from '../../src/main/pool/demo-mode';
 import { loadPool } from '../../src/main/pool/store';
 import { createCharacters } from '../../src/main/settings/characters';
 import { registerSettingsHandlers } from '../../src/main/settings/ipc';
@@ -42,6 +46,7 @@ import {
   type ScreenEvent,
 } from '../../src/main/windows/stage-sources';
 import { PACK_RESTART_LIMIT } from '../../src/shared/constants';
+import type { DemoDraft } from '../../src/shared/demo';
 import {
   confidenceFor,
   detectionEventSchema,
@@ -176,6 +181,19 @@ async function startMain({ installed = true }: { installed?: boolean } = {}) {
     install: (store, plan) => hub.batch(() => installPack(store, plan)),
     chooseFile: async () => null,
   });
+  const demoMode = createDemoMode({
+    detection,
+    assigner,
+    settings,
+    packs,
+    chooseCharacter: () => {
+      throw new Error('not asked here');
+    },
+    batch: (run) => {
+      hub.batch(run);
+    },
+    preview: (key, ops) => characters.previewOf(key, ops),
+  });
   const hub = createStageView({
     settings,
     windows,
@@ -187,9 +205,19 @@ async function startMain({ installed = true }: { installed?: boolean } = {}) {
       onChange: () => () => {},
     },
     characters,
+    demo: demoMode.section,
   });
   characters.watch();
   assigner.watchPool();
+  demoMode.watch();
+  watchPackValues({
+    characters,
+    demo: demoMode.section,
+    store: packs,
+    batch: (run) => {
+      hub.batch(run);
+    },
+  });
   registerSettingsHandlers(settings, hub, characters);
   registerPackHandlers(importer, { start: async () => {} }, (packId) =>
     hub.batch(() => removePack(packs, packId)),
@@ -283,6 +311,7 @@ async function startMain({ installed = true }: { installed?: boolean } = {}) {
     clock,
     settings,
     importer,
+    demoMode,
     hub,
     placed,
     deltas,
@@ -768,5 +797,98 @@ describe('I/O matrix', () => {
       ok: true,
       data: { restart: true },
     });
+  });
+});
+
+// Epic 4 and 5 retro S5: a value of a marked pack's character changes.
+describe('I/O matrix', () => {
+  const BOB = { characterKey: ONE, key: 'bob' } as const;
+  /** The 角色編輯 page's draft of ONE with 上下擺動 at `value`. */
+  function bobDraft(value: number): DemoDraft {
+    return { characterKey: ONE, ops: [{ op: 'setParam', ...BOB, value }] };
+  }
+
+  /**
+   * Main with the session codex:s1 playing ONE; `crash` fails the pack's
+   * sandbox until it is marked, `mark` is its mark.
+   */
+  async function withSession() {
+    const main = await startMain();
+    main.ready();
+    main.emit(main.event('turn.start'));
+    expect(main.hub.snapshot().view.actors).toMatchObject([
+      { sessionKey: 'codex:s1', characterKey: ONE },
+    ]);
+    const mark = () =>
+      main.hub.snapshot().view.packs.installed[0]?.runtimeFailed;
+    async function crash(): Promise<void> {
+      for (let n = 0; n <= PACK_RESTART_LIMIT; n += 1) {
+        expect(await main.runtimeFailed('worker-error')).toStrictEqual({
+          ok: true,
+          data: { restart: n < PACK_RESTART_LIMIT },
+        });
+      }
+      expect(mark()).toBe('worker-error');
+    }
+    return { ...main, mark, crash };
+  }
+
+  it('S5 放棄修改: a previewed value that marked the pack, then 結束預覽: one delta ends the demo, clears the mark and gives the session its own character back', async () => {
+    const { demoMode, hub, deltas, mark, crash } = await withSession();
+    demoMode.pickCharacter(ONE);
+    demoMode.setDraft(bobDraft(8));
+    await crash();
+    const before = deltas().length;
+
+    demoMode.stop();
+
+    expect(sectionsOf(deltas().slice(before))).toStrictEqual([
+      ['actors', 'adapters', 'demo', 'packs', 'sessions'],
+    ]);
+    expect(mark()).toBeUndefined();
+    expect(hub.snapshot().view.actors).toMatchObject([
+      { sessionKey: 'codex:s1', characterKey: ONE },
+    ]);
+  });
+
+  it('S5 放棄修改: the draft dropped while the preview goes on clears the mark too', async () => {
+    const { demoMode, mark, crash } = await withSession();
+    demoMode.pickCharacter(ONE);
+    demoMode.setDraft(bobDraft(8));
+    await crash();
+
+    demoMode.setDraft(null);
+
+    expect(mark()).toBeUndefined();
+  });
+
+  it('S5 換值、存檔: another previewed value clears the mark and counts from 0, so 4 more failures mark the pack again; saving that very value clears it once more', async () => {
+    const { demoMode, patch, mark, crash } = await withSession();
+    demoMode.pickCharacter(ONE);
+    demoMode.setDraft(bobDraft(8));
+    await crash();
+
+    demoMode.setDraft(bobDraft(6));
+    expect(mark()).toBeUndefined();
+    await crash();
+
+    await patch({ op: 'setParam', ...BOB, value: 6 });
+    expect(mark()).toBeUndefined();
+    // The page drops its draft once saved: the values stay the same.
+    await crash();
+    demoMode.setDraft(null);
+    expect(mark()).toBe('worker-error');
+  });
+
+  it('S5 值沒變: marked with the saved values, the pack stays marked: a setting that is no value of it, a preview started, a draft that differs in nothing and the preview ended change none', async () => {
+    const { demoMode, patch, mark, crash } = await withSession();
+    await crash();
+
+    await patch({ op: 'set', field: 'canvasDisplayId', value: EXTERNAL.id });
+    demoMode.pickCharacter(ONE);
+    demoMode.setDraft(bobDraft(2));
+    demoMode.stop();
+
+    expect(mark()).toBe('worker-error');
   });
 });

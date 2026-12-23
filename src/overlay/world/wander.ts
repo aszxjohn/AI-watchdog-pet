@@ -80,11 +80,12 @@
  *   changing stops either kind of move, and a new state's move starts
  *   then; `move` (the pack's) comes first, and after it the state's move
  *   starts over; `move` null stops the state's move for as long as that
- *   state lasts (the stage's own `stop` does not: it starts over). Only the
- *   state's move changing, the state the same, leaves the pack's move
- *   running. Put down, it stands WANDER_PAUSE_MS first, then starts
- *   over. Order: held by the user, the pack's move, the state's move, going
- *   back, staying put, wandering.
+ *   state lasts (the stage's own `stop` does not, and ends such a stop: it
+ *   starts over). Only the state's move changing, the state the same,
+ *   leaves the pack's move running. A state changing while the user holds
+ *   the actor counts too, changed back again or not. Put down, it stands
+ *   WANDER_PAUSE_MS first, then starts over. Order: held by the user, the
+ *   pack's move, the state's move, going back, staying put, wandering.
  * - Going back (Story 4.12): an actor that stays put has a place to stay,
  *   where it was at the first tick it stayed put (put down meanwhile: where
  *   it was put down; the area changing: clamped into it; no longer staying
@@ -92,8 +93,9 @@
  *   back at MOVE_RETURN_SPEED_DIP_PER_SECOND × 大小, facing that way, and
  *   there faces as it did when the move started from there; each lap of a
  *   state's move too. Meanwhile `face` does nothing and a state changing
- *   waits for it; `move` starts from where it is (going back again after);
- *   no longer staying put, it stops where it is.
+ *   waits for it; `move` starts from where it is (going back again after,
+ *   to face as before the first move, even if asked for just as it gets
+ *   there); no longer staying put, it stops where it is.
  */
 import {
   MOVE_RETURN_SPEED_DIP_PER_SECOND,
@@ -273,8 +275,10 @@ export interface Wanderer {
    * The stage stops the move an actor runs (Story 4.12: its pack's sandbox
    * gone): from the next `step`, as `move` null, and in place of a move
    * asked for, except that a state's move stopped so starts over (from its
-   * place, staying put) rather than staying stopped for that state.
-   * Nothing for one held by the user, not placed yet or not on stage.
+   * place, staying put) rather than staying stopped for that state; so does
+   * one its pack had stopped (`move` null) before. For one held by the user
+   * only that last, once put down; nothing for one not placed yet or not on
+   * stage.
    */
   stop(actorId: string): void;
 }
@@ -387,7 +391,10 @@ interface Walker {
   /** Its member's `state` and state's move key as of the last `step`. */
   state: string | undefined;
   stateMoveKey: string | null;
-  /** Its state's move stopped (`move` null) for as long as that state lasts. */
+  /**
+   * Its state's move stopped (`move` null) for as long as that state lasts,
+   * or until the stage's `stop`.
+   */
   stateMoveStopped: boolean;
   /** Put down since the last `step` (`drop`). */
   dropped: boolean;
@@ -808,7 +815,9 @@ export function createWanderer({
 
   /**
    * Starts a move, `source`'s, from `from` at `t` (Story 4.12: at its place
-   * to stay, the facing it turns back to once it walks back).
+   * to stay, how it faces now is what it turns back to once it walks back;
+   * but not when it was only just getting back there, still facing the way
+   * it walked).
    */
   function startMove(
     walker: Walker,
@@ -820,7 +829,11 @@ export function createWanderer({
     range: Range,
   ): void {
     walker.moveFacing = walker.facing;
-    if (walker.place !== null && atPlace(walker.place, from)) {
+    if (
+      walker.place !== null &&
+      walker.leg.kind !== 'return' &&
+      atPlace(walker.place, from)
+    ) {
       walker.placeFacing = walker.facing;
     }
     walker.leg = segmentLeg(
@@ -957,6 +970,7 @@ export function createWanderer({
    * The state its pack is sent, or that state's move, changing (Story
    * 4.12): stops the state's move it runs, and the pack's only when the
    * state changed (not its walk back), and lets the new state's move run.
+   * Held by the user it runs none, so only that last matters then.
    */
   function noteState(walker: Walker, member: WanderMember, t: number): void {
     const key = stateMoveKeyOf(member);
@@ -1045,6 +1059,9 @@ export function createWanderer({
     walker.range = range;
     walker.wanders = member.wander.enabled;
     walker.t = t;
+    // Held or not fitting too: a state changed meanwhile, even if back to
+    // what it was, lets its move run again once put down or fitting.
+    noteState(walker, member, t);
     if (walker.held) {
       // Held: it stays where it is dragged; only back in if the area shrank.
       const at = positionAt(walker.leg, t);
@@ -1078,9 +1095,6 @@ export function createWanderer({
     const staying = staysPut(member);
     const stateMove = member.stateMove ?? null;
     keepPlace(walker, staying, range, t);
-    // Before the pause for one put down: a state changed while it was held
-    // lets that state's move run.
-    noteState(walker, member, t);
     if (walker.dropped) {
       walker.dropped = false;
       if (stateMove !== null && !walker.stateMoveStopped) {
@@ -1289,10 +1303,15 @@ export function createWanderer({
 
     stop(actorId) {
       const walker = walkers.get(actorId);
-      if (walker === undefined || walker.held) {
+      if (walker === undefined) {
         return;
       }
-      walker.request = 'stop';
+      // What its pack stopped (`move` null) is that pack's no longer, held
+      // by the user too: the state's move may run again.
+      walker.stateMoveStopped = false;
+      if (!walker.held) {
+        walker.request = 'stop';
+      }
     },
   };
 }

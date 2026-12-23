@@ -1,7 +1,8 @@
 /**
  * overlay/world (Story 4.6): what `stage.fire` fires, in flight
  * (projectiles.ts): its direction, speed and range, what it hits tick by
- * tick from hitboxes already in world coordinates, when it is gone, and
+ * tick from hitboxes already in world coordinates (and how far those moved
+ * since the last tick: the Epic 4 closeout's S2), when it is gone, and
  * whether it is the pack's image or a generic object. Where it starts and
  * what it is aimed at (大小, facing) is wander-stage.test.ts's.
  */
@@ -10,11 +11,11 @@ import {
   createProjectiles,
   directionOf,
   GENERIC_OBJECTS,
+  type PlacedBody,
   type ProjectileImage,
   type Projectiles,
   type Shot,
 } from '../../src/overlay/world/projectiles';
-import type { TargetBody } from '../../src/overlay/world/targets';
 import {
   PROJECTILE_EXIT_MARGIN,
   PROJECTILE_RANGE_DEFAULT,
@@ -55,9 +56,9 @@ function shot(overrides: Partial<Shot> = {}): Shot {
   };
 }
 
-/** An actor's hitbox, 20 wide and 100 high, from (`x`, `y`). */
-function body(actorId: string, x: number, y = 450): TargetBody {
-  return { actorId, hitbox: { x, y, width: 20, height: 100 } };
+/** An actor whose hitbox, 20 wide and 100 high, is from its place (`x`, `y`). */
+function body(actorId: string, x: number, y = 450): PlacedBody {
+  return { actorId, at: { x, y }, hitbox: { x, y, width: 20, height: 100 } };
 }
 
 function hit(
@@ -72,7 +73,7 @@ function hit(
 function step(
   projectiles: Projectiles,
   t: number,
-  bodies: readonly TargetBody[] = [],
+  bodies: readonly PlacedBody[] = [],
   canvas = CANVAS,
 ): FrameEvent[] {
   return projectiles.step(t, canvas, bodies, () => true);
@@ -233,12 +234,81 @@ describe('I/O matrix', () => {
   it('沒打中: one walking over the way it has flown already is not hit', () => {
     const projectiles = createProjectiles();
     projectiles.launch(shot(), 0);
-    step(projectiles, 50);
-    step(projectiles, 100);
+    step(projectiles, 50, [body('b', 120, 340)]);
+    step(projectiles, 100, [body('b', 120, 380)]);
 
-    // At 160 now; b stands at 120 to 140.
-    expect(step(projectiles, 150, [body('b', 120)])).toStrictEqual([]);
+    // At 160, then 190; b, at 120 to 140, comes down onto 500 meanwhile.
+    expect(step(projectiles, 150, [body('b', 120, 420)])).toStrictEqual([]);
     expect(projectiles.flying(150)).toHaveLength(1);
+  });
+
+  it('S2 衝刺中被打: an actor going right over it within one tick is hit once, whichever way it dashes; one dashing by just over it is not', () => {
+    /** b from `from` to `to` in the tick in which it flies 130 to 160. */
+    const dash = (
+      from: readonly [number, number],
+      to: readonly [number, number],
+    ): FrameEvent[] => {
+      const projectiles = createProjectiles();
+      projectiles.launch(shot(), 0);
+      expect(step(projectiles, 50, [body('b', ...from)])).toStrictEqual([]);
+      const hits = step(projectiles, 100, [body('b', ...to)]);
+      expect(projectiles.flying(100)).toHaveLength(1 - hits.length);
+      return hits;
+    };
+
+    // Clear of its way so far (100 to 160 across, 500 down) before and after.
+    expect(dash([200, 450], [70, 450])).toStrictEqual([hit('b')]);
+    expect(dash([70, 450], [200, 450])).toStrictEqual([hit('b')]);
+    expect(dash([135, 390], [135, 510])).toStrictEqual([hit('b')]);
+    expect(dash([200, 390], [70, 390])).toStrictEqual([]);
+  });
+
+  it('S2 衝刺中被打: of two dashing at it within one tick, only the one it meets first is hit, whatever their order', () => {
+    for (const order of [
+      ['b', 'c'],
+      ['c', 'b'],
+    ]) {
+      const projectiles = createProjectiles();
+      projectiles.launch(shot(), 0);
+      const at = (places: Record<string, number>): PlacedBody[] =>
+        order.map((id) => body(id, places[id] ?? 0));
+
+      // c ends nearer to where it was, but b was the first to get there.
+      expect(step(projectiles, 50, at({ b: 170, c: 260 }))).toStrictEqual([]);
+      expect(step(projectiles, 100, at({ b: 40, c: 100 }))).toStrictEqual([
+        hit('b'),
+      ]);
+    }
+  });
+
+  it('S2 站著不動: an actor not moving is hit at the tick its hitbox is reached, not before; one just come on, or back on stage, counts as not moving', () => {
+    const projectiles = createProjectiles();
+    projectiles.launch(shot(), 0);
+    const standing = [body('b', 175)];
+    expect(step(projectiles, 50, standing)).toStrictEqual([]);
+    expect(step(projectiles, 100, standing)).toStrictEqual([]);
+    expect(step(projectiles, 150, standing)).toStrictEqual([hit('b')]);
+
+    // Past it at 250, gone, then on again at 60: it did not go over it.
+    projectiles.launch(shot(), 150);
+    expect(step(projectiles, 200, [body('b', 250)])).toStrictEqual([]);
+    expect(step(projectiles, 250, [])).toStrictEqual([]);
+    expect(step(projectiles, 300, [body('b', 60)])).toStrictEqual([]);
+    expect(projectiles.flying(300)).toHaveLength(1);
+  });
+
+  it('S2 站著不動: an actor turning round on the spot, its hitbox now on its other side, is not hit by what is in between', () => {
+    const projectiles = createProjectiles();
+    projectiles.launch(shot(), 0);
+    const turning = (x: number): PlacedBody => ({
+      ...body('b', x),
+      at: { x: 150, y: 450 },
+    });
+
+    // From 130 to 160 meanwhile: clear of 60 to 80 before, 220 to 240 after.
+    expect(step(projectiles, 50, [turning(60)])).toStrictEqual([]);
+    expect(step(projectiles, 100, [turning(220)])).toStrictEqual([]);
+    expect(projectiles.flying(100)).toHaveLength(1);
   });
 
   it('沒打中: gone with no event once it has flown its range, not before; one at the end of its range is still hit, one just past it not', () => {

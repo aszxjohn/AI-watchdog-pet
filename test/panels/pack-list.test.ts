@@ -273,7 +273,7 @@ describe('I/O matrix', () => {
     const view = packListView({ installed: [marked, BRAVO] }, values);
 
     expect(view.map((pack) => pack.runtimeFailed)).toStrictEqual([
-      '執行失敗，這次執行已停用：連續 10 秒沒有有效的 draw。重新匯入或重新啟動 app 後恢復。',
+      '執行失敗，這次執行已停用：連續 10 秒沒有有效的 draw。改掉它的參數、重新匯入或重新啟動 app 後恢復。',
       null,
     ]);
     // Everything else is as for the same pack not marked.
@@ -291,7 +291,7 @@ describe('I/O matrix', () => {
     );
     expect(new Set(texts).size).toBe(SANDBOX_FAILURE_REASONS.length);
     expect(runtimeFailedText('heartbeat-timeout')).toBe(
-      '執行失敗，這次執行已停用：沙盒太久沒有回應心跳（包的程式可能卡住，例如無窮迴圈）。重新匯入或重新啟動 app 後恢復。',
+      '執行失敗，這次執行已停用：沙盒太久沒有回應心跳（包的程式可能卡住，例如無窮迴圈）。改掉它的參數、重新匯入或重新啟動 app 後恢復。',
     );
   });
 

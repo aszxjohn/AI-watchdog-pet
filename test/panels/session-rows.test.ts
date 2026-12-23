@@ -4,6 +4,7 @@ import {
   adapterRows,
   createSessionActions,
   DEMO_MODE_HINT,
+  DEMO_ON_NOTE,
   IDLE_SESSION_ACTIONS,
   INFERRED_LABEL,
   INFERRED_TITLE,
@@ -783,7 +784,7 @@ describe('I/O matrix', () => {
 
     const toolbar = sessionToolbar(
       rows,
-      { lockOn: false },
+      { pool: { lockOn: false } },
       IDLE_SESSION_ACTIONS,
       true,
     );
@@ -819,7 +820,7 @@ describe('I/O matrix', () => {
   it('工具列: nothing to send disables a button; with no row locked the switch is disabled while off', () => {
     const toolbar = sessionToolbar(
       rowsWith({}),
-      { lockOn: false },
+      { pool: { lockOn: false } },
       IDLE_SESSION_ACTIONS,
       true,
     );
@@ -835,12 +836,17 @@ describe('I/O matrix', () => {
 
   it('工具列: with no row it shows only while 鎖定展示 is on, so the switch can still be turned off; its line says no locked session is listed', () => {
     expect(
-      sessionToolbar([], { lockOn: false }, IDLE_SESSION_ACTIONS, true).visible,
+      sessionToolbar(
+        [],
+        { pool: { lockOn: false } },
+        IDLE_SESSION_ACTIONS,
+        true,
+      ).visible,
     ).toBe(false);
 
     const toolbar = sessionToolbar(
       [],
-      { lockOn: true },
+      { pool: { lockOn: true } },
       IDLE_SESSION_ACTIONS,
       true,
     );
@@ -853,6 +859,33 @@ describe('I/O matrix', () => {
     );
   });
 
+  it('S7 說明: while demo mode is on (a preview too), the line under the switch says only the demo’s character is on stage, 鎖定展示 on or not; off, it says what the switch does, as before', () => {
+    const rows = rowsWith({ locked: ['codex:a'] });
+    const noteWith = (lockOn: boolean, on: boolean) =>
+      sessionToolbar(
+        rows,
+        {
+          pool: { lockOn },
+          demo: {
+            on,
+            state: on ? 'idle' : null,
+            character: on ? 'sample-pack/probe-one' : null,
+            preview: null,
+          },
+        },
+        IDLE_SESSION_ACTIONS,
+        true,
+      ).lockNote;
+
+    expect(noteWith(false, true)).toBe(DEMO_ON_NOTE);
+    expect(noteWith(true, true)).toBe(DEMO_ON_NOTE);
+    expect(DEMO_ON_NOTE).toBe(
+      '示範模式開著：畫面上只有示範的角色，session 的角色先收起來。結束示範或預覽就恢復。',
+    );
+    expect(noteWith(false, false)).toBe(lockNoteText(false, 1));
+    expect(noteWith(true, false)).toBe(lockNoteText(true, 1));
+  });
+
   it('打開鎖定: with 鎖定展示 on, only the ticked rows count; the others are faded and marked 未鎖定, released or not; every release button is disabled, with 鎖定中 beside them', () => {
     const rows = rowsWith({
       released: ['codex:a', 'codex:b'],
@@ -861,7 +894,7 @@ describe('I/O matrix', () => {
     });
     const toolbar = sessionToolbar(
       rows,
-      { lockOn: true },
+      { pool: { lockOn: true } },
       IDLE_SESSION_ACTIONS,
       true,
     );
@@ -906,7 +939,12 @@ describe('I/O matrix', () => {
     const rows = rowsWith({ released: ['codex:b'] });
 
     actions.askReleaseAll();
-    const asking = sessionToolbar(rows, { lockOn: false }, state, true);
+    const asking = sessionToolbar(
+      rows,
+      { pool: { lockOn: false } },
+      state,
+      true,
+    );
 
     expect(remote.calls).toStrictEqual([]);
     expect(asking.releaseAll.disabled).toBe(true);
@@ -926,7 +964,7 @@ describe('I/O matrix', () => {
 
     expect(state).toStrictEqual(IDLE_SESSION_ACTIONS);
     expect(
-      sessionToolbar(rows, { lockOn: false }, state, true).confirm,
+      sessionToolbar(rows, { pool: { lockOn: false } }, state, true).confirm,
     ).toBeNull();
   });
 
@@ -945,7 +983,7 @@ describe('I/O matrix', () => {
 
     expect(state).toStrictEqual(IDLE_SESSION_ACTIONS);
     expect(
-      sessionToolbar(rows, { lockOn: false }, state, true).confirm,
+      sessionToolbar(rows, { pool: { lockOn: false } }, state, true).confirm,
     ).toBeNull();
   });
 

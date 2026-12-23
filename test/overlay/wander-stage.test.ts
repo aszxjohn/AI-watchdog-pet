@@ -721,6 +721,47 @@ describe('I/O matrix', () => {
     expect(hitAt('1.1')).toStrictEqual([]);
   });
 
+  it('S2 衝刺中被打: an actor dashing right over it between two ticks is hit, where it was at the last tick counting though nothing hit it then', () => {
+    const t = firing({});
+    // To the right from 270, 900 DIP a second: at 450, then 540.
+    t.stage.onCall(ALPHA, fire({ angle: 0 }));
+    // a2's hitbox is 655 to 715 across, then 375 to 435.
+    t.placed.set('a2', { x: 700, y: 700 });
+    t.stage.onTick({ t: 1234 + 200, events: [] });
+    t.placed.set('a2', { x: 420, y: 700 });
+    t.stage.onTick({ t: 1234 + 300, events: [] });
+
+    expect(t.ticks.map((tick) => tick.events)).toStrictEqual([
+      [],
+      [hit('a2', 'a1')],
+    ]);
+  });
+
+  it('S2 衝刺中被打: an actor the stage puts elsewhere because the canvas changed, or was away meanwhile, did not go over what is in between; the next tick counts how it moves again', () => {
+    const smaller = {
+      ...CANVAS,
+      bounds: { ...CANVAS.bounds, width: CANVAS.bounds.width - 200 },
+    };
+    for (const between of [[], [null]]) {
+      const t = firing({});
+      t.stage.onCall(ALPHA, fire({ angle: 0 }));
+      t.placed.set('a2', { x: 700, y: 700 });
+      t.stage.onTick({ t: 1234 + 200, events: [] });
+      for (const canvas of between) {
+        t.setView(viewOf(canvas));
+        t.stage.onTick({ t: 1234 + 250, events: [] });
+      }
+      t.setView(viewOf(between.length === 0 ? smaller : CANVAS));
+      t.placed.set('a2', { x: 420, y: 700 });
+      t.stage.onTick({ t: 1234 + 300, events: [] });
+      expect(t.ticks.flatMap((tick) => tick.events)).toStrictEqual([]);
+
+      t.placed.set('a2', { x: 800, y: 700 });
+      t.stage.onTick({ t: 1234 + 350, events: [] });
+      expect(t.ticks.at(-1)?.events).toStrictEqual([hit('a2', 'a1')]);
+    }
+  });
+
   it('沒打中: one that leaves the canvas is gone with no event', () => {
     const t = firing({});
     expect(t.fired(fire())).toHaveLength(1);
@@ -1065,6 +1106,30 @@ describe('I/O matrix', () => {
 
     expect(wanderer.motion('a1')?.move).toBe('dash');
     expect(wanderer.motion('a2')?.move ?? null).toBeNull();
+  });
+
+  it('S1 換版本: with the real wanderer, the move its pack stopped (stage.move null) runs again from the next tick once that version’s sandbox is gone', () => {
+    const wanderer = createWanderer({ random: () => 0.5 });
+    const stage = createWanderStage({
+      wanderer,
+      packHost: { tick: () => {}, troubled: () => false },
+      view: () => stateView(),
+      look: (packId) => (packId === ALPHA ? STATE_LOOK : undefined),
+      time: () => 0,
+      held: () => undefined,
+      imageReady: () => true,
+    });
+    stage.onTick({ t: 0, events: [] });
+    stage.onTick({ t: 50, events: [] });
+    stage.onCall(ALPHA, { type: 'stage.move', actorId: 'a1', move: null });
+    stage.onTick({ t: 100, events: [] });
+    stage.onTick({ t: 150, events: [] });
+    expect(wanderer.motion('a1')?.move ?? null).toBeNull();
+
+    stage.onSandboxGone(ALPHA);
+    stage.onTick({ t: 200, events: [] });
+
+    expect(wanderer.motion('a1')).toMatchObject({ move: 'dash', step: 0 });
   });
 });
 

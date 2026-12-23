@@ -3,22 +3,19 @@
  * functions: which actors are whose, a fixed-window rate limiter, a sliding
  * window for each actor (createActorWindow), and the check of one message,
  * with the bounded JSON size count (jsonBytes, in src/shared since the
- * Worker bootstrap counts with it too, Story 3.6). No DOM types, so they
+ * Worker bootstrap counts with it too, Story 3.6; packIdOf is there too,
+ * since main/packs reads character keys with it). No DOM types, so they
  * are unit-tested under Node.
  */
 
 export { jsonBytes } from '../../shared/draw-size';
+export { packIdOf } from '../../shared/packs';
 import { PACK_MESSAGE_MAX_BYTES } from '../../shared/constants';
 import { jsonBytes } from '../../shared/draw-size';
 import { type StageCall, stageCallSchema } from '../../shared/pack-api';
+import { packIdOf } from '../../shared/packs';
 import type { StageActor } from '../../shared/pool';
 import type { PackMessageDropReason } from '../../shared/sandbox';
-
-/** The pack id of a character key `<packId>/<characterId>`. */
-export function packIdOf(characterKey: string): string {
-  const slash = characterKey.indexOf('/');
-  return slash < 0 ? characterKey : characterKey.slice(0, slash);
-}
 
 /**
  * StageView's actors grouped by pack: pack id → its actors' ids. A pack

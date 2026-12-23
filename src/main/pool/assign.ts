@@ -13,7 +13,8 @@
  *   entry is never handed to a sandbox. So is a pack marked failed this
  *   run (its StagePack's `runtimeFailed`, Story 3.9: its sandbox failed
  *   past PACK_RESTART_LIMIT restarts), as if not 上場; its 上場 setting
- *   stays as it is, and importing it again puts it back.
+ *   stays as it is, and what clears the mark (importing it again, or a
+ *   change of one of its characters' values) puts it back.
  * - Which character: among the pool's characters no actor plays right now,
  *   the one with the fewest appearances this run, the first in pool order
  *   among equals; when every one is on stage already, the same over the

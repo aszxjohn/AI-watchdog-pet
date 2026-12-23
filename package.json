@@ -28,6 +28,7 @@
     "codemap:check": "node scripts/gen-codemap.mjs --check",
     "default-pack": "node scripts/gen-default-pack.mjs",
     "e2e": "node scripts/e2e-build.mjs && playwright test",
+    "preview": "node scripts/preview.mjs",
     "proto:sandbox": "vite build --config prototypes/sandbox/vite.config.mts && node prototypes/sandbox/main.cjs"
   },
   "devDependencies": {

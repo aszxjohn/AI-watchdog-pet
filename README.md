@@ -33,6 +33,20 @@
 | Phase 6 逐條簽收 | 每條需求附證據 | 每條都有證據 |
 | Phase 7 交付 | commit、確認 CI | CI 全綠 |
 
+### 開發指令
+
+需要 Node.js（版本見 `.nvmrc`）。
+
+| 指令 | 用途 |
+|---|---|
+| `npm ci` | 安裝套件，第一次或 `package-lock.json` 變了才要跑 |
+| `npm start` | 開發模式啟動桌寵 |
+| `npm run preview -- <a.awpet> [<b.awpet> …]` | 預覽角色包：不用真的 session，畫面上只有那個包的 4 隻角色，狀態自己輪流變。給多個包時，結束一個 app 就開下一個；全部停掉按 Ctrl+C |
+
+`npm run preview` 用暫存資料夾，不碰平常的設定與角色包，平常在跑的桌寵也不用先關。它跟 `npm start`、`npm run e2e` 共用 `.vite/`，所以同一個資料夾裡這幾個指令不能同時跑。
+
+角色包怎麼寫見 [`docs/pack-api-v1.md`](docs/pack-api-v1.md)。
+
 ### commit 前掃描
 
 這是公開 repo，commit 前會掃描這次新增的內容，有金鑰、密碼、本機的個人路徑或名稱清單裡的字就取消 commit。clone 之後執行一次才會生效：

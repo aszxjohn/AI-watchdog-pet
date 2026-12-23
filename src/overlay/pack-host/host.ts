@@ -131,8 +131,9 @@
  *   failed (its StagePack's `runtimeFailed`; the actors main/pool swaps
  *   out leave in the same StageView, demo mode's stay); or for a version
  *   not installed now, never marked. Importing the pack again (any
- *   version, the same one included) or removing it clears the mark, and
- *   only that rebuilds a stopped sandbox: once a StageView has shown its
+ *   version, the same one included), removing it, or a change of one of
+ *   its characters' values (main/packs' value-changes.ts) clears the mark,
+ *   and only that rebuilds a stopped sandbox: once a StageView has shown its
  *   pack's mark at its version (the last one, for a sandbox built since
  *   it came), a later one without it, where the pack is
  *   still installed at that version and has an actor, rebuilds it as a
@@ -587,8 +588,8 @@ export function createPackHost({
 
   /**
    * main said not to rebuild `failed` (Story 3.9): it stays failed. Its
-   * pack's mark come and gone already (imported again while main was
-   * answering) rebuilds it now, as restart() does.
+   * pack's mark come and gone already (imported again, or a value changed,
+   * while main was answering) rebuilds it now, as restart() does.
    */
   function stop(failed: Sandbox): void {
     if (sandboxes.get(failed.packId) !== failed) {
@@ -1023,7 +1024,8 @@ export function createPackHost({
           if (gone === null) {
             keep(sandbox);
             if (sandbox.stopped && sandbox.mark === 'gone') {
-              // Imported again at this version (Story 3.9).
+              // Imported again at this version (Story 3.9), or a value of
+              // its characters changed.
               restart(sandbox);
             }
             continue;

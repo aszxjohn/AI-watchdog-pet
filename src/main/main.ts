@@ -24,7 +24,9 @@
  *    main/packs' packs, packImport and packExport, main/pool's demo mode's
  *    demo), main/pool's demo mode (the tray's 示範模式 and the character
  *    editing page's 在畫面上預覽 go through it; created before StageView,
- *    following settings and packs only after it) and the IPC handlers
+ *    following settings and packs only after it), main/packs' watch on the
+ *    characters' values, saved and previewed (a change gives a pack marked
+ *    failed another try) and the IPC handlers
  *    (a settings patch, an install and a removal each run in one StageView
  *    batch; removing a pack among them; the overlay's packs' entries and
  *    sandbox log lines, what it draws each pack with, and whether to
@@ -120,6 +122,7 @@ import { removePack } from './packs/remove';
 import { createRuntimeFailures } from './packs/runtime-failures';
 import { logPackEntry } from './packs/sandbox-log';
 import { loadPacks } from './packs/store';
+import { watchPackValues } from './packs/value-changes';
 import { flushOnQuit } from './persist/quit';
 import { createAssigner } from './pool/assign';
 import { registerDemoHandlers } from './pool/demo-ipc';
@@ -406,6 +409,19 @@ function startPrimaryInstance(): void {
   // Demo mode follows the installed packs and settings from now on, after
   // StageView and the characters, for the same reason.
   demoMode.watch();
+  // A pack that failed with one value may do well with another (Epic 4 and
+  // 5 retro S5): a change of a character's values, saved or previewed,
+  // clears its pack's sandbox failures and mark (Story 3.9). Last, so
+  // StageView hears the values first; in one StageView batch, so the mark
+  // gone and the actors that come back are one delta.
+  watchPackValues({
+    characters,
+    demo: demoMode.section,
+    store: packs,
+    batch: (run) => {
+      stageView.batch(run);
+    },
+  });
 
   registerIpcHandler(appGetVersion, ['panels'], () => app.getVersion());
   // A pack parameter's value is checked against the manifests the

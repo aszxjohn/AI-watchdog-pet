@@ -31,9 +31,13 @@
  *   the manifest projectile its `object` names (a spritesheet's first
  *   frame) if that is there. Nothing for an actor not placed now. After
  *   `proximity`, each tick moves what is in flight on over the canvas
- *   against those same hitboxes, and its `hit` events follow the
- *   `proximity` ones. With no actor on stage all of it is gone, at that
- *   tick or (paused, no tick comes) display frame.
+ *   against those same hitboxes (and how far each actor moved since the
+ *   last tick; not at all at the first one with another canvas or wander
+ *   area, which may put an actor elsewhere at once, over what is in between
+ *   and not through it), and its `hit` events follow the `proximity` ones.
+ *   With no actor
+ *   on stage all of it is gone, at that tick or (paused, no tick comes)
+ *   display frame.
  * - Each display frame places the actors where the wanderer has them at
  *   the world's stage time then (which stands still while paused, so they
  *   do too) and faces them as it last said (`left` for one it has not
@@ -84,13 +88,19 @@ import {
 import {
   createProjectiles,
   directionOf,
+  type PlacedBody,
   type ProjectileImage,
 } from './projectiles';
 import { createProximity, type ProximityBody } from './proximity';
 import type { MoveRequest } from './moves';
 import { sentState } from './states';
 import { centreOf, findTarget, interactTargets } from './targets';
-import { wanderAreaOf, type Wanderer, type WanderMember } from './wander';
+import {
+  wanderAreaOf,
+  type Wanderer,
+  type WanderMember,
+  type WorldRect,
+} from './wander';
 import type { WorldTick } from './world';
 
 export interface WanderStageOptions {
@@ -148,7 +158,8 @@ export interface WanderStage {
   /**
    * The pack host's `onSandboxGone`: the pack's actors are on hold no
    * longer, and the stage stops any move (the wanderer's `stop`: a state's
-   * move then starts over, not stopped for that state).
+   * move then starts over, not stopped for that state, even one the pack
+   * had stopped).
    */
   onSandboxGone(packId: string): void;
 }
@@ -166,6 +177,12 @@ function stateMoveOf(
   return key === undefined || segments === undefined ? null : { key, segments };
 }
 
+function sameRect(a: WorldRect, b: WorldRect): boolean {
+  return (
+    a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height
+  );
+}
+
 export function createWanderStage({
   wanderer,
   packHost,
@@ -180,6 +197,8 @@ export function createWanderStage({
   const projectiles = createProjectiles(random === undefined ? {} : { random });
   /** `interact` events waiting for the next tick, in the order made. */
   let interacts: FrameEvent[] = [];
+  /** The wander area of the last tick; null when it had no canvas. */
+  let lastArea: WorldRect | null = null;
 
   /** Whether `image` is there to draw with now. */
   function isUp({ packId, version, asset, frame }: ProjectileImage): boolean {
@@ -201,9 +220,9 @@ export function createWanderStage({
   function bodiesOf(
     members: readonly SceneMember[],
     t: number,
-  ): ProximityBody[] {
+  ): (ProximityBody & PlacedBody)[] {
     const placed = wanderer.positions(t);
-    const bodies: ProximityBody[] = [];
+    const bodies: (ProximityBody & PlacedBody)[] = [];
     for (const member of members) {
       const at = placed.get(member.key);
       if (at === undefined) {
@@ -212,6 +231,7 @@ export function createWanderStage({
       const facing = wanderer.motion(member.key)?.facing ?? 'left';
       bodies.push({
         actorId: member.key,
+        at,
         hitbox: worldBoxOf(at, placedHitbox(member, facing), member.scale),
         near: (member.character.near ?? []).map((box) =>
           worldBoxOf(
@@ -254,15 +274,16 @@ export function createWanderStage({
       projectiles.clear();
     }
     if (current.canvas === null) {
+      lastArea = null;
       return proximity.update(onStage, []);
     }
     const { members } = sceneMembers(current, look);
-    wanderer.step(
-      t,
-      wanderAreaOf(current.canvas),
-      members.map(withState),
-      new Set(onStage),
-    );
+    const area = wanderAreaOf(current.canvas);
+    if (lastArea === null || !sameRect(lastArea, area)) {
+      projectiles.forgetPlaces();
+    }
+    lastArea = area;
+    wanderer.step(t, area, members.map(withState), new Set(onStage));
     const bodies = bodiesOf(members, t);
     return [
       ...proximity.update(onStage, bodies),

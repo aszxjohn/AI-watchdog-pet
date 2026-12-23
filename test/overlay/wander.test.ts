@@ -6,7 +6,9 @@
  * put down (Story 4.4); told by their pack to stay put, wander on or turn
  * (Story 4.8); running the moves their pack asks for (Story 4.9), and
  * their state's moves over and over, walking back to where they stay put
- * (Story 4.12); the wander area of a canvas.
+ * (Story 4.12); where these meet (the Epic 4 closeout's S1, S3, S4: a new
+ * version, a move asked for as the walk back ends, the state changing while
+ * held); the wander area of a canvas.
  */
 import { describe, expect, it } from 'vitest';
 import {
@@ -2136,6 +2138,122 @@ describe('I/O matrix', () => {
       at: place,
       motion: started(LAP, 'right'),
     });
+  });
+
+  /**
+   * a1 on hold at `place` facing right, in `thinking`, whose move its pack
+   * stopped mid-lap: it stands there, long past any stop; its last tick.
+   */
+  function lapStopped(place: WorldPoint) {
+    const { wanderer, t } = placedAt(place, 'right');
+    const as = inState('thinking', LAP);
+    const last = run(wanderer, AREA, [as], t + TICK_MS, 8);
+    expect(wanderer.motion('a1')?.move).toBe('lap');
+    wanderer.move('a1', null);
+    const over = tick(wanderer, as, last + TICK_MS);
+    expect(over.motion.returning).toBe(true);
+    const back = expectReturn(wanderer, as, over, place);
+    return {
+      wanderer,
+      as,
+      t: expectStandsAt(wanderer, as, back.t + TICK_MS, place, 'right'),
+    };
+  }
+
+  it('S1 換版本: a state’s move its pack stopped (move null) starts over at the tick after the stage’s stop (the old version’s sandbox gone), the state the same', () => {
+    const place = { x: 600, y: 500 };
+    const { wanderer, as, t } = lapStopped(place);
+
+    wanderer.stop('a1');
+
+    expect(tick(wanderer, as, t + TICK_MS)).toEqual({
+      t: t + TICK_MS,
+      at: place,
+      motion: started(LAP, 'right'),
+    });
+  });
+
+  it('S1 換版本: held by the user at the stage’s stop, it starts over once put down, a stop first', () => {
+    const { wanderer, as, t } = lapStopped({ x: 600, y: 500 });
+    wanderer.grab('a1', t);
+
+    wanderer.stop('a1');
+
+    const held = run(wanderer, AREA, [as], t + TICK_MS, 5);
+    expect(wanderer.motion('a1')).toEqual({
+      moving: false,
+      facing: 'right',
+      held: true,
+    });
+    wanderer.drop('a1');
+    const lap = ticksUntil(
+      wanderer,
+      () => as,
+      held + TICK_MS,
+      (now) => now.motion.move !== undefined,
+    ).at(-1) as Tick;
+    expectStopFrom(held, lap.t);
+    expect(lap.motion).toEqual(started(LAP, 'right'));
+  });
+
+  it('S3 走回最後一刻叫招式: stage.move at the very tick the walk back ends runs forward the way it walked; over, it walks back and faces as before the first move', () => {
+    const place = { x: 600, y: 500 };
+    /** Walking back from 200 to the right: the tick that starts it. */
+    const walkingBack = () => {
+      const { wanderer, t } = placedAt(place, 'right');
+      return { wanderer, over: moveOver(wanderer, line(200), t + TICK_MS) };
+    };
+    const first = walkingBack();
+    const back = expectReturn(first.wanderer, one, first.over, place);
+
+    const { wanderer, over } = walkingBack();
+    const last = runUntil(
+      wanderer,
+      AREA,
+      [one],
+      over.t + TICK_MS,
+      (t) => t + TICK_MS * 1.5 > back.t,
+    );
+    expect(wanderer.motion('a1')?.returning).toBe(true);
+    wanderer.move('a1', line(100));
+    const now = tick(wanderer, one, last + TICK_MS);
+    expect(now.at).toEqual(place);
+    expect(now.motion).toEqual(started(line(100), 'left'));
+    const again = ticksUntil(
+      wanderer,
+      () => one,
+      now.t + TICK_MS,
+      (at) => at.motion.move !== 'line',
+    ).at(-1) as Tick;
+
+    expect(again.at.x).toBeCloseTo(500, 9);
+    const there = expectReturn(wanderer, one, again, place);
+    expectStandsAt(wanderer, one, there.t + TICK_MS, place, 'right');
+  });
+
+  it('S4 捏著時狀態來回變: a state’s move its pack stopped starts over once put down, a stop first, when the state changed and changed back while held', () => {
+    const { wanderer, as, t } = lapStopped({ x: 600, y: 500 });
+    wanderer.grab('a1', t);
+    wanderer.dragTo('a1', { x: 300, y: 600 });
+    tick(wanderer, inState('working', null), t + TICK_MS);
+    const held = tick(wanderer, as, t + 2 * TICK_MS);
+    expect(held.at).toEqual({ x: 300, y: 600 });
+    expect(held.motion.held).toBe(true);
+
+    wanderer.drop('a1');
+    const ticks = ticksUntil(
+      wanderer,
+      () => as,
+      held.t + TICK_MS,
+      (now) => now.motion.move !== undefined,
+    );
+
+    for (const { at } of ticks) {
+      expect(at).toEqual({ x: 300, y: 600 });
+    }
+    const lap = ticks.at(-1) as Tick;
+    expectStopFrom(held.t, lap.t);
+    expect(lap.motion).toEqual(started(LAP, 'right'));
   });
 });
 

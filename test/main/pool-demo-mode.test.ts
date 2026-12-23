@@ -807,7 +807,7 @@ describe('I/O matrix', () => {
     expect(calls.at(-1)).toBe(`section on idle ${PROBE_ONE} -`);
   });
 
-  it('結束: turning demo mode off ends the section in the batch that gives the stage back, and drops the draft: on again, the character has no preview', () => {
+  it('結束: turning demo mode off ends the section first in the batch that gives the stage back, and drops the draft: on again, the character has no preview', () => {
     const { demo, calls } = previewFakes();
     demo.pickCharacter(PROBE_ONE);
     demo.setDraft(draftOf(PROBE_ONE, 1.2));
@@ -817,9 +817,9 @@ describe('I/O matrix', () => {
 
     expect(calls).toStrictEqual([
       'batch begins',
+      'section off null null -',
       'detection null',
       'assigner off',
-      'section off null null -',
       'batch ends',
     ]);
     expect(demo.section.get()).toStrictEqual({
@@ -828,6 +828,65 @@ describe('I/O matrix', () => {
 
     demo.pickCharacter(PROBE_ONE);
     expect(demo.section.get().demo.preview).toBeNull();
+  });
+
+  it('S6 空的示範模式: on with no character installed, a pack installed goes on stage at once in the state shown, its first character, without asking; one more pack changes nothing', () => {
+    const { demo, calls, packs, asks } = previewFakes({ installed: [] });
+    demo.pickState('error');
+    calls.length = 0;
+
+    packs.update([CONTRACT]);
+
+    expect(calls).toStrictEqual([
+      'batch begins',
+      `assigner ${PROBE_ONE}`,
+      'detection error',
+      `remember ${PROBE_ONE}`,
+      `section on error ${PROBE_ONE} -`,
+      'batch ends',
+    ]);
+    expect(demo.view()).toMatchObject({
+      on: true,
+      state: 'error',
+      character: PROBE_ONE,
+    });
+    expect(asks).toStrictEqual([]);
+
+    calls.length = 0;
+    packs.update([CONTRACT, { ...CONTRACT, id: 'other-pack' }]);
+    expect(calls).toStrictEqual([]);
+  });
+
+  it('S6 空的示範模式: the remembered character, when the pack installed has it, comes before the first one', () => {
+    const { demo, packs } = previewFakes({
+      installed: [],
+      remembered: PROBE_TWO,
+    });
+    demo.pickState('done');
+
+    packs.update([CONTRACT]);
+
+    expect(demo.view()).toMatchObject({
+      on: true,
+      state: 'done',
+      character: PROBE_TWO,
+    });
+  });
+
+  it('S6 空的示範模式: the first character going on stage does not replace a remembered one whose pack is not installed', () => {
+    const { demo, calls, packs } = previewFakes({
+      installed: [],
+      remembered: 'gone-pack/one',
+    });
+    demo.pickState('done');
+    calls.length = 0;
+
+    packs.update([CONTRACT]);
+
+    expect(demo.view()).toMatchObject({ on: true, character: PROBE_ONE });
+    expect(calls.filter((call) => call.startsWith('remember'))).toStrictEqual(
+      [],
+    );
   });
 
   it('結束: the character in use leaving turns the section off too', () => {

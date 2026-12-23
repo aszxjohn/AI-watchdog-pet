@@ -132,8 +132,8 @@ describe('I/O matrix', () => {
       `[packs] pack sample-pack: restarting its sandbox of version 1.0.0 (boot-timeout; restart 3 of ${PACK_RESTART_LIMIT})`,
     ]);
     expect(lines(error)).toStrictEqual([
-      `[packs] pack sample-pack: not restarting its sandbox of version 1.0.0 (worker-error; failure 4, past ${PACK_RESTART_LIMIT} restarts in this run): marked it failed; out of the pool until the pack is imported again or the app restarts`,
-      `[packs] pack sample-pack: not restarting its sandbox of version 1.0.0 (entry-threw; failure 5, past ${PACK_RESTART_LIMIT} restarts in this run): marked failed already; out of the pool until the pack is imported again or the app restarts`,
+      `[packs] pack sample-pack: not restarting its sandbox of version 1.0.0 (worker-error; failure 4, past ${PACK_RESTART_LIMIT} restarts in this run): marked it failed; out of the pool until a value of its characters changes, the pack is imported again or the app restarts`,
+      `[packs] pack sample-pack: not restarting its sandbox of version 1.0.0 (entry-threw; failure 5, past ${PACK_RESTART_LIMIT} restarts in this run): marked failed already; out of the pool until a value of its characters changes, the pack is imported again or the app restarts`,
     ]);
     expect(lines(info)).toStrictEqual([]);
   });

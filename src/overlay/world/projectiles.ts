@@ -13,9 +13,14 @@
  * - Its speed and range are its manifest projectile's, else the stage's
  *   defaults, × 大小, then held to the range a manifest may name.
  * - `step`, once a tick: its centre's way since the last one (the first
- *   time, since it was fired), as one line, against the hitboxes as they
- *   are now, so one faster than a hitbox is wide does not pass through it.
- *   It hits the first it meets on that way (ties: the first in `bodies`),
+ *   time, since it was fired), as one line, against each hitbox as it is
+ *   now, moving evenly meanwhile as its actor's place did since the last
+ *   one, so neither one faster than a hitbox is wide nor an actor dashing
+ *   passes through the other. (One fired between two `step`s gets the
+ *   actors' whole way too: off by less than a tick.) An actor turning round
+ *   or changing size on the spot has not moved; nor has one not among the
+ *   last one's `bodies` (just come on), or any after `forgetPlaces`. It
+ *   hits the first it meets on that way (ties: the first in `bodies`),
  *   edges included, never the actor that fired it, and is gone. One that
  *   has flown its range, or whose centre is more than
  *   PROJECTILE_EXIT_MARGIN out of the canvas, is gone with no event.
@@ -112,6 +117,11 @@ export interface FlyingProjectile {
   readonly generic: GenericObject;
 }
 
+/** A body, and its actor's place (its origin) in world coordinates. */
+export interface PlacedBody extends TargetBody {
+  readonly at: WorldPoint;
+}
+
 export interface Projectiles {
   /**
    * Fires `shot` at stage time `t`; false, and nothing fired, when its
@@ -125,12 +135,17 @@ export interface Projectiles {
   step(
     t: number,
     canvas: WorldSize,
-    bodies: readonly TargetBody[],
+    bodies: readonly PlacedBody[],
     imageReady: (image: ProjectileImage) => boolean,
   ): HitEvent[];
   /** What is in flight at stage time `t`, in the order fired. */
   flying(t: number): FlyingProjectile[];
-  /** Takes everything away, with no event. */
+  /**
+   * Forgets where the actors were: the next `step` takes them for standing
+   * still. For when the stage may put them elsewhere at once.
+   */
+  forgetPlaces(): void;
+  /** Takes everything away, with no event, and forgets where actors were. */
   clear(): void;
 }
 
@@ -226,25 +241,51 @@ function pointOf({ from, direction }: Flight, flown: number): WorldPoint {
   };
 }
 
+/** A body, and how far its actor's place moved since the last `step`. */
+interface MovedBody extends TargetBody {
+  readonly moved: WorldPoint;
+}
+
 export function createProjectiles({
   random = Math.random,
 }: ProjectilesOptions = {}): Projectiles {
   let flights: Flight[] = [];
   let nextId = 1;
+  /** Each body's place as of the last `step`. */
+  let places: ReadonlyMap<string, WorldPoint> = new Map();
 
-  /** The first of `bodies` that `flight` meets on its way to `to`. */
+  /**
+   * `bodies` with how far each moved since the last `step` (not at all for
+   * one not there then), and where they are now kept for the next.
+   */
+  function movedOf(bodies: readonly PlacedBody[]): MovedBody[] {
+    const before = places;
+    places = new Map(bodies.map(({ actorId, at }) => [actorId, at]));
+    return bodies.map(({ actorId, hitbox, at }) => {
+      const from = before.get(actorId) ?? at;
+      return { actorId, hitbox, moved: { x: at.x - from.x, y: at.y - from.y } };
+    });
+  }
+
+  /**
+   * The first of `bodies` that `flight` meets on its way to `to`: the way as
+   * seen from each body, so with how far that moved added to its start,
+   * against the hitbox where it is now.
+   */
   function firstMet(
     flight: Flight,
     to: WorldPoint,
-    bodies: readonly TargetBody[],
+    bodies: readonly MovedBody[],
   ): TargetBody | undefined {
+    const { swept } = flight;
     let met: TargetBody | undefined;
     let nearest = Infinity;
     for (const body of bodies) {
       if (body.actorId === flight.actorId) {
         continue;
       }
-      const entry = entryOf(flight.swept, to, body.hitbox);
+      const start = { x: swept.x + body.moved.x, y: swept.y + body.moved.y };
+      const entry = entryOf(start, to, body.hitbox);
       if (entry !== undefined && entry < nearest) {
         met = body;
         nearest = entry;
@@ -289,13 +330,14 @@ export function createProjectiles({
     step(t, canvas, bodies, imageReady) {
       const hits: HitEvent[] = [];
       const kept: Flight[] = [];
+      const moved = movedOf(bodies);
       for (const flight of flights) {
         if (flight.image !== null && !imageReady(flight.image)) {
           flight.image = null;
         }
         const flown = flownAt(flight, t);
         const to = pointOf(flight, flown);
-        const met = firstMet(flight, to, bodies);
+        const met = firstMet(flight, to, moved);
         flight.swept = to;
         if (met !== undefined) {
           hits.push({
@@ -324,8 +366,13 @@ export function createProjectiles({
         generic: flight.generic,
       })),
 
+    forgetPlaces() {
+      places = new Map();
+    },
+
     clear() {
       flights = [];
+      places = new Map();
     },
   };
 }

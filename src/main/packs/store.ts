@@ -49,7 +49,9 @@
  * pack's StagePack (`runtimeFailed`), so marking tells the listeners;
  * nothing is written. A save() that replaces a pack's entry (importing it
  * again, any version, the same one included) or leaves it out (removing
- * it) clears its count and mark before the listeners hear the change.
+ * it) clears its count and mark before the listeners hear the change. So
+ * does clearFailures(), which value-changes.ts calls when a value of one of
+ * the pack's characters changed.
  */
 import nodeFs from 'node:fs';
 import path from 'node:path';
@@ -196,6 +198,13 @@ export interface PacksStore {
     version: string,
     reason: SandboxFailureReason,
   ): boolean;
+  /**
+   * Clears `packId`'s sandbox failures and mark, so its version counts from
+   * 0 again: value-changes.ts calls it when a value of one of its
+   * characters changed. Writes nothing; tells the listeners only when the
+   * pack was marked. Nothing at all when it has no failure this run.
+   */
+  clearFailures(packId: string): void;
 }
 
 /** One pack's sandbox failures this run (Story 3.9), of one version. */
@@ -553,6 +562,14 @@ export function loadPacks({
     return failed;
   }
 
+  /** Forgets `packId`'s failures (`failed`), with one line saying `why`. */
+  function forget(packId: string, failed: PackFailures, why: string): void {
+    failures.delete(packId);
+    log(
+      `pack ${packId}: ${why}; its ${failed.count} sandbox ${failed.count === 1 ? 'failure' : 'failures'} of version ${failed.version} this run ${failed.marked === null ? 'are' : 'and its failed mark are'} cleared`,
+    );
+  }
+
   return {
     dir,
     canWrite,
@@ -590,9 +607,12 @@ export function loadPacks({
         const before = entries.find((entry) => entry.id === packId);
         const after = sorted.find((entry) => entry.id === packId);
         if (after === undefined || after !== before) {
-          failures.delete(packId);
-          log(
-            `pack ${packId}: ${after === undefined ? 'removed' : `installed again at ${after.version}`}; its ${failed.count} sandbox ${failed.count === 1 ? 'failure' : 'failures'} of version ${failed.version} this run ${failed.marked === null ? 'are' : 'and its failed mark are'} cleared`,
+          forget(
+            packId,
+            failed,
+            after === undefined
+              ? 'removed'
+              : `installed again at ${after.version}`,
           );
         }
       }
@@ -617,6 +637,17 @@ export function loadPacks({
       failed.marked = reason;
       changed();
       return true;
+    },
+
+    clearFailures(packId) {
+      const failed = failures.get(packId);
+      if (failed === undefined) {
+        return;
+      }
+      forget(packId, failed, 'a value of its characters changed');
+      if (failed.marked !== null) {
+        changed();
+      }
     },
   };
 }

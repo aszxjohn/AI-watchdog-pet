@@ -1,9 +1,9 @@
 /**
  * The 管理 session page's text and order, built from StageView alone
  * (AD-20): the `sessions` and `adapters` sections main/detection
- * publishes, the `pool` and `actors` sections main/pool publishes, and the
- * `packs` section main/packs publishes (for character names). No React and
- * no DOM types, so it is unit-tested under Node.
+ * publishes, the `pool`, `actors` and `demo` sections main/pool publishes,
+ * and the `packs` section main/packs publishes (for character names). No
+ * React and no DOM types, so it is unit-tested under Node.
  *
  * - A session row: its source's display name, its name (the display name,
  *   or the native id while it has none) and its state's Chinese name, with
@@ -24,7 +24,8 @@
  *   （M）, M being the released rows; while 鎖定展示 is on both are
  *   disabled and 鎖定中 is shown beside them. Then the 鎖定展示 switch,
  *   disabled while it is off and no row is locked, with one line saying
- *   what it does now.
+ *   what it does now, or, while demo mode is on (a preview from the 角色
+ *   編輯 page too), that only the demo's character is on stage.
  * - What pressing any of them does is createSessionActions: one request
  *   at a time, a failure shown, never rejecting.
  * - The session a character's 管理 session menu item names (the URL
@@ -149,8 +150,15 @@ export const RELEASE_ALL_CONFIRM_LABEL = RELEASE_ALL_ACTION;
 export const RELEASE_ALL_CANCEL_LABEL = '取消';
 
 /**
- * The line under the 鎖定展示 switch: what it does now, `lockedCount`
- * being the rows locked.
+ * The line under the 鎖定展示 switch while demo mode is on (the 角色編輯
+ * page's preview turns it on too): it has the stage to itself, whatever
+ * 鎖定展示 says.
+ */
+export const DEMO_ON_NOTE = `${DEMO_MODE_LABEL}開著：畫面上只有示範的角色，session 的角色先收起來。結束示範或預覽就恢復。`;
+
+/**
+ * The line under the 鎖定展示 switch while demo mode is off: what the
+ * switch does now, `lockedCount` being the rows locked.
  */
 export function lockNoteText(lockOn: boolean, lockedCount: number): string {
   if (lockOn && lockedCount === 0) {
@@ -385,7 +393,10 @@ export interface SessionToolbar {
   readonly lockingNote: string | null;
   /** The 鎖定展示 switch. */
   readonly lockOn: { readonly checked: boolean; readonly disabled: boolean };
-  /** One line: what 鎖定展示 does now (lockNoteText). */
+  /**
+   * One line: what 鎖定展示 does now (lockNoteText), or DEMO_ON_NOTE while
+   * demo mode is on.
+   */
   readonly lockNote: string;
   /** 全部釋放's question while it asks, else null. */
   readonly confirm: SessionReleaseAllConfirm | null;
@@ -396,8 +407,8 @@ export interface SessionToolbar {
 }
 
 /**
- * The toolbar for `rows` (as sessionRows lists them), StageView's
- * 鎖定展示, the page's own state and whether the preload API is there.
+ * The toolbar for `rows` (as sessionRows lists them), StageView's 鎖定展示
+ * and demo mode, the page's own state and whether the preload API is there.
  * Everything that sends is disabled while a request is on its way and
  * with no preload API; besides, every release button while 鎖定展示 is on,
  * 全部釋放 or 全部顯示 when it would send no key (and 全部釋放 while it
@@ -405,7 +416,12 @@ export interface SessionToolbar {
  */
 export function sessionToolbar(
   rows: readonly Pick<SessionRow, 'key' | 'released' | 'locked'>[],
-  pool: Pick<StageView['pool'], 'lockOn'>,
+  {
+    pool,
+    demo,
+  }: Pick<StageView, 'demo'> & {
+    readonly pool: Pick<StageView['pool'], 'lockOn'>;
+  },
   state: SessionActionState,
   hasApi: boolean,
 ): SessionToolbar {
@@ -431,7 +447,8 @@ export function sessionToolbar(
       checked: pool.lockOn,
       disabled: blocked || (!pool.lockOn && lockedCount === 0),
     },
-    lockNote: lockNoteText(pool.lockOn, lockedCount),
+    lockNote:
+      demo?.on === true ? DEMO_ON_NOTE : lockNoteText(pool.lockOn, lockedCount),
     confirm: asking
       ? {
           text: releaseAllConfirmText(shown.length),

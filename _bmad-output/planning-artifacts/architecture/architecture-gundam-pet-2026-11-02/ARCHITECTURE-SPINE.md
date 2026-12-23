@@ -136,7 +136,7 @@ graph LR
 
 - **Binds:** manifest、`main/packs`、`overlay/pack-host`
 - **Prevents:** 舊包在表演中途才壞
-- **Rule:** manifest 必填 `apiVersion`，格式 `"<major>.<minor>"`（字串，schema 驗證）。舞台只接受主版號相同、且包的 minor ≤ 舞台 minor 的包；安裝與載入時檢查，不相容就拒絕並寫明「需要舞台 API ≥ x.y」。新增訊息、指令、欄位升 minor；移除或改變語意升 major。舞台支援的版本常數只定義在 `src/shared/pack-api`。舞台只送該包宣告的 minor 以內存在的訊息與欄位；包必須忽略不認得的欄位與訊息。
+- **Rule:** manifest 必填 `apiVersion`，格式 `"<major>.<minor>"`（字串，schema 驗證）。舞台只接受主版號相同、且包的 minor ≤ 舞台 minor 的包；安裝與載入時檢查，不相容就拒絕並寫明「需要舞台 API ≥ x.y」。新增訊息、指令、欄位升 minor；移除或改變語意升 major。1.1 在第一次發行時凍結：發行前加的都算 1.1，發行後再加就升 1.2（使用者 2026-12-22 決定，收尾更新）。舞台支援的版本常數只定義在 `src/shared/pack-api`。舞台只送該包宣告的 minor 以內存在的訊息與欄位；包必須忽略不認得的欄位與訊息。
 
 ### AD-9 — 包給繪圖指令，舞台統一畫 [ADOPTED]
 
@@ -148,7 +148,7 @@ graph LR
 
 - **Binds:** `overlay/world`、角色包 API
 - **Prevents:** 各包命中算法不一致；包讀取別包狀態
-- **Rule:** 角色位置、移動、遊走、碰撞框、飛行物件都是 `overlay/world` 的。包要發射就呼叫舞台 API：包有自訂物件就用包的素材；沒指定、或指定了舞台不認得且包裡也沒附（含素材載入失敗）時，舞台都改丟一個隨機的通用物件，不報錯、不會什麼都不丟。命中由舞台判定。第一版通用事件五種：被擊中（`hit`）、靠近／碰撞（`proximity`）、角色進場／離場（`enter`／`leave`）、狀態廣播（`state-broadcast`）、被使用者捏起來（`grab`）；另有包發起、指定對象的互動（`interact`，Story 4.11，AD-18）。目標包沒處理該事件就不反應；被捏起來的角色沒實作捏起來動作，就照原樣被拎著走。同一包的角色在同一個沙盒裡；包內特殊互動的反應邏輯由包自己寫，觸發仍來自舞台事件，涉及世界物件（發射、命中）一律走舞台 API。移動與彈道歸舞台、演出歸包 [ADOPTED 2026-11-24，取代 Q7 的 A]：包不能指定位置、看不到座標，能影響移動的只有三種方式：請自己的角色停在原地／恢復遊走、轉向（`stage.hold`、`stage.face`，AD-16），以及宣告招式（有節奏的移動，由 world 執行，AD-27）。使用者的遊走偏好只管舞台自己的閒逛：設成不遊走就不閒逛，但招式照跑，跑完回到停留點。事件與發射細則見 AD-18。
+- **Rule:** 角色位置、移動、遊走、碰撞框、飛行物件都是 `overlay/world` 的。包要發射就呼叫舞台 API：包有自訂物件就用包的素材；沒指定、或指定了舞台不認得且包裡也沒附（含素材載入失敗）時，舞台都改丟一個隨機的通用物件，不報錯、不會什麼都不丟。命中由舞台判定。通用事件六種：被擊中（`hit`）、靠近／碰撞（`proximity`）、角色進場／離場（`enter`／`leave`）、狀態廣播（`state-broadcast`）、被使用者捏起來（`grab`），以及包發起、指定對象的互動（`interact`，Story 4.11，AD-18）（2026-12-22 收尾更新）。目標包沒處理該事件就不反應；被捏起來的角色沒實作捏起來動作，就照原樣被拎著走。同一包的角色在同一個沙盒裡；包內特殊互動的反應邏輯由包自己寫，觸發仍來自舞台事件，涉及世界物件（發射、命中）一律走舞台 API。移動與彈道歸舞台、演出歸包 [ADOPTED 2026-11-24，取代 Q7 的 A]：包不能指定位置、看不到座標，能影響移動的只有三種方式：請自己的角色停在原地／恢復遊走、轉向（`stage.hold`、`stage.face`，AD-16），以及宣告招式（有節奏的移動，由 world 執行，AD-27）。使用者的遊走偏好只管舞台自己的閒逛：設成不遊走就不閒逛，但招式照跑，跑完回到停留點。事件與發射細則見 AD-18。
 
 ### AD-11 — 參數兩層、覆蓋值歸舞台 [ADOPTED]
 
@@ -176,14 +176,14 @@ graph LR
 - **Binds:** `main/windows`、`overlay`
 - **Prevents:** 畫布擋住使用者操作；各平台行為分歧
 - **Rule:** 畫布視窗透明、無邊框、置頂，預設滑鼠穿透並用 `setIgnoreMouseEvents(true, { forward: true })` 持續收游標位置；`overlay` 判斷游標在角色 hitbox 上才請 `main` 關閉穿透。穿透狀態由 overlay 擁有，只在「在角色上／不在」改變時送帶遞增 `seq` 的請求，main 冪等處理並丟棄過時請求。macOS 用 `type: 'panel'`（已在所有桌面空間可見，不另呼叫 `setVisibleOnAllWorkspaces`）。Linux 降級為整窗穿透，選單改走系統匣。Windows 前景是管理員權限視窗時 forward 會暫停，接受為已知限制。第一版只開一個畫布視窗，放在使用者選的螢幕；世界座標＝該螢幕的 DIP、原點左上，`main/windows` 在邊界或縮放比例改變時通知 overlay。
-  - **捏起來拖走 [ADOPTED]：** 左鍵按在角色 hitbox 上並拖曳，`overlay/world` 把該 actor 標為被捏起來：暫停遊走、跟著游標移動、位置限制在畫面內；放開時落在放開的位置，並從那裡直接恢復遊走。拖曳期間 overlay 維持不穿透，直到放開，即使游標移出 hitbox。包只收到 `grab` 事件（AD-18），收不到任何原始滑鼠事件。
+  - **捏起來拖走 [ADOPTED]：** 左鍵按在角色 hitbox 上並拖曳，`overlay/world` 把該 actor 標為被捏起來：暫停遊走、跟著游標移動、位置限制在工作區內（跟遊走同一個範圍）；放開時落在放開的位置，停一下再從那裡恢復遊走（2026-12-22 收尾更新）。拖曳期間 overlay 維持不穿透，直到放開，即使游標移出 hitbox。包只收到 `grab` 事件（AD-18，宣告 API 1.1 以上才有），收不到任何原始滑鼠事件。
   - **右鍵與入口 [ADOPTED]：** 右鍵角色開選單：這個角色的編輯頁、管理 session、暫停／顯示。app 入口放在 macOS 選單列與 Windows 系統匣；平常不顯示 Dock／工作列圖示，有任何面板視窗開著時才暫時顯示（可 ⌘Tab／Alt+Tab 切回），面板全部關掉就隱藏。app 已在執行時再次啟動（應用程式資料夾、Spotlight、開始選單），不開第二個實例，改打開主面板（AD-26）。選單內容由 `main/windows` 一處定義，角色包不能加項目。
 
 ### AD-15 — 展示與示範走同一條管線 [ADOPTED]
 
 - **Binds:** `main/detection/adapters/demo`
-- **Prevents:** 展示模式另寫一套繞過偵測的邏輯，跟真實行為不同
-- **Rule:** 展示、示範模式實作成一個假的 `demo` 轉接器，輸出同一套共用事件，經同一個判斷器、池子與世界。示範模式（2026-11-24 修改）是開發用的獨立模式：開啟時 `main/pool` 收起其他 session 的角色，只讓 `demo` 來源的 session 演使用者指定的任一已安裝角色，關閉後收起的角色回來；上次選的角色記在 `settings.json`。展示模式可指定任何角色（含未加入池子的），指定只對 `demo` 來源的 session 有效、不存檔、不佔池子名額。編輯頁的「在畫面上預覽」就是展示模式在畫布上演。
+- **Prevents:** 示範模式另寫一套繞過偵測的邏輯，跟真實行為不同
+- **Rule:** 示範模式實作成一個假的 `demo` 轉接器，輸出同一套共用事件，經同一個判斷器、池子與世界。示範模式（2026-11-24 修改）是開發用的獨立模式：開啟時 `main/pool` 收起其他 session 的角色，只讓 `demo` 來源的 session 演使用者指定的任一已安裝角色，關閉後收起的角色回來；上次選的角色記在 `settings.json`。原本另列的展示模式已併進示範模式（2026-12-22 收尾更新）：可指定任何已安裝角色（含未加入池子的），指定只對 `demo` 來源的 session 有效、不佔池子名額。編輯頁的「在畫面上預覽」就是示範模式在畫布上演，還沒儲存的草稿只留在記憶體，經 StageView 的 `demo.preview` 即時套上。
 
 ### AD-16 — 角色包 API v1：程式格式、actor 與訊息
 
@@ -193,7 +193,7 @@ graph LR
   - 契約（型別、zod schema、常數）只在 `src/shared/pack-api/`，除 zod 外不依賴任何東西。
   - 入口：manifest `entry` 指向單一、已自行打包、不含 `import`／`require` 的 classic script，求值結果為工廠函式 `(stage) => handlers`；`handlers` 的鍵是下表的訊息名稱，`frame` 的回傳值就是該 tick 的 `draw`。其他格式在安裝時拒絕。
   - 包程式所在的 Worker 不是 secure context（`isSecureContext` 為 false，沒有 `crypto.subtle`）；亂數只由 `stage.random` 提供（Story 1.2 原型實測）。
-  - `stage` 是包唯一能用的 API：`stage.fire`（AD-18）、`stage.random(actorId)`（每個 actor 一個種子）、`stage.log`（限速，帶 `packId` 寫入運行紀錄）、`stage.canvas`（只限宣告 `advancedBitmap` 的角色，回傳 OffscreenCanvas 的 2d context）、`stage.hold(actorId, on)`（己方角色停在原地／恢復遊走）、`stage.face(actorId, 'left' | 'right')`（轉向）、`stage.move(actorId, key | null)`（觸發或停止招式，AD-27）、`stage.interact(actorId, { kind, targets })`（己方角色對指定的 actor 做固定清單裡的互動，AD-18）。`hold`／`face` 只對己方 actor 有效，使用者設為不遊走或角色被捏起來時不生效。時間只來自 `frame` 的 `t`。
+  - `stage` 是包唯一能用的 API：`stage.fire`（AD-18）、`stage.random(actorId)`（每個 actor 一個種子）、`stage.log`（限速，帶 `packId` 寫入運行紀錄）、`stage.canvas`（只限宣告 `advancedBitmap` 的角色，回傳 OffscreenCanvas 的 2d context）、`stage.hold(actorId, on)`（己方角色停在原地／恢復遊走）、`stage.face(actorId, 'left' | 'right')`（轉向）、`stage.move(actorId, key | null)`（觸發或停止招式，AD-27）、`stage.interact(actorId, { kind, targets })`（己方角色對指定的 actor 做固定清單裡的互動，AD-18）。`hold`／`face`／`move`／`interact` 只對己方 actor 有效。使用者設為不遊走或角色被捏起來時，`face` 不生效、事後不補轉；`hold` 會記住最後一次，放開或重新打開遊走後照走（2026-12-22 收尾更新）。時間只來自 `frame` 的 `t`。
   - 畫面上每一隻是一個 **actor**。`actorId` 由 `main/pool` 在建立分配時產生（不透明字串，app 執行期間不重用）；一筆分配＝一個 session × 一個角色＝一個 `actorId`，換角色＝舊 actor 結束、新 actor 產生。所有舞台↔包訊息、世界實體、繪圖、發射一律以 `actorId` 定址；同一角色可同時有多個 `actorId`，包的內部狀態以 `actorId` 為 key，`characterId` 只用來選外觀與參數。
   - `overlay/pack-host` 驗證包送出的每則訊息裡的 `actorId` 屬於該包，否則整則丟棄並記錄 `packId`。包看不到 `sessionKey`、`source`、`confidence`，也看不到別包的 `packId`、`characterId`。
 
@@ -216,7 +216,7 @@ graph LR
   - 繪圖座標一律是 actor 本地座標：原點＝world 給的錨點（角色腳底中心），單位＝基準像素（未乘「大小」），y 向下。舞台在外層依序套 world 位置、固定參數「大小」、actor 之間的層級（world 依 y 排序）。指令內 `z` 只排同一 actor 內的前後；超出 manifest `bounds` 的內容裁切。`bounds` 是跟著 actor 走的近身繪圖框，不是活動範圍；角色的位移一律由 world 執行（招式，AD-27），不得用繪圖指令的偏移模擬。
   - v1 指令是封閉清單：`sprite`（`asset`、`frame`、`x`、`y`、`rotation`、`scaleX`、`scaleY`、`alpha`、`z`）、`particles`（`emitterId`、`preset`、`x`、`y`、參數；同一 `emitterId` 跨 frame 持續，下一則 `draw` 沒出現就停止發射）、`bitmap`（只限 `advancedBitmap` 角色，ImageBitmap 以 transfer 傳送）。
   - 素材：`asset` 是 manifest `assets` 的 key，`frame` 是該 spritesheet 的格名稱（單張圖不填）。renderer 自行從 `pack://<packId>/<version>/<path>` 載入並依 URL 快取；除 `bitmap` 外，包不傳任何圖檔位元組。
-  - 命中、碰撞、滑鼠穿透只用 manifest 每個角色的 `hitbox`（本地座標矩形）×「大小」，由 world 計算；繪圖內容不影響。
+  - 命中、碰撞、滑鼠穿透只用 manifest 每個角色的 `hitbox`（本地座標矩形）×「大小」，三者用同一組，由 `overlay/renderer/scene.ts` 計算、world 取用（2026-12-22 收尾更新）；繪圖內容不影響。
   - 限額（每則 `draw` 每個 actor 的指令數、單則位元組數、每包 emitter 數、`bitmap` 尺寸與每秒張數）是 shared 常數；超限整則丟棄並記錄 `packId`。
 
 ### AD-18 — 角色包 API v1：通用事件、發射與狀態對應
@@ -448,8 +448,8 @@ src/
     windows/     # 視窗、scheme 註冊與 app://、放行清單、滑鼠穿透
     log/         # 運行紀錄
   preload/       # overlay.ts、panels.ts
-  overlay/       # world、renderer、pack-host、hit-test
-  panels/        # React：editor、sessions、packs、settings、showcase
+  overlay/       # world、renderer、pack-host；滑鼠命中與 WebGL 恢復是同層的單檔
+  panels/        # React：管理 session、角色包、舞台設定、角色編輯四頁（2026-12-22 收尾更新）
   sandbox/       # iframe 文件、Worker bootstrap、SES 設定、CSP 產生
 test/
   fixtures/      # <source>/ 去識別化的真實紀錄

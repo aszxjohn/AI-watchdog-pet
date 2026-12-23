@@ -22,9 +22,10 @@
  * - A pack whose version main marked failed this run (Story 3.9, its
  *   StagePack's `runtimeFailed`: its sandbox failed past
  *   PACK_RESTART_LIMIT restarts) says so and why, the reason code worded
- *   here (RUNTIME_FAILURE_TEXTS), and that importing it again or
- *   restarting the app brings it back. It is out of the pool whatever its
- *   checkboxes say (they stay as they are); demo mode still shows it.
+ *   here (RUNTIME_FAILURE_TEXTS), and that changing its parameters,
+ *   importing it again or restarting the app brings it back. It is out of
+ *   the pool whatever its checkboxes say (they stay as they are); demo mode
+ *   still shows it.
  *
  * Also here: the one op each checkbox sends (an op changes one key only,
  * never a whole setting), when the checkboxes are disabled, and what
@@ -156,7 +157,7 @@ export function runtimeFailedText(
 ): string | null {
   return runtimeFailed === undefined
     ? null
-    : `執行失敗，這次執行已停用：${RUNTIME_FAILURE_TEXTS[runtimeFailed]}。重新匯入或重新啟動 app 後恢復。`;
+    : `執行失敗，這次執行已停用：${RUNTIME_FAILURE_TEXTS[runtimeFailed]}。改掉它的參數、重新匯入或重新啟動 app 後恢復。`;
 }
 
 /** An op one of the list's checkboxes sends: one key of one keyed setting. */

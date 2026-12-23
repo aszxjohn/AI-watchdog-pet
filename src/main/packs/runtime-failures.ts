@@ -18,8 +18,9 @@
  *   rebuilt nor counted.
  * - The counts and the mark are the store's, in memory only: nothing is
  *   written (not to index.json either), and the next run starts from 0.
- *   Importing the pack again (any version, the same one included) or
- *   removing it clears them.
+ *   Importing the pack again (any version, the same one included),
+ *   removing it, or a change of one of its characters' values
+ *   (value-changes.ts) clears them.
  *
  * Every answer writes one run log line (category `packs`) with the pack
  * id, the version, the reason and the count; the reason has passed the
@@ -65,7 +66,7 @@ export function createRuntimeFailures(
       const marked = store.markFailed(packId, version, reason);
       logEvent(
         'packs',
-        `${pack}: not restarting its sandbox of version ${version} (${reason}; failure ${count}, past ${PACK_RESTART_LIMIT} restarts in this run): ${marked ? 'marked it failed' : 'marked failed already'}; out of the pool until the pack is imported again or the app restarts`,
+        `${pack}: not restarting its sandbox of version ${version} (${reason}; failure ${count}, past ${PACK_RESTART_LIMIT} restarts in this run): ${marked ? 'marked it failed' : 'marked failed already'}; out of the pool until a value of its characters changes, the pack is imported again or the app restarts`,
         'error',
       );
       return { restart: false };

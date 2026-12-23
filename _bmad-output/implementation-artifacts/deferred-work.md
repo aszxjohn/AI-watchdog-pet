@@ -1,3 +1,6 @@
+- source_spec: `_bmad-output/implementation-artifacts/spec-epic-4-5-retro-closeout.md`
+  summary: `npm run e2e`、`npm run preview` 建置途中按 Ctrl+C，系統暫存資料夾會留下 `awp-e2e-package-*`
+  evidence: 2026-12-22 收尾審查 B5（low，讀程式推論，沒有重現）。`scripts/e2e-build.mjs` 沒有處理訊號，中斷時不會執行刪除。可以照 `scripts/preview.mjs` 的 `removeLeftovers` 做。
 - source_spec: `_bmad-output/implementation-artifacts/spec-1-1-forge-project-scaffold.md`
   summary: preload 檔名寫錯時沒有任何驗證會發現（VG2、E4）（已解決）
   evidence: preload 目前為空；Story 1.3 讓 preload 暴露 API 時，加上對 API 存在的斷言。Epic 1 回顧確認：Story 1.5 的 `PRELOAD_BUNDLES` 與 `forge.config.mts` 一致性測試（`test/main/windows-main.test.ts`）已涵蓋。
@@ -14,7 +17,7 @@
   summary: 模板 main.ts 尚未符合 AD-24／NFR10：file:// 載入、未明寫 sandbox 等設定、沒有 CSP、沒有單一實例鎖、沒擋 window.open 與外部導覽、Squirrel 事件與載入失敗沒處理（B13b～d、E1、E3、E5～E7）（已解決）
   evidence: 這些都在 Story 1.5（選單列／面板視窗）的驗收條件內，屆時改寫視窗建立流程。已由 Story 1.5 的 `src/main/windows` 處理：`app://` 載入、明寫 webPreferences、CSP、單一實例鎖、擋開新視窗與導覽、Squirrel 時直接結束、載入失敗時記錄並關閉面板。
 - source_spec: `_bmad-output/implementation-artifacts/spec-1-1-forge-project-scaffold.md`
-  summary: README 還寫 main 沒有程式碼，缺開發入口說明（B17a）
+  summary: README 還寫 main 沒有程式碼，缺開發入口說明（B17a）（已解決，2026-12-23 Epic 4、5 收尾）
   evidence: 本 story 禁止覆蓋 README；另開文件更新：`nvm use`／`npm ci`／`npm start`、lint 範圍、`npm_config_cache` 繞道。
 - source_spec: `_bmad-output/implementation-artifacts/spec-1-1-forge-project-scaffold.md`
   summary: package.json 宣告 MIT 但 repo 沒有 LICENSE 檔（B17c）
@@ -401,7 +404,7 @@
   summary: 需求與註解還寫著沒有預設角色包的舊行為：`SPEC.md` CAP-18 的成功條件「全新安裝啟動後，畫布是空的」；`src/main/packs/store.ts` 檔頭說只有它寫 `userData/packs/`（現在 `default-pack.ts` 也在那裡寫記號檔）
   evidence: 3.10 審查 B15（low）。`SPEC.md` 不在這次允許修改的範圍；`store.ts` 當時 B7 正在改，等合併後再補。
 - source_spec: `_bmad-output/implementation-artifacts/spec-4-11-targeted-interact.md`
-  summary: 角色包作者文件 `docs/pack-api-v1.md` 補上 Story 4.11：第 7 節 `events[]` 的 `interact`（欄位、誰收得到、1.0 收不到）、8.2 表格與「`stage.interact`（定案）」一段（固定清單、要靠近的三種與「靠近」的定義、每隻 2 秒一次、1～8 個對象、跳過規則、1.0 可發起、範例）、8.4 的頻率句、第 9 節「目前只實作了」、第 11 節 `stage` 已定案清單
+  summary: 角色包作者文件 `docs/pack-api-v1.md` 補上 Story 4.11：第 7 節 `events[]` 的 `interact`（欄位、誰收得到、1.0 收不到）、8.2 表格與「`stage.interact`（定案）」一段（固定清單、要靠近的三種與「靠近」的定義、每隻 2 秒一次、1～8 個對象、跳過規則、1.0 可發起、範例）、8.4 的頻率句、第 9 節「目前只實作了」、第 11 節 `stage` 已定案清單（已解決，2026-12-23 Epic 4、5 收尾）
   evidence: 使用者 2026-12-17 在 4.11 spec 超過 1,600 token 時選「拆小」。文件沒有測試綁住程式清單，可以在程式合併後單獨做（只改文件，可走 oneshot）；定案內容照 4.11 spec 的凍結段與 Code Map 的「靠近」代決。
 - source_spec: `_bmad-output/implementation-artifacts/spec-4-7-same-pack-interaction.md`
   summary: 4.10 留給 4.7 的「1.1 的包在真的沙盒裡收到 `state-broadcast` 的 e2e」已處理

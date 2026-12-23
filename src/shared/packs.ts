@@ -68,6 +68,12 @@ export function characterKey(
   return `${packId}/${characterId}`;
 }
 
+/** The pack id of a character key `<packId>/<characterId>`. */
+export function packIdOf(key: string): string {
+  const slash = key.indexOf('/');
+  return slash < 0 ? key : key.slice(0, slash);
+}
+
 /** Whether `key` is `<packId>/<characterId>`, each part valid on its own. */
 function isCharacterKey(key: string): boolean {
   const parts = key.split('/');
@@ -185,8 +191,9 @@ export type PackCompatibility = z.infer<typeof packCompatibilitySchema>;
  * first one past PACK_RESTART_LIMIT restarts of its sandbox. A marked pack
  * is out of the pool as if not 上場 (its 上場 setting stays as it is);
  * demo mode still shows it. The mark is kept in main's memory only: the
- * next run starts without it, and importing the pack again (any version)
- * or removing it clears it.
+ * next run starts without it, and importing the pack again (any version),
+ * removing it, or a change of one of its characters' values (saved, or in
+ * the character editing page's preview) clears it.
  */
 export const stagePackSchema = z.strictObject({
   ...installedPackShape,

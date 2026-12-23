@@ -104,6 +104,8 @@ const state = vi.hoisted(() => {
           runtimeFailed(failure: unknown): unknown;
         }
       | undefined,
+    /** The batch main.ts passed to watchPackValues. */
+    packValuesBatch: undefined as ((run: () => void) => void) | undefined,
     /** The build folder main.ts passed to handlePackProtocol. */
     packProtocolBuildDir: undefined as unknown,
     /** The manifest reader main.ts passed to createCharacters. */
@@ -196,6 +198,7 @@ const state = vi.hoisted(() => {
       s.defaultPackOptions = undefined;
       s.removeHandler = undefined;
       s.sandboxHandlers = undefined;
+      s.packValuesBatch = undefined;
       s.packProtocolBuildDir = undefined;
       s.readManifest = undefined;
       s.readSpritesheets = undefined;
@@ -521,6 +524,20 @@ vi.mock('../../src/main/packs/runtime-failures', () => ({
         return { restart: true };
       },
     };
+  },
+}));
+
+vi.mock('../../src/main/packs/value-changes', () => ({
+  watchPackValues: (options: {
+    characters: { fake: string };
+    demo: { fake: string };
+    store: { fake: string };
+    batch(run: () => void): void;
+  }) => {
+    state.order.push(
+      `watchPackValues characters=${options.characters.fake} demo=${options.demo.fake} store=${options.store.fake}`,
+    );
+    state.packValuesBatch = options.batch;
   },
 }));
 
@@ -1025,6 +1042,7 @@ describe('the primary instance', () => {
       'characters.watch',
       'assigner.watchPool',
       'demoMode.watch',
+      'watchPackValues characters=characters demo=demo-section store=packs',
       'registerIpcHandler app:get-version ["panels"]',
       'registerSettingsHandlers settings stage-view characters',
       'registerPoolHandlers pool',
@@ -1744,6 +1762,21 @@ describe('the packs sandboxes (Story 3.5)', () => {
     expect(state.order).toStrictEqual([
       'stageView.batch begins',
       'runtimeFailures.report {"packId":"sample-pack","version":"1.2.0","reason":"draw-timeout"}',
+      'stageView.batch ends',
+    ]);
+  });
+
+  it('a change of the characters’ values clears failures in one StageView batch (Epic 4 and 5 retro S5)', async () => {
+    await startMain();
+    state.order = [];
+
+    state.packValuesBatch?.(() => {
+      state.order.push('clearFailures');
+    });
+
+    expect(state.order).toStrictEqual([
+      'stageView.batch begins',
+      'clearFailures',
       'stageView.batch ends',
     ]);
   });

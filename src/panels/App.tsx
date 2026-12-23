@@ -599,7 +599,7 @@ function Sessions({
   const rows = sessionRows(snapshot.view);
   const toolbar = sessionToolbar(
     rows,
-    snapshot.view.pool,
+    snapshot.view,
     actionState,
     actions !== undefined,
   );

@@ -6,6 +6,8 @@
  * launching the production build (`.vite/`, from scripts/e2e-build.mjs)
  * with Playwright's `_electron`, and reading the run log (from Story 3.9
  * also what it says of a sandbox's failures and main's answers).
+ * `npm run preview` (scripts/preview/show.ts) uses the folders, the sessions
+ * and the launch too.
  *
  * Nothing here touches the real HOME or userData, and nothing connects
  * anywhere but 127.0.0.1.
@@ -61,12 +63,13 @@ export interface E2eDirs {
  * Makes the temporary folders of one run. The pack the app ships with
  * counts as installed before (Story 3.10: its mark is there), so that only
  * the test's own pack is in the pool; with `firstStart` it does not, and
- * the app installs it.
+ * the app installs it. The temporary root is made in `under`.
  */
-export function makeDirs({ firstStart = false } = {}): E2eDirs {
-  const root = fs.realpathSync(
-    fs.mkdtempSync(path.join(os.tmpdir(), 'awp-e2e-')),
-  );
+export function makeDirs({
+  firstStart = false,
+  under = os.tmpdir(),
+} = {}): E2eDirs {
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(under, 'awp-e2e-')));
   const home = path.join(root, 'home');
   const userData = path.join(root, 'user-data');
   fs.mkdirSync(home);

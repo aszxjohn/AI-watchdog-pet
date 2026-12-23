@@ -15,9 +15,17 @@
  *   that one is not installed (or none was picked yet), `chooseCharacter`
  *   asks for one first, and nothing happens unless one is picked. With no
  *   character installed at all, demo mode runs with none: the session
- *   shows in the panel only (FR24).
- * - 關閉 (stop) ends the demo session, then gives the stage back: the
- *   parked sessions come back, each with its character where it can.
+ *   shows in the panel only (FR24), until a pack is installed (once
+ *   watching). Then the first character listed (the remembered one, when
+ *   the pack has it) goes on stage at once, in the state shown, without
+ *   asking; it is remembered only when none was, so one the user picked is
+ *   still there once its pack is back.
+ * - 關閉 (stop) ends the preview, then the demo session, then gives the
+ *   stage back: the parked sessions come back, each with its character
+ *   where it can. The preview goes first because a pack its values made
+ *   fail gets its mark cleared at that (main/packs' value-changes.ts), and
+ *   is back in the pool by the time the parked sessions look for their
+ *   characters.
  * - The character in use leaving (its pack removed or no longer fitting
  *   the stage, or a new version without it) turns demo mode off. A new
  *   version that still has it needs nothing here: the canvas reloads a
@@ -371,9 +379,10 @@ export function createDemoMode({
 
   /**
    * Clears the stage for `key` (null: no character), shows `next` on the
-   * demo session and remembers `key`, as one change.
+   * demo session and, unless `keep` is false, remembers `key`, as one
+   * change.
    */
-  function show(key: CharacterKey | null, next: StateCode): void {
+  function show(key: CharacterKey | null, next: StateCode, keep = true): void {
     const starting = !on;
     // Set first: remembering is a settings change, whose listeners (this
     // one's included) may read view() before the batch ends.
@@ -383,7 +392,7 @@ export function createDemoMode({
     batch(() => {
       assigner.setDemo({ characterKey: key });
       detection.setDemo(next);
-      if (key !== null) {
+      if (key !== null && keep) {
         remember(key);
       }
       publishSection();
@@ -405,9 +414,10 @@ export function createDemoMode({
     inUse = null;
     draft = null;
     batch(() => {
+      // First: see 關閉 in the module comment.
+      publishSection();
       detection.setDemo(null);
       assigner.setDemo(null);
-      publishSection();
     });
     log(reason === undefined ? 'demo mode off' : `demo mode off: ${reason}`);
     notify();
@@ -489,6 +499,14 @@ export function createDemoMode({
         if (on && inUse !== null && !isListed(inUse)) {
           turnOff('its character is no longer installed');
           return;
+        }
+        if (on && inUse === null) {
+          // On with no character: is there one to show now?
+          const [first] = characters();
+          if (first !== undefined) {
+            show(first.key, state ?? DEMO_START_STATE, remembered() === null);
+            return;
+          }
         }
         notify();
       });

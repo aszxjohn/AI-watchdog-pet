@@ -29,7 +29,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 # - Retrospective appends its action items to action_items; the status view surfaces open ones
 generated: 11-03-2026 15:49
-last_updated: 12-22-2026 13:12
+last_updated: 12-23-2026 11:30
 project: gundam-pet
 project_key: NOKEY
 tracking_system: file-system
@@ -229,31 +229,31 @@ action_items:
     epic: 4
     action: "D1 預覽改成一行指令：隔離資料夾、合成 session、只有預覽包上台（P2）"
     owner: "開發：Epic 4、5 收尾"
-    status: open
+    status: done
     ref: "_bmad-output/implementation-artifacts/epic-4-retro-2026-12-22.md"
   - id: "epic-4-retro-d2-see-previews"
     epic: 4
     action: "D2 用 D1 補看 4.6、4.7、4.8、4.9、4.11、4.12 的畫面（P1）"
     owner: "使用者"
-    status: open
+    status: done
     ref: "_bmad-output/implementation-artifacts/epic-4-retro-2026-12-22.md"
   - id: "epic-4-retro-d3-stage-seams"
     epic: 4
     action: "D3 修舞台的四個跨 story 問題（S1～S4）"
     owner: "開發：Epic 4、5 收尾"
-    status: open
+    status: done
     ref: "_bmad-output/implementation-artifacts/epic-4-retro-2026-12-22.md"
   - id: "epic-4-retro-d5-docs"
     epic: 4
     action: "D5 補 interact 作者文件、README 現況、規劃文件（R1～R4），AD-8 寫明 1.1 在第一次發行時凍結（D9）"
     owner: "開發：Epic 4、5 收尾"
-    status: open
+    status: done
     ref: "_bmad-output/implementation-artifacts/epic-4-retro-2026-12-22.md"
   - id: "epic-4-retro-d6-spec-deferred-grep"
     epic: 4
     action: "D6 規則加一條：寫規格前用 story 編號搜尋延後清單（L2）"
     owner: "開發：Epic 4、5 收尾"
-    status: open
+    status: done
     ref: "_bmad-output/implementation-artifacts/epic-4-retro-2026-12-22.md"
   - id: "epic-4-retro-d8-split-wander"
     epic: 4
@@ -265,7 +265,7 @@ action_items:
     epic: 5
     action: "D4 修預覽當掉、示範模式、管理 session 說明三個問題（S5～S7）"
     owner: "開發：Epic 4、5 收尾"
-    status: open
+    status: done
     ref: "_bmad-output/implementation-artifacts/epic-4-retro-2026-12-22.md"
   - id: "epic-5-retro-d7-split-panels"
     epic: 5
