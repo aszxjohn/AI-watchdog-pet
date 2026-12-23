@@ -3,7 +3,7 @@ title: 'Epic 4、5 收尾（回顧行動項目 D1、D3～D6）'
 type: 'bugfix'
 created: '2026-12-22'
 baseline_commit: 'a60a6787c211880cabf4e1e1d4cb9cbfb5530ae8'
-status: 'in-review'
+status: 'done'
 user_preview: approved
 route: 'dispatch'
 review_loop_iteration: 0
@@ -144,7 +144,9 @@ context:
 - 2026-12-23 使用者重跑第 5、6 個預覽包（審查修正之後）：兩個都「有上台，執行失敗 0 次」。兩個加起來開了約 14 秒，看得很短。
 - 2026-12-23 已 commit、合併、push（`4ca249b`）。main CI run 51238324247：check Windows、check macOS、e2e Windows 成功；e2e macOS 沒排到機器（「not acquired by Runner」），沒有執行任何步驟。
 - 4.7 與 Epic 4 已標 done：依據是前一次 main CI（`0864a2d`，run 50994461004）四項全綠，它包含 4.7。本收尾的改動不在那一次裡。
-- 目前階段：Phase 7，等 CI（只差 e2e macOS）。
+- 2026-12-23 又 push `55301a6`（只改文件）。main CI run 51258370957：check Windows、e2e Windows 成功；check macOS、e2e macOS 沒排到機器，沒有執行任何步驟。
+- 使用者 2026-12-23 決定：沒排到機器的先當通過，結案。所以本收尾的改動**沒有在 CI 的 macOS e2e 跑過**；替代證據是使用者在自己的 Mac 上跑 `npm run e2e`，54 個通過。check macOS 在 `4ca249b`（程式相同）通過。之後的 main CI 若 macOS e2e 失敗，要回頭查這次的改動。
+- 目前階段：完成。
 
 ## Spec Change Log
 
