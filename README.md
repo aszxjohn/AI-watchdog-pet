@@ -4,10 +4,7 @@
 
 ## 現況
 
-| 分支 | 內容 |
-|---|---|
-| `main` | 新版（Electron／TypeScript），開發中。 |
-| `Demo` | 舊版（macOS／Swift），保留作參考。 |
+新版（Electron／TypeScript）在 `main` 分支，開發中。
 
 ## 已知限制
 
