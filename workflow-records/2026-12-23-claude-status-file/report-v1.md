@@ -150,4 +150,4 @@
 - 改動:同資料夾的 `claude-code.ts`、`paths.ts`;`src/main/detection/` 的 `adapter.ts`、`detection.ts`、`sessions.ts`、`adapters/jsonl/log-adapter.ts`(註解);`src/main/main.ts`;`src/shared/constants.ts`、`sources.ts`(註解);`test/main/detection-claude-code.test.ts`、`windows-main.test.ts`、`test/e2e/helpers.ts`;架構文件 AD-4、AD-22、決策紀錄、延後清單、教訓、`CODEMAP.md`。
 - 測試:見「全套檢查」。單元測試 6788 個通過、2 個略過;e2e 57 個都通過過(分兩次執行)。
 - 剩下的風險:狀態檔格式沒有公開,隨時可能改;大部分改變會顯示「部分可用」並退回推測,檔名規則改變時不會(已記進延後清單)。批准的判斷沒有真實樣本。
-- 狀態:等使用者 commit、push 與 CI。
+- 狀態:完成。commit `5461c1c` 已在 main;main 的 CI(run 51504579060,只跑 Windows)全綠:check 與 e2e 都通過。Story 2.4 與回顧待辦 B6 標成 done。

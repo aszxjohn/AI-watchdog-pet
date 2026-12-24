@@ -29,7 +29,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 # - Retrospective appends its action items to action_items; the status view surfaces open ones
 generated: 11-03-2026 15:49
-last_updated: 12-23-2026 13:37
+last_updated: 12-24-2026 12:00
 project: gundam-pet
 project_key: NOKEY
 tracking_system: file-system
@@ -48,7 +48,7 @@ development_status:
   2-1-偵測事件契約與-8-狀態判斷器: done
   2-2-session-生命週期-啟動補讀與推測: done
   2-3-示範轉接器-session-面板與轉接器健康: done
-  2-4-claude-code-轉接器: in-progress
+  2-4-claude-code-轉接器: done
   2-5-codex-cli-轉接器: backlog
   2-6-gemini-cli-轉接器: done
   2-7-cursor-轉接器: done
@@ -203,9 +203,9 @@ action_items:
     ref: "_bmad-output/implementation-artifacts/epic-2-retro-2026-11-13.md"
   - id: "epic-2-retro-b6-status-file"
     epic: 2
-    action: "B6 補完 2.4 狀態檔那一半：pid 結束時送 session.end、精確的要你批准（F2，Q1 選 C）；先由使用者提供停在批准畫面的樣本"
+    action: "B6 補完 2.4 狀態檔那一半：pid 結束時送 session.end、精確的要你批准（F2，Q1 選 C）；先由使用者提供停在批准畫面的樣本（2026-12-24 做完；批准的樣本沒有取，後續見 deferred-work.md）"
     owner: "使用者（樣本）＋開發（2.4 後半）"
-    status: open
+    status: done
     ref: "_bmad-output/implementation-artifacts/epic-2-retro-2026-11-13.md"
   - id: "epic-2-retro-b7-adapter-cleanup"
     epic: 2
