@@ -252,18 +252,18 @@ function actions() {
   };
 }
 
-const DYNAMES: CharacterKey = 'dynames/dynames';
+const SOLO: CharacterKey = 'solo/solo';
 const PROBE: CharacterKey = 'contract-pack/probe-one';
 const CHARACTERS = [
-  { key: DYNAMES, label: '力天使 GN-002（力天使）' },
+  { key: SOLO, label: '獨角（單角色包）' },
   { key: PROBE, label: '探針一（契約測試包）' },
 ] as const;
 
-/** Demo mode off, DYNAMES remembered. */
+/** Demo mode off, SOLO remembered. */
 const OFF: DemoMenuState = {
   on: false,
   state: null,
-  character: DYNAMES,
+  character: SOLO,
   characters: CHARACTERS,
 };
 
@@ -398,7 +398,7 @@ describe('the 示範模式 submenu', () => {
       ['demo-off', 'radio', '關閉', true],
       ['separator', 'separator', undefined, true],
       ['demo-characters', 'normal', '角色', false],
-      [`demo-character-${DYNAMES}`, 'radio', '力天使 GN-002（力天使）', true],
+      [`demo-character-${SOLO}`, 'radio', '獨角（單角色包）', true],
       [`demo-character-${PROBE}`, 'radio', '探針一（契約測試包）', true],
       ['separator', 'separator', undefined, true],
       ['demo-states', 'normal', '狀態', false],
@@ -414,14 +414,14 @@ describe('the 示範模式 submenu', () => {
     expect(DEMO_OFF_LABEL).toBe('關閉');
     expect(DEMO_CHARACTERS_LABEL).toBe('角色');
     expect(DEMO_STATES_LABEL).toBe('狀態');
-    expect(demoCharacterItemId(DYNAMES)).toBe('demo-character-dynames/dynames');
+    expect(demoCharacterItemId(SOLO)).toBe('demo-character-solo/solo');
   });
 
   it('while off: 關閉 and the remembered character are checked, no state is', () => {
     const checked = demoItems()
       .filter((item) => item.checked === true)
       .map((item) => item.id);
-    expect(checked).toStrictEqual(['demo-off', `demo-character-${DYNAMES}`]);
+    expect(checked).toStrictEqual(['demo-off', `demo-character-${SOLO}`]);
   });
 
   it('while off with nothing remembered (or not installed): only 關閉 is checked', () => {
@@ -460,7 +460,7 @@ describe('the 示範模式 submenu', () => {
     expect(handlers.pickDemoState).not.toHaveBeenCalled();
   });
 
-  it.each([DYNAMES, PROBE])('a character picks %s', (key) => {
+  it.each([SOLO, PROBE])('a character picks %s', (key) => {
     const handlers = actions();
     click(demoItem(demoCharacterItemId(key), handlers));
     expect(handlers.pickDemoCharacter.mock.calls).toStrictEqual([[key]]);
@@ -487,7 +487,7 @@ describe('the 選擇示範角色 menu', () => {
     ).toStrictEqual([
       ['demo-choose', '選擇示範角色', false],
       ['separator', undefined, undefined],
-      [`demo-character-${DYNAMES}`, '力天使 GN-002（力天使）', undefined],
+      [`demo-character-${SOLO}`, '獨角（單角色包）', undefined],
       [`demo-character-${PROBE}`, '探針一（契約測試包）', undefined],
     ]);
     expect(DEMO_CHOOSE_LABEL).toBe('選擇示範角色');
@@ -653,7 +653,7 @@ describe('the tray menu follows demo mode', () => {
     const first = tray.contextMenu as Built;
     expect(first.checkedIds()).toStrictEqual([
       'demo-off',
-      `demo-character-${DYNAMES}`,
+      `demo-character-${SOLO}`,
     ]);
 
     showTrayDemo(ON);
@@ -678,7 +678,7 @@ describe('the tray menu follows demo mode', () => {
     expect(again).not.toBe(first);
     expect(again.checkedIds()).toStrictEqual([
       'demo-off',
-      `demo-character-${DYNAMES}`,
+      `demo-character-${SOLO}`,
     ]);
 
     again.getMenuItemById(`demo-character-${PROBE}`)?.click();
@@ -725,11 +725,11 @@ describe('the tray menu follows demo mode', () => {
     expect(menu.built.map((item) => item.id ?? item.type)).toStrictEqual([
       'demo-choose',
       'separator',
-      `demo-character-${DYNAMES}`,
+      `demo-character-${SOLO}`,
       `demo-character-${PROBE}`,
     ]);
-    menu.getMenuItemById(`demo-character-${DYNAMES}`)?.click();
-    expect(pick.mock.calls).toStrictEqual([[DYNAMES]]);
+    menu.getMenuItemById(`demo-character-${SOLO}`)?.click();
+    expect(pick.mock.calls).toStrictEqual([[SOLO]]);
   });
 });
 

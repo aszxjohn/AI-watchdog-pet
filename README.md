@@ -7,7 +7,7 @@
 | 分支 | 內容 |
 |---|---|
 | `main` | 新版（Electron／TypeScript），開發中。 |
-| `Demo` | 舊版（macOS／Swift，SD 鋼彈力天使），保留作參考。 |
+| `Demo` | 舊版（macOS／Swift），保留作參考。 |
 
 ## 已知限制
 

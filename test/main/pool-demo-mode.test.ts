@@ -60,22 +60,22 @@ const CONTRACT: StagePack = {
     { id: 'probe-two', name: '探針二', height: 96 },
   ],
 };
-const DYNAMES_PACK: StagePack = {
-  id: 'dynames',
-  name: '力天使',
+const SOLO_PACK: StagePack = {
+  id: 'solo',
+  name: '單角色包',
   version: '1.0.0',
   apiVersion: '1.0',
   compatibility: { compatible: true },
-  characters: [{ id: 'dynames', name: '力天使 GN-002', height: 110 }],
+  characters: [{ id: 'solo', name: '獨角', height: 110 }],
 };
 const PROBE_ONE: CharacterKey = 'contract-pack/probe-one';
 const PROBE_TWO: CharacterKey = 'contract-pack/probe-two';
-const DYNAMES: CharacterKey = 'dynames/dynames';
+const SOLO: CharacterKey = 'solo/solo';
 
 const LISTED = {
   probeOne: { key: PROBE_ONE, label: '探針一（契約測試包）' },
   probeTwo: { key: PROBE_TWO, label: '探針二（契約測試包）' },
-  dynames: { key: DYNAMES, label: '力天使 GN-002（力天使）' },
+  solo: { key: SOLO, label: '獨角（單角色包）' },
 } as const satisfies Record<string, DemoCharacter>;
 
 beforeEach(() => {
@@ -179,7 +179,7 @@ interface FakeOptions {
  * the chooser's questions (answer one with `answer`); `heard` the views.
  */
 function onFakes({
-  installed = [CONTRACT, DYNAMES_PACK],
+  installed = [CONTRACT, SOLO_PACK],
   remembered = null,
   watch = true,
   preview,
@@ -235,27 +235,29 @@ function onFakes({
 
 describe('demoCharactersOf', () => {
   it('lists every character of the installed packs that fit this stage, by pack id then manifest order, labelled 角色（包）', () => {
-    expect(demoCharactersOf([DYNAMES_PACK, CONTRACT], null)).toStrictEqual([
+    expect(demoCharactersOf([SOLO_PACK, CONTRACT], null)).toStrictEqual([
       LISTED.probeOne,
       LISTED.probeTwo,
-      LISTED.dynames,
+      LISTED.solo,
     ]);
   });
 
   it('puts the remembered one first, the rest in order', () => {
-    expect(demoCharactersOf([CONTRACT, DYNAMES_PACK], DYNAMES)).toStrictEqual([
-      LISTED.dynames,
+    expect(demoCharactersOf([CONTRACT, SOLO_PACK], SOLO)).toStrictEqual([
+      LISTED.solo,
       LISTED.probeOne,
       LISTED.probeTwo,
     ]);
-    expect(demoCharactersOf([CONTRACT, DYNAMES_PACK], PROBE_TWO)).toStrictEqual(
-      [LISTED.probeTwo, LISTED.probeOne, LISTED.dynames],
-    );
+    expect(demoCharactersOf([CONTRACT, SOLO_PACK], PROBE_TWO)).toStrictEqual([
+      LISTED.probeTwo,
+      LISTED.probeOne,
+      LISTED.solo,
+    ]);
   });
 
   it('a remembered one not installed changes nothing; a pack that does not fit this stage is left out', () => {
     const newer: StagePack = {
-      ...DYNAMES_PACK,
+      ...SOLO_PACK,
       apiVersion: '1.9',
       compatibility: {
         compatible: false,
@@ -263,21 +265,21 @@ describe('demoCharactersOf', () => {
         required: '1.9',
       },
     };
-    expect(demoCharactersOf([CONTRACT, newer], DYNAMES)).toStrictEqual([
+    expect(demoCharactersOf([CONTRACT, newer], SOLO)).toStrictEqual([
       LISTED.probeOne,
       LISTED.probeTwo,
     ]);
-    expect(demoCharactersOf([], DYNAMES)).toStrictEqual([]);
+    expect(demoCharactersOf([], SOLO)).toStrictEqual([]);
   });
 });
 
 describe('demo mode', () => {
   it('starts off, the remembered character checked when it is installed', () => {
-    expect(onFakes({ remembered: DYNAMES }).demo.view()).toStrictEqual({
+    expect(onFakes({ remembered: SOLO }).demo.view()).toStrictEqual({
       on: false,
       state: null,
-      character: DYNAMES,
-      characters: [LISTED.dynames, LISTED.probeOne, LISTED.probeTwo],
+      character: SOLO,
+      characters: [LISTED.solo, LISTED.probeOne, LISTED.probeTwo],
     });
     expect(
       onFakes({ remembered: 'gone-pack/gone' }).demo.view().character,
@@ -287,21 +289,21 @@ describe('demo mode', () => {
   it('選角色: picking a character while off clears the stage, shows 休息中 with it and remembers it, as one change', () => {
     const { demo, calls, heard } = onFakes();
 
-    demo.pickCharacter(DYNAMES);
+    demo.pickCharacter(SOLO);
 
     expect(DEMO_START_STATE).toBe('idle');
     expect(calls).toStrictEqual([
       'batch begins',
-      `assigner ${DYNAMES}`,
+      `assigner ${SOLO}`,
       'detection idle',
-      `remember ${DYNAMES}`,
+      `remember ${SOLO}`,
       'batch ends',
     ]);
     const on: DemoModeView = {
       on: true,
       state: 'idle',
-      character: DYNAMES,
-      characters: [LISTED.dynames, LISTED.probeOne, LISTED.probeTwo],
+      character: SOLO,
+      characters: [LISTED.solo, LISTED.probeOne, LISTED.probeTwo],
     };
     expect(demo.view()).toStrictEqual(on);
     expect(heard).toStrictEqual([on]);
@@ -312,7 +314,7 @@ describe('demo mode', () => {
 
   it('切狀態: a state picked while on goes to the demo session alone; the character stays', () => {
     const { demo, calls } = onFakes();
-    demo.pickCharacter(DYNAMES);
+    demo.pickCharacter(SOLO);
     calls.length = 0;
 
     for (const state of STATE_CODES) {
@@ -320,7 +322,7 @@ describe('demo mode', () => {
       expect(demo.view()).toMatchObject({
         on: true,
         state,
-        character: DYNAMES,
+        character: SOLO,
       });
     }
 
@@ -335,7 +337,7 @@ describe('demo mode', () => {
 
   it('換角色: another character while on switches to it from 休息中; the same one again reloads it', () => {
     const { demo, calls } = onFakes();
-    demo.pickCharacter(DYNAMES);
+    demo.pickCharacter(SOLO);
     demo.pickState('working');
     calls.length = 0;
 
@@ -400,21 +402,21 @@ describe('demo mode', () => {
       expect(calls).toStrictEqual(['ask']);
       expect(demo.view().on).toBe(false);
       expect(asks.map((ask) => ask.characters)).toStrictEqual([
-        [LISTED.probeOne, LISTED.probeTwo, LISTED.dynames],
+        [LISTED.probeOne, LISTED.probeTwo, LISTED.solo],
       ]);
 
-      asks[0]?.pick(DYNAMES);
+      asks[0]?.pick(SOLO);
       expect(calls.slice(1)).toStrictEqual([
         'batch begins',
-        `assigner ${DYNAMES}`,
+        `assigner ${SOLO}`,
         'detection thinking',
-        `remember ${DYNAMES}`,
+        `remember ${SOLO}`,
         'batch ends',
       ]);
       expect(demo.view()).toMatchObject({
         on: true,
         state: 'thinking',
-        character: DYNAMES,
+        character: SOLO,
       });
       expect(poolLines()).toContain(
         '[pool] demo mode: asking which character to show',
@@ -428,7 +430,7 @@ describe('demo mode', () => {
     expect(demo.view().on).toBe(false);
 
     packs.update([CONTRACT]);
-    asks[0]?.pick(DYNAMES);
+    asks[0]?.pick(SOLO);
 
     expect(calls).toStrictEqual(['ask']);
     expect(demo.view().on).toBe(false);
@@ -458,11 +460,11 @@ describe('demo mode', () => {
   });
 
   it('關閉: ends the demo session, then gives the stage back, as one change; nothing while off', () => {
-    const { demo, calls, heard } = onFakes({ remembered: DYNAMES });
+    const { demo, calls, heard } = onFakes({ remembered: SOLO });
     demo.stop();
     expect(calls).toStrictEqual([]);
 
-    demo.pickCharacter(DYNAMES);
+    demo.pickCharacter(SOLO);
     calls.length = 0;
     heard.length = 0;
     demo.stop();
@@ -476,8 +478,8 @@ describe('demo mode', () => {
     expect(demo.view()).toStrictEqual({
       on: false,
       state: null,
-      character: DYNAMES,
-      characters: [LISTED.dynames, LISTED.probeOne, LISTED.probeTwo],
+      character: SOLO,
+      characters: [LISTED.solo, LISTED.probeOne, LISTED.probeTwo],
     });
     expect(heard).toHaveLength(1);
     expect(poolLines()).toContain('[pool] demo mode off');
@@ -490,7 +492,7 @@ describe('demo mode', () => {
 
     packs.update([
       { ...CONTRACT, version: '1.0.1', characters: [CONTRACT.characters[0]!] },
-      DYNAMES_PACK,
+      SOLO_PACK,
     ]);
 
     expect(calls).toStrictEqual([
@@ -507,24 +509,24 @@ describe('demo mode', () => {
 
   it('重新匯入: a new version that still has the character keeps demo mode as it is (the canvas reloads a pack whose version changed)', () => {
     const { demo, calls, packs, heard } = onFakes();
-    demo.pickCharacter(DYNAMES);
+    demo.pickCharacter(SOLO);
     calls.length = 0;
     heard.length = 0;
 
-    packs.update([CONTRACT, { ...DYNAMES_PACK, version: '1.0.1' }]);
+    packs.update([CONTRACT, { ...SOLO_PACK, version: '1.0.1' }]);
 
     expect(calls).toStrictEqual([]);
-    expect(demo.view()).toMatchObject({ on: true, character: DYNAMES });
+    expect(demo.view()).toMatchObject({ on: true, character: SOLO });
     expect(heard).toStrictEqual([]);
   });
 
   it('follows the installed packs and the remembered character once watching: the menu hears each change of what it lists', () => {
     const { demo, packs, settings, heard } = onFakes();
 
-    packs.update([DYNAMES_PACK]);
+    packs.update([SOLO_PACK]);
     settings.patch({
       baseRev: settings.get().rev,
-      ops: [{ op: 'set', field: 'demoCharacter', value: DYNAMES }],
+      ops: [{ op: 'set', field: 'demoCharacter', value: SOLO }],
     });
 
     expect(heard).toStrictEqual([
@@ -532,13 +534,13 @@ describe('demo mode', () => {
         on: false,
         state: null,
         character: null,
-        characters: [LISTED.dynames],
+        characters: [LISTED.solo],
       },
       {
         on: false,
         state: null,
-        character: DYNAMES,
-        characters: [LISTED.dynames],
+        character: SOLO,
+        characters: [LISTED.solo],
       },
     ]);
     expect(demo.view()).toBe(heard[1]);
@@ -546,7 +548,7 @@ describe('demo mode', () => {
 
   it('before watch(), a pack removed is not followed; watch() twice follows once', () => {
     const { demo, packs, heard, calls } = onFakes({ watch: false });
-    demo.pickCharacter(DYNAMES);
+    demo.pickCharacter(SOLO);
     calls.length = 0;
     heard.length = 0;
 
@@ -555,7 +557,7 @@ describe('demo mode', () => {
 
     demo.watch();
     demo.watch();
-    packs.update([CONTRACT, DYNAMES_PACK]);
+    packs.update([CONTRACT, SOLO_PACK]);
     packs.update([CONTRACT]);
     expect(calls.filter((call) => call === 'detection null')).toHaveLength(1);
   });
@@ -564,9 +566,9 @@ describe('demo mode', () => {
     const { demo, settings } = onFakes();
     settings.failNextPatch();
 
-    demo.pickCharacter(DYNAMES);
+    demo.pickCharacter(SOLO);
 
-    expect(demo.view()).toMatchObject({ on: true, character: DYNAMES });
+    expect(demo.view()).toMatchObject({ on: true, character: SOLO });
     expect(settings.get().values.demoCharacter).toBeNull();
     expect(poolLines()).toContain(
       '[pool] remembering the demo character failed (Error)',
@@ -579,7 +581,7 @@ describe('demo mode', () => {
       throw new Error('menu gone');
     });
 
-    demo.pickCharacter(DYNAMES);
+    demo.pickCharacter(SOLO);
 
     expect(heard).toHaveLength(1);
     expect(poolLines()).toContain('[pool] a demo mode listener failed (Error)');
@@ -593,7 +595,7 @@ describe('demo mode', () => {
     });
     unsubscribe();
 
-    demo.pickCharacter(DYNAMES);
+    demo.pickCharacter(SOLO);
 
     expect(heard).toStrictEqual([]);
   });
@@ -933,9 +935,9 @@ describe('I/O matrix', () => {
 });
 
 /**
- * 2026-11-24 13:12: 力天使 played a real session, demo mode's session got
- * a test pack's character, and switching states seemed to do nothing.
- * Wired as main.ts wires it, the tray's 示範模式 template clicked.
+ * 2026-11-24 13:12: the user's own character played a real session, demo
+ * mode's session got a test pack's character, and switching states seemed to
+ * do nothing. Wired as main.ts wires it, the tray's 示範模式 template clicked.
  */
 describe('demo mode wired as main.ts wires it', () => {
   let dir: string;
@@ -971,7 +973,7 @@ describe('demo mode wired as main.ts wires it', () => {
       ],
     });
     const store = loadPool({ file: path.join(dir, 'assignments.json') });
-    const packs = fakePacks([CONTRACT, DYNAMES_PACK]);
+    const packs = fakePacks([CONTRACT, SOLO_PACK]);
     let made = 0;
     const assigner = createAssigner({
       detection,
@@ -1051,7 +1053,7 @@ describe('demo mode wired as main.ts wires it', () => {
     return { detection, demo, settings, store, click, emit, ready, cast };
   }
 
-  it('示範力天使: picking it clears the stage, every state then plays on it alone, and 關閉 brings the real sessions back with their characters', () => {
+  it('示範獨角: picking it clears the stage, every state then plays on it alone, and 關閉 brings the real sessions back with their characters', () => {
     const { demo, settings, click, emit, ready, cast } = wire();
     ready();
     emit('claude-code:aaaa1111', 'session.start');
@@ -1061,24 +1063,24 @@ describe('demo mode wired as main.ts wires it', () => {
     expect(before).toStrictEqual([
       ['claude-code:aaaa1111', PROBE_ONE],
       ['claude-code:bbbb2222', PROBE_TWO],
-      ['claude-code:cccc3333', DYNAMES],
+      ['claude-code:cccc3333', SOLO],
     ]);
 
-    click(demoCharacterItemId(DYNAMES));
-    expect(cast()).toStrictEqual([['demo:1', DYNAMES, 'actor-4', 'idle']]);
-    expect(settings.get().values.demoCharacter).toBe(DYNAMES);
-    expect(demo.view().characters[0]?.key).toBe(DYNAMES);
+    click(demoCharacterItemId(SOLO));
+    expect(cast()).toStrictEqual([['demo:1', SOLO, 'actor-4', 'idle']]);
+    expect(settings.get().values.demoCharacter).toBe(SOLO);
+    expect(demo.view().characters[0]?.key).toBe(SOLO);
 
     for (const state of STATE_CODES) {
       click(demoItemId(state));
-      expect(cast()).toStrictEqual([['demo:1', DYNAMES, 'actor-4', state]]);
+      expect(cast()).toStrictEqual([['demo:1', SOLO, 'actor-4', state]]);
     }
 
     click(demoItemId(null));
     expect(cast().map(([key, character]) => [key, character])).toStrictEqual(
       before,
     );
-    expect(demo.view()).toMatchObject({ on: false, character: DYNAMES });
+    expect(demo.view()).toMatchObject({ on: false, character: SOLO });
   });
 
   it('next time, a state picked while off shows the remembered character at once', () => {

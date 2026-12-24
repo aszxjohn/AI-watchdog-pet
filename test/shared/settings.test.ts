@@ -114,7 +114,7 @@ describe('canvasDisplayId schema', () => {
 describe('demoCharacter schema (FR21 as changed on 2026-11-24)', () => {
   const schema = settingsFieldSchemas.demoCharacter;
 
-  it.each([[null], ['dynames/dynames'], ['contract-pack/probe-one']])(
+  it.each([[null], ['solo/solo'], ['contract-pack/probe-one']])(
     'round-trips %j',
     (value) => {
       expectRoundTrip(schema, value);
@@ -122,12 +122,12 @@ describe('demoCharacter schema (FR21 as changed on 2026-11-24)', () => {
   );
 
   it.each([
-    ['a pack id alone', 'dynames'],
-    ['an empty character id', 'dynames/'],
-    ['an upper-case key', 'Dynames/dynames'],
+    ['a pack id alone', 'solo'],
+    ['an empty character id', 'solo/'],
+    ['an upper-case key', 'Solo/solo'],
     ['a number', 1],
     ['undefined', undefined],
-    ['an object', { packId: 'dynames', characterId: 'dynames' }],
+    ['an object', { packId: 'solo', characterId: 'solo' }],
   ])('rejects %s', (_label, value) => {
     expectRejected(schema, value);
   });
@@ -136,12 +136,12 @@ describe('demoCharacter schema (FR21 as changed on 2026-11-24)', () => {
     expectRoundTrip(settingsOpSchema, {
       op: 'set',
       field: 'demoCharacter',
-      value: 'dynames/dynames',
+      value: 'solo/solo',
     });
     expectRejected(settingsOpSchema, {
       op: 'set',
       field: 'demoCharacter',
-      value: 'dynames',
+      value: 'solo',
     });
   });
 });

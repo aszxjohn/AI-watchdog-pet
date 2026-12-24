@@ -72,7 +72,7 @@ context:
 
 ## Code Map
 
-- **工作目錄**：worktree `/Users/john_tsai_java/tools/gundam-pet-worktrees/session-bulk-lock`（分支 `feat/session-bulk-lock`），以下路徑與 `{project-root}` 都相對於它；不要改主工作區 `/Users/john_tsai_java/tools/gundam-pet`（那裡有別的 story 未 commit 的改動）。這個 worktree 沒有 `CODEMAP.md`，要查就唯讀看主工作區的 `/Users/john_tsai_java/tools/gundam-pet/CODEMAP.md`。
+- **工作目錄**：worktree `~/tools/gundam-pet-worktrees/session-bulk-lock`（分支 `feat/session-bulk-lock`），以下路徑與 `{project-root}` 都相對於它；不要改主工作區 `~/tools/gundam-pet`（那裡有別的 story 未 commit 的改動）。這個 worktree 沒有 `CODEMAP.md`，要查就唯讀看主工作區的 `~/tools/gundam-pet/CODEMAP.md`。
 - `src/shared/pool.ts`：`POOL_SCHEMA_VERSION`（`:25`）升到 3；`poolFileSchema`（`:66`）與 `stagePoolSchema`（`:87`）加 `locked`（排序且不重複）和 `lockOn`；比照 `poolSetReleasedInputSchema`（`:130`）新增三個輸入 schema（批次的 key 陣列要設上限常數）。
 - `src/main/pool/store.ts`：
   - 檔頭與 `POOL_MIGRATIONS`（`:99`）加 2→3；`poolFileShapeSchema`（`:107`）。

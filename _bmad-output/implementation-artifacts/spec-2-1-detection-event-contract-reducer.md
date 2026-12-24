@@ -145,7 +145,7 @@ context:
 | B8、E13 | `Object.freeze` 只凍結外層，各份快照共用同一個 Set／Map | low | patch | 程式確認（`reducer.ts:64-66,82-102`）；只有型別轉型後去改才會出事，在註解寫明 |
 | B14、E9 | `DetectionTimings` 沒寫前提，傳入 NaN 時一律 `idle`，而且不報錯 | low | patch | 程式確認；目前沒有呼叫端，之後由設定 schema 驗證，在註解寫明前提 |
 | B12 | `eventTsSchema` 只有往返測試，沒有自己的拒絕測試 | low | patch | 測試確認（`detection-events.test.ts:193-200`），違反規格「每個新 schema 都有拒絕測試」 |
-| B15b | `sources.ts` 寫 `~/.claude/projects/<cwd>/`，實際資料夾名是編碼過的 cwd | low | patch | 本專案在 `~/.claude/projects/` 下的資料夾名是 `-Users-john-tsai-java-tools-gundam-pet`（`/`、`_` 都換成 `-`）；修正註解 |
+| B15b | `sources.ts` 寫 `~/.claude/projects/<cwd>/`，實際資料夾名是編碼過的 cwd | low | patch | 本專案在 `~/.claude/projects/` 下的資料夾名是 `-Users-<帳號>-tools-gundam-pet`（`/`、`_` 都換成 `-`）；修正註解 |
 | B6、E3、E4 | 已結束的 session 仍評估為 `waiting`，`nextChangeAt` 照常回報時間；同 key 的 `session.start` 被永久忽略 | E3 maybe-false（若成立為 medium），B6、E4 low | defer | 規格要求結束後忽略事件。實際影響取決於 Story 2.2 的 `sessions` 是否丟掉已結束的條件物件，要等 2.2 確認 |
 | B4、E6 | 推測的 request 在 `tool.end` 之後才到，或 id 不在進行中的 tool 裡，會開出卡住的 approval／decision | maybe-false（若成立為 medium） | defer | 推測模組在 Story 2.2 才有；要等 2.2 確認推測只對還開著的 tool 發出，或由判斷器忽略這類推測 |
 | B1 | 13 種事件都能標 `via: inferred`，範圍比 AD-22 寬 | low | reject | 目前沒有任何來源會發這些事件；而且 epic context 寫明 Gemini 的 `working` 可能要靠推測補上，先限制反而可能錯 |

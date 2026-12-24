@@ -110,7 +110,7 @@ sequencing_rules:
       error（或中止），去識別化紀錄放進 test/fixtures/copilot/ 並通過快照測試，才能標 done；沒有真實 session 可測時維持未完成。"
   - id: moves-after-wander
     epic: epic-4
-    rule: "Story 4.9 招式依賴 4.1（world 位置與遊走）與 4.4（捏起來）；排在 4.4 之後即可，不必等 4.5～4.8。力天使角色包改版（衝刺改用招式、子彈改用
+    rule: "Story 4.9 招式依賴 4.1（world 位置與遊走）與 4.4（捏起來）；排在 4.4 之後即可，不必等 4.5～4.8。使用者的角色包改版（衝刺改用招式、子彈改用
       stage.fire）等 4.6 與 4.9 完成後再做。來源：sprint-change-proposal-2026-11-24.md。"
 action_items:
   - id: "epic-1-retro-a1-startup-catch"

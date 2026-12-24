@@ -44,7 +44,7 @@ inputs:
 
 | # | 處理方式 |
 | --- | --- |
-| 1 | 使用者決定：大小 50%～200%（每格 10%，預設 100%＝包的原始大小）；遊走偏好四項（是否遊走、九宮格偏好區域預設下排、活動量、速度）；角色包可在 manifest `defaults` 建議 `scale`、`wander`；推薦角色身高 110 基準像素（以 Demo 力天使為準），偏離 ±25% 只提示。寫進 AD-11、AD-13、SPEC 限制、Story 3.1、3.3、3.6、4.1、5.1 |
+| 1 | 使用者決定：大小 50%～200%（每格 10%，預設 100%＝包的原始大小）；遊走偏好四項（是否遊走、九宮格偏好區域預設下排、活動量、速度）；角色包可在 manifest `defaults` 建議 `scale`、`wander`；推薦角色身高 110 基準像素（以 Demo 的角色為準），偏離 ±25% 只提示。寫進 AD-11、AD-13、SPEC 限制、Story 3.1、3.3、3.6、4.1、5.1 |
 | 2 | Story 3.1 的 AC 加上「沙盒原型閘門已通過」；`sequencing_rules` 改為 3.1 必須等閘門 |
 | 3 | 補 AC：particles 與 emitter 持續、advancedBitmap／`stage.canvas`／bitmap（3.6）；`drawTimeoutMs` 視同失敗（3.9）；載入時檢查 `apiVersion`（3.5）；睡眠／鎖定：1.6 只送通知、3.6 暫停節拍與心跳；NFR5 驗證：1.3 禁止引用 Node 網路模組、2.3 端到端斷言沒有對外請求 |
 | 4 | AD-4 來源表補上 Codex `session_index.jsonl`、Cursor 以 slug 推出候選路徑只做存在性檢查、Copilot `workspace.yaml` 與 `COPILOT_HOME` |

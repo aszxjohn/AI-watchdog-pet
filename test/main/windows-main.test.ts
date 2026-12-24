@@ -1295,13 +1295,13 @@ describe('the primary instance', () => {
     await becomeReady();
     state.order = [];
     state.trayActions?.openPage('packs');
-    state.trayActions?.pickDemoCharacter('dynames/dynames');
+    state.trayActions?.pickDemoCharacter('solo/solo');
     state.trayActions?.pickDemoState('approval');
     state.trayActions?.stopDemo();
     state.trayActions?.quit();
     expect(state.order).toStrictEqual([
       'panels.open packs',
-      'demoMode.pickCharacter dynames/dynames',
+      'demoMode.pickCharacter solo/solo',
       'demoMode.pickState approval',
       'demoMode.stop',
       'app.quit',

@@ -59,7 +59,7 @@
 
 ### A7 ⚪ 「Demo 只當參考、程式不直接搬」沒有寫成規則
 
-- **memlog**：L10「大部分概念沿用、**程式重寫**…Prevents: 直接搬 Demo 程式帶入力天使時期的包袱」；L19「功能面跟 Demo 一樣」
+- **memlog**：L10「大部分概念沿用、**程式重寫**…Prevents: 直接搬 Demo 程式帶入舊版的包袱」；L19「功能面跟 Demo 一樣」
 - **spine**：只在 frontmatter 的 `sources` 列出 Demo。
 - **建議**：在 Design Paradigm 或 AD-1 加一句：「Demo 只當行為參考，不移植 Swift 程式或腳本格式；功能以 Demo 為基準，例外列在 Deferred／不在範圍。」
 

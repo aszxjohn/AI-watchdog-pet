@@ -19,10 +19,10 @@ context:
 - 示範模式的假 session 照池子分配角色（Story 3.4），使用者沒辦法指定要看哪一隻。
 - 舞台上同時還有真 session 的角色，看起來很亂。
 - 2026-11-24 13:12 的實例：
-  - 力天使已經分給一個 Claude Code session。
+  - 使用者的角色已經分給一個 Claude Code session。
   - 示範 session 分到測試包的探針一。
   - 之後停用測試包也不會改派（3.4：池子變小，既有分配不動）。
-  - 結果使用者切 8 個狀態，力天使都沒反應。
+  - 結果使用者切 8 個狀態，那隻角色都沒反應。
 
 **Approach:**
 - 示範模式改成開發用的獨立模式，跟一般模式互斥：舞台上兩種模式不會同時存在。
@@ -90,7 +90,7 @@ context:
 
 **Never:**
 - 不改偵測的判斷規則與 session 生命週期（`main/detection/**` 只改註解）。
-- 不改 overlay、角色包、`packs/dynames/`。
+- 不改 overlay、角色包、使用者本機 `packs/` 下的角色包。
 - 不做同版本重載（見「待討論」）。
 
 </frozen-after-approval>
@@ -167,7 +167,7 @@ context:
 
 **Acceptance Criteria:**
 - Given 改完，when 執行 `npm run typecheck`、`npm run lint`、`npx vitest run`、`npm run depcruise`，then 全部通過。
-- Given 使用者的 app 重新打包並重開，有真 session 在台上，when 從選單列「示範模式」點力天使、再逐一點 8 個狀態，then 舞台只有力天使，每個狀態都換動作；點「關閉」後，真 session 帶原角色回來。
+- Given 使用者的 app 重新打包並重開，有真 session 在台上，when 從選單列「示範模式」點使用者的角色、再逐一點 8 個狀態，then 舞台只有那隻角色，每個狀態都換動作；點「關閉」後，真 session 帶原角色回來。
 
 ## Implementation Notes
 
@@ -197,9 +197,9 @@ context:
 
 **Manual checks：**
 - **2026-11-24 13:52 實機（重新打包的 `out/`），依 run log 核對：**
-  - 選力天使：收起 1 個 actor，示範 session 演「休息中」，`demoCharacter` 記成 `dynames/dynames`。
+  - 選使用者的角色：收起 1 個 actor，示範 session 演「休息中」，`demoCharacter` 記成那隻角色的 key。
   - 切到「工作中」。
   - 示範中把 4 個已釋放的 session 改回顯示，它們沒有拿到角色。
-  - 關閉：1 個帶原角色回來，4 個照一般規則分配（池子只有力天使，所以都是力天使）。
+  - 關閉：1 個帶原角色回來，4 個照一般規則分配（池子只有那一隻角色，所以都是它）。
   - 整段沒有錯誤。
 - **2026-11-24 16:17 起使用者實機驗收（16:16 重新打包的 `out/`）：通過。** 涵蓋上面原本列為尚未確認的項目：其餘 6 個狀態、示範關閉時直接點狀態會用記住的角色開始、「選擇示範角色」選單跳出、動作畫面目視。

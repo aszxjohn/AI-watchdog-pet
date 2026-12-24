@@ -12,7 +12,7 @@ sources: []
 
 ## Why
 
-願景加上痛點。使用者同時開好幾個 AI coding session（Claude Code、Codex、Gemini、Cursor、Copilot），需要不切視窗就知道哪個 session 在等自己。舊版 Demo（macOS Swift、鋼彈力天使）證明了「每個 session 一隻桌寵，依狀態演出」可行，但角色專屬程式和系統纏在一起，只能跑在 macOS、只認 Claude Code。這次重做主程式「舞台」：舞台自己就能完整運作，角色做成可匯出匯入的角色包，任何系列（鋼彈、寶可夢……）都能加進來而不用改舞台，同時支援多種 AI 工具與 Windows。
+願景加上痛點。使用者同時開好幾個 AI coding session（Claude Code、Codex、Gemini、Cursor、Copilot），需要不切視窗就知道哪個 session 在等自己。舊版 Demo（macOS Swift）證明了「每個 session 一隻桌寵，依狀態演出」可行，但角色專屬程式和系統纏在一起，只能跑在 macOS、只認 Claude Code。這次重做主程式「舞台」：舞台自己就能完整運作，角色做成可匯出匯入的角色包，任何系列（鋼彈、寶可夢……）都能加進來而不用改舞台，同時支援多種 AI 工具與 Windows。
 
 ## Capabilities
 
@@ -83,7 +83,7 @@ sources: []
 - 平台以 macOS 和 Windows 為主；Linux 次要，只做整窗穿透。第一版只用一個螢幕（AD-14、AD-26）。
 - 第一版完全不連網（AD-26）。
 - 判別值一律用英文代碼，中文只出現在顯示層。
-- 角色包的角色推薦原始身高 110 基準像素（以 Demo 力天使為準），manifest 必須宣告實際身高；偏離 ±25% 只提示、不擋、不自動換算（AD-11）。
+- 角色包的角色推薦原始身高 110 基準像素（以 Demo 的角色為準），manifest 必須宣告實際身高；偏離 ±25% 只提示、不擋、不自動換算（AD-11）。
 - 技術棧依架構規約的 Stack 表。
 
 ## Non-goals
