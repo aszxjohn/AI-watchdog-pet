@@ -91,7 +91,7 @@ development_status:
   epic-5-retrospective: done      # 2026-12-08 使用者決定：等 Epic 4 結束一起做
 
   epic-6: backlog
-  6-1-copilot-cli-轉接器-需真實-session-驗證: backlog
+  6-1-copilot-cli-轉接器-需真實-session-驗證: backlog      # 2026-12-24 使用者決定：取消，不接 Copilot CLI，這個 story 不做
   epic-6-retrospective: optional
 
 # 排序規則（自訂欄位；sprint_plan.py 重新產生時會保留）

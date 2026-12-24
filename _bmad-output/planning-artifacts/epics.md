@@ -138,6 +138,7 @@ FR25: Epic 2 - 轉接器健康顯示
 ### Epic 6: 支援 Copilot CLI
 Copilot CLI 的 session 也會出現在畫面上。排在最後，必須用真實的 Copilot CLI session 驗證過才算完成。
 **FRs covered:** FR1（Copilot CLI）
+**狀態：** 2026-12-24 使用者決定取消，不接 Copilot CLI，這個 epic 不做。
 
 **依賴：** Epic 1 → Epic 2 → Epic 3 → Epic 4、Epic 5（4 與 5 互不依賴）；Epic 6 只依賴 Epic 2。
 
@@ -1128,6 +1129,8 @@ So that 我能看清楚每個角色各種狀態的演出，也能邊調參數邊
 ## Epic 6: 支援 Copilot CLI
 
 Copilot CLI 的 session 也會出現在畫面上。排在最後，必須用真實的 Copilot CLI session 驗證過才算完成。
+
+**狀態：** 2026-12-24 使用者決定取消，不接 Copilot CLI。Story 6.1 不做，下面的內容保留當紀錄。
 
 ### Story 6.1: Copilot CLI 轉接器（需真實 session 驗證）
 

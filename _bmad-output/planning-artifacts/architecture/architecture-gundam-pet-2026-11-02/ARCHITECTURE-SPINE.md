@@ -103,7 +103,7 @@ graph LR
 | `codex` | rollout `~/.codex/sessions/YYYY/MM/DD/*.jsonl`＋顯示名稱 `~/.codex/session_index.jsonl` | 批准、提問、錯誤 |
 | `gemini` | `~/.gemini/tmp/<專案>/chats/session-*.jsonl` | 批准、提問（`ask_user` 要等使用者回答後才寫入）、一輪結束（不寫，改推測，見 AD-22）；工具呼叫要整批完成後才寫入（Story 2.6） |
 | `cursor` | `~/.cursor/projects/<slug>/agent-transcripts/<id>/<id>.jsonl`（IDE 與 cursor-agent CLI 同格式）；顯示名稱由 slug 推出候選專案路徑，只檢查路徑是否存在（stat），不讀其內容 | 批准（沒有 tool_result 與權限紀錄，只能推測）、提問（`AskQuestion` 的回答不寫入，Story 2.7）；以 step 為單位寫入，延遲數秒到數十秒，2 秒目標不適用 [ADOPTED]；`turn_ended` 的 error 多數是使用者中止，要看錯誤字串；檔案可能整檔重寫 |
-| `copilot` | Copilot CLI `~/.copilot/session-state/<id>/events.jsonl`＋顯示名稱 `workspace.yaml`；根目錄可由 `COPILOT_HOME` 改變（第一版只做 CLI；VS Code 版延後） | 等你回覆、提問（`session.idle`、`user_input.requested` 不寫檔，要推測）；本機沒有樣本，排在最後做，用真實 session 驗證過才算完成 [ADOPTED] |
+| `copilot` | Copilot CLI `~/.copilot/session-state/<id>/events.jsonl`＋顯示名稱 `workspace.yaml`；根目錄可由 `COPILOT_HOME` 改變（第一版只做 CLI；VS Code 版延後） | 等你回覆、提問（`session.idle`、`user_input.requested` 不寫檔，要推測）；本機沒有樣本，排在最後做，用真實 session 驗證過才算完成。**2026-12-24 使用者決定取消，不接 Copilot CLI：沒有這個轉接器（Story 6.1 不做）** [ADOPTED] |
 
 ### AD-5 — 轉接器只翻譯，判斷器決定狀態 [ADOPTED]
 
