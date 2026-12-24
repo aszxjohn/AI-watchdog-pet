@@ -1,7 +1,8 @@
 /**
  * The Claude Code adapter (Story 2.4) on a temporary projects folder with a
  * fake watcher: replay at start, reading changes, batching, health, and
- * the spec's I/O matrix end to end through createDetection on fake clocks.
+ * the spec's I/O matrix end to end through createDetection on fake clocks;
+ * and the status files beside them, in a temporary sessions folder.
  * Nothing here touches the real ~/.claude.
  */
 import nodeFs, {
@@ -20,6 +21,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AdapterContext } from '../../src/main/detection/adapter';
 import { createClaudeCodeAdapter } from '../../src/main/detection/adapters/claude-code/claude-code';
+import type { StatusFs } from '../../src/main/detection/adapters/claude-code/status-files';
 import type { TranscriptFs } from '../../src/main/detection/adapters/jsonl/read';
 import {
   createDetection,
@@ -29,6 +31,7 @@ import {
   BAD_LINE_STREAK_DEGRADED,
   RECORDS_FOLDER_RECHECK_MS,
   REPLAY_TAIL_BYTES,
+  STATUS_FILE_POLL_MS,
 } from '../../src/shared/constants';
 import {
   type AdapterOutput,
@@ -1031,5 +1034,244 @@ describe('stop', () => {
     for (const secret of [tmp, root, A, '秘密', 'secret', 'gundam', 'Bash']) {
       expect(logged).not.toContain(secret);
     }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// The status files (~/.claude/sessions), through createDetection.
+
+describe('status files', () => {
+  let statusRoot: string;
+  let alive: Set<number>;
+
+  beforeEach(() => {
+    statusRoot = path.join(tmp, 'sessions');
+    mkdirSync(statusRoot);
+    alive = new Set([11]);
+  });
+
+  function put(fields: Record<string, unknown> = {}): void {
+    writeFileSync(
+      path.join(statusRoot, '11.json'),
+      JSON.stringify({
+        pid: 11,
+        sessionId: A,
+        status: 'busy',
+        statusUpdatedAt: clock.wall(),
+        ...fields,
+      }),
+    );
+  }
+
+  function start(statusFs?: StatusFs): Detection {
+    return createDetection({
+      settings: fakeSettings(),
+      monotonic: clock.monotonic,
+      wall: clock.wall,
+      setTimer: clock.setTimer,
+      clearTimer: clock.clearTimer,
+      adapters: [
+        createClaudeCodeAdapter({
+          root,
+          watch: watcher.watch,
+          statusRoot,
+          statusFs,
+          isAlive: (pid) => alive.has(pid),
+        }),
+      ],
+    });
+  }
+
+  /** Started with a session at work on a Bash call. */
+  function working(): Detection {
+    put();
+    const detection = start();
+    watcher.on().ready();
+    write(transcript(A), rec.prompt(), rec.toolUse('t1', 'Bash'));
+    return detection;
+  }
+
+  it('a long tool call stays 工作中: nothing is guessed', () => {
+    const detection = working();
+    clock.advance(MINUTE);
+    expect(states(detection)).toStrictEqual([`${KEY_A} working`]);
+    expect(healthOf(detection)).toBe('ok');
+  });
+
+  it('waiting shows within one read, exact, and is over once answered', () => {
+    const detection = working();
+    put({ status: 'waiting' });
+    clock.advance(STATUS_FILE_POLL_MS);
+    expect(states(detection)).toStrictEqual([`${KEY_A} approval`]);
+    put();
+    clock.advance(STATUS_FILE_POLL_MS);
+    expect(states(detection)).toStrictEqual([`${KEY_A} working`]);
+  });
+
+  it('a question is 要你決定, exact', () => {
+    const detection = working();
+    write(
+      transcript(A),
+      rec.toolResult('t1'),
+      rec.toolUse('q1', 'AskUserQuestion'),
+    );
+    put({ status: 'waiting', waitingFor: 'input needed' });
+    clock.advance(STATUS_FILE_POLL_MS);
+    expect(states(detection)).toStrictEqual([`${KEY_A} decision`]);
+  });
+
+  it('a status file without its status: 部分可用, and guessed at', () => {
+    const detection = working();
+    put({ status: undefined });
+    clock.advance(MINUTE);
+    expect(healthOf(detection)).toBe('degraded');
+    expect(states(detection)).toStrictEqual([`${KEY_A} approval (inferred)`]);
+  });
+
+  it('a wait longer than the expiry: its end brings back no session', () => {
+    const detection = working();
+    put({ status: 'waiting' });
+    clock.advance(3 * 60 * MINUTE);
+    expect(states(detection)).toStrictEqual([]);
+    put();
+    clock.advance(STATUS_FILE_POLL_MS);
+    expect(states(detection)).toStrictEqual([]);
+  });
+
+  it('a session whose process ended before start is reported, so main/pool keeps what was set for it, but not shown', () => {
+    append(transcript(B), [rec.prompt(MINUTE)], MINUTE);
+    const detection = start();
+    let reported: readonly string[] = [];
+    detection.onSynced((keys) => {
+      reported = [...keys];
+    });
+    watcher.on().ready();
+    expect(reported).toStrictEqual([KEY_B]);
+    expect(states(detection)).toStrictEqual([]);
+  });
+
+  it('the process is gone: the session leaves within one read, and a late title does not bring it back', () => {
+    const detection = working();
+    rmSync(path.join(statusRoot, '11.json'));
+    alive.clear();
+    clock.advance(STATUS_FILE_POLL_MS);
+    expect(states(detection)).toStrictEqual([]);
+    write(transcript(A), rec.customTitle('late'));
+    expect(states(detection)).toStrictEqual([]);
+  });
+
+  it('a crash leaves the file behind: the session leaves all the same', () => {
+    const detection = working();
+    alive.clear();
+    clock.advance(STATUS_FILE_POLL_MS);
+    expect(states(detection)).toStrictEqual([]);
+  });
+
+  it('at start, only sessions with a process show', () => {
+    put();
+    append(transcript(A), [rec.prompt(MINUTE)], MINUTE);
+    append(transcript(B), [rec.prompt(MINUTE)], MINUTE);
+    const detection = start();
+    watcher.on().ready();
+    expect(states(detection)).toStrictEqual([`${KEY_A} thinking`]);
+  });
+
+  it('unreadable: 部分可用 and guessing again, with no new record; readable: ok, and the guess is gone', () => {
+    const detection = working();
+    clock.advance(MINUTE);
+    put({ status: 'never seen' });
+    // Its last word counts for one read.
+    clock.advance(STATUS_FILE_POLL_MS);
+    expect(healthOf(detection)).toBe('ok');
+    clock.advance(STATUS_FILE_POLL_MS);
+    expect(healthOf(detection)).toBe('degraded');
+    expect(states(detection)).toStrictEqual([`${KEY_A} approval (inferred)`]);
+    put();
+    clock.advance(STATUS_FILE_POLL_MS);
+    expect(healthOf(detection)).toBe('ok');
+    expect(states(detection)).toStrictEqual([`${KEY_A} working`]);
+  });
+
+  it('no sessions folder: 部分可用, the transcripts are followed as before', () => {
+    rmSync(statusRoot, { recursive: true });
+    append(transcript(B), [rec.prompt(MINUTE)], MINUTE);
+    const detection = start();
+    watcher.on().ready();
+    expect(healthOf(detection)).toBe('degraded');
+    write(transcript(A), rec.prompt(), rec.toolUse('t1', 'Bash'));
+    clock.advance(10 * SECOND);
+    expect(states(detection)).toStrictEqual([
+      `${KEY_B} thinking`,
+      `${KEY_A} approval (inferred)`,
+    ]);
+  });
+
+  it('no projects folder: 找不到, whatever the status files say', () => {
+    rmSync(root, { recursive: true });
+    expect(healthOf(start())).toBe('missing');
+  });
+
+  it('a read that throws is logged, and the next one is as usual', () => {
+    const detection = working();
+    put({ status: 'waiting' });
+    const { has } = alive;
+    alive.has = () => {
+      throw new Error('boom');
+    };
+    clock.advance(STATUS_FILE_POLL_MS);
+    expect(states(detection)).toStrictEqual([`${KEY_A} working`]);
+    expect(consoleCalls().join('\n')).toContain('a status file read failed');
+    alive.has = has;
+    clock.advance(STATUS_FILE_POLL_MS);
+    expect(states(detection)).toStrictEqual([`${KEY_A} approval`]);
+  });
+
+  it('the first read throws: started all the same, 部分可用 until a read works', () => {
+    put();
+    append(transcript(A), [rec.prompt(MINUTE)], MINUTE);
+    const { has } = alive;
+    alive.has = () => {
+      throw new Error('boom');
+    };
+    const detection = start();
+    watcher.on().ready();
+    expect(healthOf(detection)).toBe('degraded');
+    expect(states(detection)).toStrictEqual([`${KEY_A} thinking`]);
+    alive.has = has;
+    clock.advance(STATUS_FILE_POLL_MS);
+    expect(healthOf(detection)).toBe('ok');
+    expect(states(detection)).toStrictEqual([`${KEY_A} thinking`]);
+  });
+
+  it('stop(): no read and no timer after', () => {
+    put();
+    let reads = 0;
+    const detection = start({
+      readdirSync: (dir, options) => {
+        reads += 1;
+        return nodeFs.readdirSync(dir, options);
+      },
+      statSync: nodeFs.statSync,
+      readFileSync: nodeFs.readFileSync,
+    });
+    watcher.on().ready();
+    clock.advance(3 * STATUS_FILE_POLL_MS);
+    expect(reads).toBe(4);
+    detection.stop();
+    clock.advance(MINUTE);
+    expect(reads).toBe(4);
+    expect(clock.pendingCount()).toBe(0);
+  });
+
+  it('logs codes and counts only', () => {
+    const detection = working();
+    put({ status: 'never seen' });
+    clock.advance(3 * STATUS_FILE_POLL_MS);
+    detection.stop();
+    const logged = consoleCalls().join('\n');
+    expect(logged).toContain('1 status files cannot be read');
+    expect(logged).not.toContain(A);
+    expect(logged).not.toContain(tmp);
+    expect(logged).not.toContain('never seen');
   });
 });

@@ -185,6 +185,19 @@ export const BAD_LINE_STREAK_DEGRADED = 20;
 export const RECORDS_FOLDER_RECHECK_MS = 30_000;
 
 /**
+ * How long after one read of Claude Code's status files the next one is
+ * (Story 2.4): a change shows within 2 seconds (NFR1), and a process that
+ * is gone is noticed as fast.
+ */
+export const STATUS_FILE_POLL_MS = 1_000;
+
+/**
+ * The largest status file read; a larger one counts as unreadable. A real
+ * one is under 1 KiB.
+ */
+export const STATUS_FILE_MAX_BYTES = 64 * 1024;
+
+/**
  * For a source whose records never show a turn end (`turnEnd: 'none'` in
  * its capability), main/detection/inference guesses the turn ended once
  * this long has passed since the session's last event, after a `turn.reply`

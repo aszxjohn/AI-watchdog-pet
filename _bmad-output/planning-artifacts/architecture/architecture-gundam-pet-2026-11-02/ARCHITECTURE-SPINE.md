@@ -95,11 +95,11 @@ graph LR
 
 - **Binds:** `main/detection`
 - **Prevents:** 動到使用者各 AI 工具的設定與防護 hook；讀到 AI 工具的憑證或連入其訊息通道
-- **Rule:** 舞台永遠不寫入任何 AI 工具的檔案或設定（不裝 hook、不改 settings）。來源只有下表的唯讀來源。Claude Code 的即時狀態 [ADOPTED] 直接讀 `~/.claude/sessions/<pid>.json`：只讀檔名符合 `^\d+\.json$` 的檔，只取 `pid`、`sessionId`、`status`、`waitingFor`、`name`、`cwd`、`statusUpdatedAt`；禁止讀 `*.key`，禁止連 `messagingSocketPath` 或任何 socket；不執行任何 `claude` 指令（2026-11-03 實測 `claude agents --json` 每次執行會寫入 `~/.claude/` 的鎖檔與快取）。這個格式沒有公開，解析失敗或必要欄位缺少時，該轉接器標 `degraded`，Claude Code 退回只讀 transcript＋推測。
+- **Rule:** 舞台永遠不寫入任何 AI 工具的檔案或設定（不裝 hook、不改 settings）。來源只有下表的唯讀來源。Claude Code 的即時狀態 [ADOPTED] 直接讀 `~/.claude/sessions/<pid>.json`：只讀檔名符合 `^\d+\.json$` 的檔，只取 `pid`、`sessionId`、`status`、`waitingFor`、`name`、`cwd`、`statusUpdatedAt`；禁止讀 `*.key`，禁止連 `messagingSocketPath` 或任何 socket；不執行任何 `claude` 指令（2026-11-03 實測 `claude agents --json` 每次執行會寫入 `~/.claude/` 的鎖檔與快取）。這個格式沒有公開，資料夾讀不到，或某個執行中行程的檔案解析失敗、必要欄位缺少時，該轉接器標 `degraded`，受影響的 session 退回只讀 transcript＋推測。目前實際只用到 `pid`、`sessionId`、`status`、`waitingFor`、`statusUpdatedAt`；行程還在不在，用 `process.kill(pid, 0)` 問系統（不送訊號）。
 
 | 來源代碼 | 唯讀來源 | 已知抓不到（交給推測，AD-22） |
 | --- | --- | --- |
-| `claude-code` | 狀態檔 `~/.claude/sessions/<pid>.json`＋transcript `~/.claude/projects/<cwd>/<id>.jsonl` | 狀態檔那一半（Story 2.4 後半）完成前：批准、提問都用推測，`/clear` 後舊 session 照逾時結束，沒有行程結束的訊號。完成後：無；狀態檔格式變動時，批准改用推測（2026-11-13 Epic 2 回顧對齊） |
+| `claude-code` | 狀態檔 `~/.claude/sessions/<pid>.json`＋transcript `~/.claude/projects/<cwd>/<id>.jsonl` | 無；狀態檔讀不到或格式變動時，批准、提問改用推測。批准時狀態檔的實際寫法還沒有樣本（2026-12-24 Story 2.4 後半） |
 | `codex` | rollout `~/.codex/sessions/YYYY/MM/DD/*.jsonl`＋顯示名稱 `~/.codex/session_index.jsonl` | 批准、提問、錯誤 |
 | `gemini` | `~/.gemini/tmp/<專案>/chats/session-*.jsonl` | 批准、提問（`ask_user` 要等使用者回答後才寫入）、一輪結束（不寫，改推測，見 AD-22）；工具呼叫要整批完成後才寫入（Story 2.6） |
 | `cursor` | `~/.cursor/projects/<slug>/agent-transcripts/<id>/<id>.jsonl`（IDE 與 cursor-agent CLI 同格式）；顯示名稱由 slug 推出候選專案路徑，只檢查路徑是否存在（stat），不讀其內容 | 批准（沒有 tool_result 與權限紀錄，只能推測）、提問（`AskQuestion` 的回答不寫入，Story 2.7）；以 step 為單位寫入，延遲數秒到數十秒，2 秒目標不適用 [ADOPTED]；`turn_ended` 的 error 多數是使用者中止，要看錯誤字串；檔案可能整檔重寫 |
@@ -282,11 +282,11 @@ graph LR
 - **Binds:** `main/detection/sessions`、`main/detection/inference`、`main/detection/adapters/*`、`main/pool`
 - **Prevents:** 沒有結束訊號的工具留下殭屍 session 吃光池子；啟動補讀觸發一堆推測與 `done`；推測規則與門檻散在各轉接器
 - **Rule:**
-  - session 結束只由 `main/detection/sessions` 決定：收到 `session.end`、轉接器回報行程已不存在（有 pid 的來源），或最後事件起超過 `sessionExpireMs`。轉接器不得自行用逾時合成 `session.end`。session 結束即角色放回池子（AD-12）。已知限制：目前沒有來源會回報行程已不存在（Claude Code 要等 Story 2.4 後半；Gemini、Cursor 沒有 pid）。在一輪中途被關掉的 session，會停在思考中、工作中，或推測的「要你批准」，直到 `sessionExpireMs`（2026-11-13 Epic 2 回顧 F2）。
+  - session 結束只由 `main/detection/sessions` 決定：收到 `session.end`、轉接器回報行程已不存在（有 pid 的來源），或最後事件起超過 `sessionExpireMs`。轉接器不得自行用逾時合成 `session.end`。session 結束即角色放回池子（AD-12）。Claude Code 由轉接器每秒比對狀態檔與 pid：行程不在，或行程換了 session（`/clear`），就送 `session.end`；啟動時行程已經不在的 session 不出現，之後有新的一輪才出現（2026-12-24 使用者決定，Story 2.4 後半）。已知限制：Gemini、Cursor 沒有 pid；Claude Code 的狀態檔讀不到時也沒有這個訊號。這些來源在一輪中途被關掉的 session，會停在思考中、工作中，或推測的「要你批准」，直到 `sessionExpireMs`（2026-11-13 Epic 2 回顧 F2）。
   - 啟動補讀：轉接器只回報最後修改時間在 `discoveryWindowMs` 內的 session；補讀事件標 `replay: true`，補讀完成發 `sync.ready`（帶 source）。判斷器對 `replay` 事件只重建條件集合，不產生 `done` 過場、不維持 `error`；推測要等該來源 `sync.ready` 之後才做。同步時，補讀時還開著的工具從回推的開始時間起算，已經超過門檻的立刻推測（Story 2.2）。
   - 所有計時以收到事件時的單調時鐘為準；事件 `ts` 只用於排序與顯示。例外：補讀事件（`replay: true`）的時間以 `ts` 回推為單調時間（收到時的單調時間減去牆鐘與 `ts` 的差，`ts` 在未來時差值以 0 計），讓啟動時的 `idle`／逾時依實際時間判斷（2026-11-09 使用者決定，Story 2.2）。
   - `main/pool` 在所有來源 `sync.ready`（或 `syncTimeoutMs` 到期）前不建立新分配；之後丟棄沒有被重新回報的持久化分配與顯示／釋放紀錄；沒有確認的來源（逾時時仍未送 `sync.ready`，或啟動失敗）的紀錄保留（Epic 2 收尾 B1）。
-  - 推測只在 `main/detection/inference` 一處做。每個轉接器在 `src/shared` 宣告能力表（approval、question、一輪結束 `turnEnd` 各為 `exact` 或 `none`，並列出該工具的「提問類」工具與「不推測」工具名稱）；只對 `none` 的項目推測：工具開始後超過 `approvalInferMs` 沒結束，提問類工具產生 `question.request`，其他產生 `approval.request`；一律 `via: inferred`、以 `toolCallId` 關聯，收到同 id 的 exact 事件或 `tool.end` 就取代或關閉。「不推測」的工具跑再久也不推測（本來就會跑很久的工具，例如 subagent、網頁搜尋；以及要等下一筆紀錄才知道結束的工具，例如 Cursor 的 `Read`）。`turnEnd` 為 `none` 的來源，在 `turn.reply` 之後、沒有開著的工具與請求，且 `TURN_END_INFER_MS`（10 秒，常數，不開放調整）內沒有更新的事件時，推測這一輪結束，產生 `via: inferred` 的 `turn.end`（Story 2.6）。
+  - 推測只在 `main/detection/inference` 一處做。每個轉接器在 `src/shared` 宣告能力表，也可以對單一 session 給不同的能力（`capabilityOf`；Claude Code 讀得到狀態檔的 session，approval 與 question 都是 `exact`）（approval、question、一輪結束 `turnEnd` 各為 `exact` 或 `none`，並列出該工具的「提問類」工具與「不推測」工具名稱）；只對 `none` 的項目推測：工具開始後超過 `approvalInferMs` 沒結束，提問類工具產生 `question.request`，其他產生 `approval.request`；一律 `via: inferred`、以 `toolCallId` 關聯，收到同 id 的 exact 事件或 `tool.end` 就取代或關閉。「不推測」的工具跑再久也不推測（本來就會跑很久的工具，例如 subagent、網頁搜尋；以及要等下一筆紀錄才知道結束的工具，例如 Cursor 的 `Read`）。`turnEnd` 為 `none` 的來源，在 `turn.reply` 之後、沒有開著的工具與請求，且 `TURN_END_INFER_MS`（10 秒，常數，不開放調整）內沒有更新的事件時，推測這一輪結束，產生 `via: inferred` 的 `turn.end`（Story 2.6）。
   - 已知限制：跑很久的工具（build、測試）會被推測成 `approval`；推測狀態在畫面上用另一種標記樣式（AD-9）。對要等工具完成才寫入的來源，回覆之後的工具（或等批准）超過 `TURN_END_INFER_MS` 時，會被推測成一輪結束。
   - `discoveryWindowMs`、`sessionExpireMs`、`syncTimeoutMs`、`approvalInferMs`、`doneMs`、`idleMs`、`errorHoldMs` 的預設值只在 shared 的設定 schema 定義一次。推測一輪結束的 `TURN_END_INFER_MS` 是 `src/shared/constants` 的常數，不是設定。
 

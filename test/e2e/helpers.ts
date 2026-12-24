@@ -152,9 +152,10 @@ export function writeClaudeSession(home: string): SyntheticSession {
  * thinking); `answer`, an assistant answer that ends the turn (done);
  * `error`, an API error Claude Code writes as an assistant record
  * (`isApiErrorMessage`, `stop_reason: 'stop_sequence'`): `error` and the
- * turn's end, so error (it goes before done) for `errorHoldMs`.
+ * turn's end, so error (it goes before done) for `errorHoldMs`; `ask`, an
+ * assistant's AskUserQuestion call with no answer yet.
  */
-export type SyntheticTurn = 'prompt' | 'answer' | 'error';
+export type SyntheticTurn = 'prompt' | 'answer' | 'error' | 'ask';
 
 /** The transcript record of `turn` for `session`, timestamped now. */
 function turnRecord(
@@ -183,7 +184,38 @@ function turnRecord(
         }),
         isApiErrorMessage: true,
       };
+    case 'ask':
+      return claudeRecord(home, session.sessionId, 'assistant', {
+        role: 'assistant',
+        content: [
+          { type: 'tool_use', id: randomUUID(), name: 'AskUserQuestion' },
+        ],
+        stop_reason: 'tool_use',
+      });
   }
+}
+
+/**
+ * Writes `<home>/.claude/sessions/<pid>.json`, the status file process
+ * `pid` would keep for `session` (Story 2.4), updated now.
+ */
+export function writeClaudeStatus(
+  home: string,
+  session: SyntheticSession,
+  pid: number,
+  status: { readonly status: string; readonly waitingFor?: string },
+): void {
+  const folder = path.join(home, '.claude', 'sessions');
+  fs.mkdirSync(folder, { recursive: true });
+  fs.writeFileSync(
+    path.join(folder, `${pid}.json`),
+    JSON.stringify({
+      pid,
+      sessionId: session.sessionId,
+      ...status,
+      statusUpdatedAt: Date.now(),
+    }),
+  );
 }
 
 /**

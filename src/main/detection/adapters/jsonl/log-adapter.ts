@@ -35,8 +35,9 @@
  * - Everything one read produced reaches main/detection in one emit, with
  *   the health when it changed.
  * - It never ends a session itself: it sends no `session.end` of its own
- *   (a session ends when main/detection/sessions expires it, or when a
- *   source's translation reads one ending in its records).
+ *   (a session ends when main/detection/sessions expires it, when a
+ *   source's translation reads one ending in its records, or when the
+ *   source's own adapter around this one knows it did).
  *
  * The log gets codes and counts only, never a path or a record's content.
  */

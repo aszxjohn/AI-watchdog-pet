@@ -19,7 +19,8 @@
  *   session.
  * - The source adapters it is given (main.ts: Claude Code's, Gemini CLI's
  *   and Cursor's) start with it and stop with it. Each reports its health
- *   itself; what one read of theirs produced reaches sessions as one change.
+ *   itself, and may say what can be read of a single session (capabilityOf);
+ *   what one read of theirs produced reaches sessions as one change.
  *   One whose start() throws is logged and its health is degraded.
  * - One change, one notification: what a demo switch, a settings change or
  *   a resume does to the sections is heard once, when it is done. Listeners
@@ -39,7 +40,11 @@
  */
 import type { AdapterOutput, SessionKey } from '../../shared/detection-events';
 import type { DetectionTimings, SettingsState } from '../../shared/settings';
-import type { AdapterHealth, SourceCode } from '../../shared/sources';
+import {
+  type AdapterHealth,
+  SOURCE_CAPABILITIES,
+  type SourceCode,
+} from '../../shared/sources';
 import type { StageViewDetectionSections } from '../../shared/stage-view';
 import type { StateCode } from '../../shared/states';
 import { errorCode, logEvent, type ConsoleLevel } from '../log/run-log';
@@ -157,6 +162,10 @@ export function createDetection({
     wallNow: wall,
     setTimer,
     clearTimer,
+    capabilityOf: (source, sessionKey) =>
+      adapters
+        .find((adapter) => adapter.source === source)
+        ?.capabilityOf?.(sessionKey) ?? SOURCE_CAPABILITIES[source],
   });
   /** Each running adapter's health, in the order they started. */
   const health = new Map<SourceCode, AdapterHealth>();
@@ -349,6 +358,8 @@ export function createDetection({
             noteForSync(output, adapter);
             sessions.receive(output);
           }
+          // What the adapter can read may have changed with it.
+          sessions.retime();
         });
       },
       timings,

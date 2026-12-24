@@ -166,9 +166,9 @@
 - source_spec: `_bmad-output/implementation-artifacts/spec-epic-2-demo-square-shell.md`
   summary: `idleMs` 與 `sessionExpireMs` 設成相同值（都是 1 小時，範圍允許）時，示範模式選「休息中」，示範 session 會立刻逾時：方塊消失、系統匣勾選跳回「關閉」，示範轉接器卻還在跑
   evidence: 方塊空殼審查 E5／E6。Story 2.3 的「休息中」把時間回推 `idleMs`，逾時點是 `lastEventAt + sessionExpireMs`，兩者相等時就是現在。low，只在兩個設定都調到極端值時發生；可以讓示範轉接器回推時取 `min(idleMs, sessionExpireMs − 1 分鐘)` 之類的值，或在設定加上 `idleMs < sessionExpireMs` 的約束（Story 2.9 做計時值設定時一起決定）。
-- source_spec: none
-  summary: Story 2.4 的狀態檔部分：讀 `~/.claude/sessions/<pid>.json`（只讀檔名符合 `^\d+\.json$`、只取允許的 7 個欄位）取得精確的「要你批准」與行程結束（`session.end`），狀態檔不可用時健康標 `degraded` 並退回推測，`claude-code` 的能力表改成依狀態檔是否可用而定
-  evidence: 使用者 2026-11-10 選擇把 Story 2.4 拆成兩段，先做 transcript。2026-11-10 以結構調查（只看欄位名與代碼）確認：本機 9 個狀態檔的 `status` 只有 `idle`、`busy`，沒有任何 `waitingFor`，所以「等批准」時狀態檔長什麼樣子還沒有樣本。做這段之前，要使用者在非 auto 模式的 Claude Code session 停在批准畫面時取一份樣本。`/clear` 讓舊 session 結束、行程結束，也要靠這段的 `sessionId` 與 pid。
+- source_spec: `workflow-records/2026-12-23-claude-status-file/spec-v1.md`
+  summary: Claude Code 等批准時，狀態檔實際怎麼寫還沒有樣本；畫面上的確定「要你批准」、結束對話後的離場，也還沒有用真的 Claude Code 看過
+  evidence: 狀態檔部分 2026-12-24 做完，使用者決定批准與離場兩項先跳過。「等你回覆」「要你決定」「工作中」已看過；批准與離場只有自動測試。確認方法：開一個會詢問權限的新對話，讓它執行要批准的指令並停在批准畫面，看桌寵是不是「要你批准」，同時記下狀態檔的 `status` 與 `waitingFor`；再封存那個對話，看角色是否離場。若批准時 `status` 不是 `waiting`，要改 `status-merge.ts`。
 - source_spec: `_bmad-output/implementation-artifacts/spec-2-5-codex-cli-adapter.md`
   summary: Story 2.5 Codex CLI 轉接器：規格草稿已寫好（含從 2.4 抽出共用讀檔模組），等使用者跑 Codex 樣本後，核對對照表、定稿、實作
   evidence: 使用者 2026-11-11 決定先做 2.6 Gemini，2.5 留在 draft。本機原本沒有 `~/.codex`；曾裝過 Codex CLI 0.167.1 但沒有執行，使用者要求後已移除（`~/.codex` 從未產生）。格式依據是 `openai/codex` commit `5228d94a27b7f84cae4854acbb5ea3b3e90dfeaf` 的原始碼調查，未經真實樣本驗證，尤其是「跳出批准時工具呼叫是否已寫進紀錄」（推測靠這點）。回來做時，照規格草稿裡的樣本清單跑（一般的一輪、等 15 秒的批准、Esc 中斷、`/rename`、`/plan` 提問、`/new`、可選的 subagent）。若 2.6 先抽出了共用讀檔模組，2.5 的 Code Map 要改成直接使用它。
@@ -315,7 +315,7 @@
   evidence: 2026-11-24 Story 3.7（上）審查 B16（low，既有程式）。目前 e2e 起始狀態都對應得到，所以還沒出錯；3.7 的 e2e 會讓 actor 進入 `error`。
 - source_spec: none
   summary: Claude Code 的 transcript 被刪除（例如在 Claude 桌面 app 刪掉 session，資料夾留下 `<sessionId>.desktop-released.json`、`reason: "delete"`）時，偵測端立刻結束那個 session，讓它離開清單、收回角色，不要等 `sessionExpireMs`（預設 2 小時）過期
-  evidence: 使用者 2026-11-24 實機看到：13:56 刪掉的 session 在面板上一直是「休息中」，而且佔著池子裡唯一的角色（其他 session 都已釋放），直到過期才會消失。原因是 `src/main/detection/adapters/jsonl/log-adapter.ts:76` 規定轉接器從不自己送 `session.end`，transcript 不見只會「forgetting a transcript」（同檔約 `:923`）。要改的話會動到 Epic 2 這條設計：決定是只認 `.desktop-released.json` 這個標記，還是任何 transcript 被刪都算結束，以及其他來源（Gemini、Cursor、Codex）要不要比照。使用者選擇記下來之後再排，不在 3.7 處理。
+  evidence: 使用者 2026-11-24 實機看到：13:56 刪掉的 session 在面板上一直是「休息中」，而且佔著池子裡唯一的角色（其他 session 都已釋放），直到過期才會消失。原因是 `src/main/detection/adapters/jsonl/log-adapter.ts:76` 規定轉接器從不自己送 `session.end`，transcript 不見只會「forgetting a transcript」（同檔約 `:923`）。要改的話會動到 Epic 2 這條設計：決定是只認 `.desktop-released.json` 這個標記，還是任何 transcript 被刪都算結束，以及其他來源（Gemini、Cursor、Codex）要不要比照。使用者選擇記下來之後再排，不在 3.7 處理。 2026-12-24 補充：Story 2.4 後半做完後，行程結束或狀態檔被刪時 session 會馬上離場；2026-12-23 的樣本顯示桌面 app 結束 session 時會刪掉狀態檔，所以預期這項已經解決，但還沒有實機看過。實機確認封存、刪除都會離場後，這項可以關掉。
 - source_spec: `_bmad-output/implementation-artifacts/spec-3-8-badges.md`
   summary: 「名牌畫在所有角色之上」只靠 `src/overlay/main.ts` 的 `app.stage.addChild(layer, badgeLayer)` 順序，沒有任何測試鎖住；順序寫反或 badgeLayer 掛到別處，所有測試照過，名牌會被角色或粒子蓋住
   evidence: 2026-11-24 Story 3.8 審查 V2、B6（medium）。`pixi-stage.test.ts` 的兩個圖層沒有共同 parent，e2e 只讀 body data 屬性。要鎖住的話：讓 `createPixiStage` 自己在 `layer.parent` 上建立名牌圖層（再由 pixi-stage 單元測試斷言順序），或新增一個 DevTools data 屬性回報圖層順序。屬於圖層組裝方式的調整，不在 3.8 順手做。
@@ -409,3 +409,12 @@
 - source_spec: `_bmad-output/implementation-artifacts/spec-4-7-same-pack-interaction.md`
   summary: 4.10 留給 4.7 的「1.1 的包在真的沙盒裡收到 `state-broadcast` 的 e2e」已處理
   evidence: 2026-12-22 補進 `test/e2e/stage.spec.ts` 的 `過場`；`proximity` 由新的 `test/e2e/pair.spec.ts` 驗。
+- source_spec: `workflow-records/2026-12-23-claude-status-file/spec-v1.md`
+  summary: Claude Code 的狀態檔若改了檔名規則或不再寫，桌寵啟動時對話不會出現，轉接器健康仍是「正常」
+  evidence: 2.4 後半審查 A2（medium，已重現）。資料夾讀得到但沒有符合 `<pid>.json` 的檔，和「真的沒有程式在跑」分不出來。可能的做法：有對話正在寫新的一輪、卻一直對不到狀態檔時標 `degraded`；要先確認不寫狀態檔的正常用法有哪些。
+- source_spec: `workflow-records/2026-12-23-claude-status-file/spec-v1.md`
+  summary: 等批准期間主對話先寫了一輪結束（例如背景 subagent 在等批准）時，那次等待不再顯示「要你批准」
+  evidence: 2.4 後半審查 A4(b)／B M3(B)（medium，未驗證 Claude Code 會不會這樣寫）。計畫規定同一個 `statusUpdatedAt` 的等待被一輪結束關掉後不重開；要有真實樣本才改。
+- source_spec: `workflow-records/2026-12-23-claude-status-file/spec-v1.md`
+  summary: 同一個等待超過 `sessionExpireMs`（預設 2 小時）後，session 逾時離場；等待中若又有新紀錄，回來時顯示「等你回覆」而不是「要你決定」
+  evidence: 2.4 後半審查 A5（medium，已重現）。逾時離場是既有規則；合併層不知道 session 已逾時，以為請求還開著。逾時後憑空出現沒名字的 session 已修。

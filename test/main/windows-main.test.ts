@@ -667,10 +667,12 @@ vi.mock('../../src/main/windows/stage-sources', () => ({
 }));
 
 vi.mock('../../src/main/detection/adapters/claude-code/claude-code', () => ({
-  createClaudeCodeAdapter: (options: { root: string }) => {
-    // The real home folder's projects folder; only its tail is checked.
-    const tail = options.root.split(/[\\/]/).slice(-2).join('/');
-    state.order.push(`createClaudeCodeAdapter root=~/${tail}`);
+  createClaudeCodeAdapter: (options: { root: string; statusRoot: string }) => {
+    // The real home folder's folders; only their tails are checked.
+    const tail = (dir: string) => dir.split(/[\\/]/).slice(-2).join('/');
+    state.order.push(
+      `createClaudeCodeAdapter root=~/${tail(options.root)} statusRoot=~/${tail(options.statusRoot)}`,
+    );
     return { fake: 'claude-code-adapter' };
   },
 }));
@@ -1026,7 +1028,7 @@ describe('the primary instance', () => {
       'initRunLog /fake/userData/logs',
       'loadSettings',
       'createWindowsStageSource',
-      'createClaudeCodeAdapter root=~/.claude/projects',
+      'createClaudeCodeAdapter root=~/.claude/projects statusRoot=~/.claude/sessions',
       'createGeminiAdapter root=~/.gemini/tmp',
       'createCursorAdapter root=~/.cursor/projects',
       'createDetection settings={"fake":"settings"} adapters=[{"fake":"claude-code-adapter"},{"fake":"gemini-adapter"},{"fake":"cursor-adapter"}]',

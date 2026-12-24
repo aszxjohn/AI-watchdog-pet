@@ -3,9 +3,8 @@
  * sessions. It takes what the adapters emit, keeps each session's conditions
  * through the reducer, and decides when a session ends:
  *
- * - on `session.end` (for now no adapter sends one when a process is gone;
- *   that comes with Story 2.4's status-file half, as a fact, not a
- *   timeout);
+ * - on `session.end` (the Claude Code adapter sends one when a session's
+ *   process is gone, as a fact, not a timeout);
  * - once `sessionExpireMs` has passed since its last event (at
  *   `lastEventAt + sessionExpireMs` exactly, half-open like the reducer's
  *   durations).
@@ -104,10 +103,14 @@ export interface SessionsOptions {
   /** Cancels a timer setTimer returned (default `clearTimeout`). */
   readonly clearTimer?: (handle: unknown) => void;
   /**
-   * What each source can read, for inference (default: its entry in
-   * SOURCE_CAPABILITIES).
+   * What can be read of a session, for inference (default: its source's
+   * entry in SOURCE_CAPABILITIES). Read again at every evaluation, so call
+   * retime() when it changes.
    */
-  readonly capabilityOf?: (source: SourceCode) => SourceCapability;
+  readonly capabilityOf?: (
+    source: SourceCode,
+    sessionKey: SessionKey,
+  ) => SourceCapability;
 }
 
 export interface Sessions {
@@ -129,7 +132,7 @@ export interface Sessions {
    * Returns an unsubscribe.
    */
   onChange(listener: SessionsListener): () => void;
-  /** The timings changed: evaluates every session and resets the timer now. */
+  /** The timings or a capability changed: evaluates every session and resets the timer now. */
   retime(): void;
   /** Clears the timer. Afterwards receive() and retime() do nothing. */
   stop(): void;
@@ -263,6 +266,14 @@ export function createSessions({
       at < tracking.conditions.lastEventAt + timings().sessionExpireMs
         ? tracking
         : undefined;
+    if (
+      current === undefined &&
+      event.via === 'registry' &&
+      (event.type === 'approval.resolved' || event.type === 'question.resolved')
+    ) {
+      // The end of a wait longer than the expiry: no session of its own.
+      return;
+    }
     const conditions = reduceSession(current?.conditions, event, at);
     if (conditions.ended) {
       tracked.delete(event.sessionKey);
@@ -335,7 +346,7 @@ export function createSessions({
       sessionKey,
       source: session.source,
       conditions: session.conditions,
-      capability: capabilityOf(session.source),
+      capability: capabilityOf(session.source, sessionKey),
     };
     let conditions = session.conditions;
     for (const { event, dueAt } of inferEvents(subject, at, t, wall)) {

@@ -102,10 +102,11 @@ function capability({
  * unreadable. A `none` here is what main/detection/inference guesses at.
  * Every source but `gemini` writes when a turn ends.
  *
- * - `claude-code`: neither, for now. Its transcripts never say that a tool
- *   call waits for approval or that the AI waits for an answer; its status
- *   file does, and makes both exact once read (the second part of Story
- *   2.4). Until then both are guessed. Its question tools are the two that
+ * - `claude-code`: neither from its transcripts, which never say that a tool
+ *   call waits for approval or that the AI waits for an answer. A session's
+ *   status file does: while it can be read, its adapter makes both exact for
+ *   that session (DetectionAdapter's capabilityOf). This entry is for a
+ *   session without one. Its question tools are the two that
  *   wait on the user by design: `AskUserQuestion` asks a question,
  *   `ExitPlanMode` asks the user to accept a plan. Its no-guess tools run
  *   long by design: subagents (`Agent`, `Task`), workflows, web searches,

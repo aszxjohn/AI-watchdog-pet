@@ -8,7 +8,8 @@
  *    before exiting. Only the second instance says why, on the console.
  * 2. The primary instance registers the `app` and `pack` schemes (before
  *    `ready`), then starts the run log, settings, detection (demo mode off;
- *    the Claude Code adapter reading ~/.claude/projects, the Gemini CLI
+ *    the Claude Code adapter reading ~/.claude/projects and
+ *    ~/.claude/sessions, the Gemini CLI
  *    adapter reading ~/.gemini/tmp, the Cursor adapter reading
  *    ~/.cursor/projects), the pool (the released sessions and the saved
  *    assignments, from assignments.json), the installed character packs
@@ -291,12 +292,13 @@ function startPrimaryInstance(): void {
   // main/detection owns the sessions and adapters sections. It needs no
   // Electron API, so it starts here: syncTimeoutMs counts from now. The
   // Claude Code, Gemini CLI and Cursor adapters read the real home folder's
-  // transcripts and chat logs.
+  // transcripts, status files and chat logs.
   const detection = createDetection({
     settings,
     adapters: [
       createClaudeCodeAdapter({
         root: path.join(os.homedir(), '.claude', 'projects'),
+        statusRoot: path.join(os.homedir(), '.claude', 'sessions'),
       }),
       createGeminiAdapter({
         root: path.join(os.homedir(), '.gemini', 'tmp'),

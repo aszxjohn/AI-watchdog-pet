@@ -35,6 +35,11 @@ export interface TranscriptPath {
   readonly sessionId: string;
 }
 
+/** Whether `id` is a session's native id: a UUID. */
+export function isSessionId(id: string): boolean {
+  return UUID.test(id);
+}
+
 /** Whether `name` is `<uuid>.jsonl`. */
 function isSessionFile(name: string): boolean {
   return name.endsWith(JSONL) && UUID.test(name.slice(0, -JSONL.length));
