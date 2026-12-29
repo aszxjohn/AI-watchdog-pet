@@ -286,7 +286,9 @@ Covers src/, the non-test helpers under test/, and scripts/. Grep this file befo
 - `test/helpers/fake-settings.ts` — main/settings as main/detection sees it: the default settings, which a test patches with set(), telling the listeners. — exports: fakeSettings
 - `test/helpers/jsonl-adapter.ts` — Helpers for testing an adapter built on the shared JSON Lines core (src/main/detection/adapters/jsonl; Story 2.6, moved here from the Claude Code adapter's tes… — exports: REAL_WATCH_WAIT_MS, REAL_WATCH_TEST_MS, readAll, fakeWatcher, filesUnder, fingerprintFiles, diagnose, startReal, stopReal, arrives
 - `test/helpers/manual-patch.ts` — A stand-in for the panels' `window.awp.settings.patch` whose replies the test hands out one by one, so it can look at a page's state while a patch is on its wa… — exports: PatchReply, manualPatch, manualCall
+- `test/helpers/nfr1-latency.ts` — Measuring NFR1, "a certain state change shows within 2 seconds" (Epic 2 retro B10): what the unit tests (test/main/nfr1-latency.test.ts) and the end-to-end mea… — exports: NFR1_BUDGET_MS, ViewSession, PanelRow, RecorderEntry, RowIdentity, recordInPage, sessionShown, rowShown, firstAt, MEASURED_SOURCES, MeasuredSource, SAMPLE_KINDS, SampleKind, Sample, Spread, Latencies, SourceResult, spreadOf, resultOf, resultLines, LatencyFile, LatencyRun, mergeLatencyFile, latencyFileProblems
 - `test/helpers/sandbox-boot-check.cjs`
+- `test/helpers/synthetic-sessions.ts` — Synthetic sessions of the AI tools, written here (no real transcript) into a HOME a test owns, as each tool's adapter reads them: Claude Code's transcripts and… — exports: SyntheticSource, SyntheticStep, STEP_STATES, WriteOptions, SyntheticLog, RecordRoots, recordRootsOf, makeRecordRoots, createSyntheticLog, SyntheticStatus, writeStatusFile
 
 ## test/packs/contract-pack/contract-pack
 

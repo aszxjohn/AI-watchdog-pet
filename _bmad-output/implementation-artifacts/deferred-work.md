@@ -237,3 +237,9 @@
 - source_spec: `workflow-records/2026-12-23-claude-status-file/spec-v1.md`
   summary: 同一個等待超過 `sessionExpireMs`（預設 2 小時）後，session 逾時離場；等待中若又有新紀錄，回來時顯示「等你回覆」而不是「要你決定」
   evidence: 2.4 後半審查 A5（medium，已重現）。逾時離場是既有規則；合併層不知道 session 已逾時，以為請求還開著。逾時後憑空出現沒名字的 session 已修。
+- source_spec: `workflow-records/2026-12-24-nfr1-latency/spec-v1.md`
+  summary: Claude Code 的狀態檔同一輪連兩次讀到寫到一半的內容時，狀態改變要 2 秒整才反映，剛好等於 NFR1 的 2 秒，沒有餘裕
+  evidence: Epic 2 回顧 B10 的量測（low，窗口是微秒級）。讀到壞內容時沿用上一次的內容一輪（`src/main/detection/adapters/claude-code/status-files.ts:16-20`），下一輪才讀到新的，中間隔 `STATUS_FILE_POLL_MS`。`test/main/nfr1-latency.test.ts` 的「a status file unreadable at one read」釘住 1999 毫秒還沒、2000 毫秒整才出現。要縮短的話：讀到壞內容後不等下一輪，隔較短時間再讀一次；改了要一起改那個測試的預期。
+- source_spec: `workflow-records/2026-12-24-nfr1-latency/spec-v1.md`
+  summary: NFR1 的量測只有 Claude Code（transcript、狀態檔）、Gemini CLI、Cursor；Codex CLI 的轉接器（Story 2.5）合併後，把這個來源加進假紀錄與量測
+  evidence: Epic 2 回顧 B10 規格的「這次不做」。做法：`test/helpers/synthetic-sessions.ts` 加這個來源的紀錄格式，`test/helpers/nfr1-latency.ts` 的 `MEASURED_SOURCES` 加一個，`test/main/nfr1-latency.test.ts` 的來源清單與 `test/e2e/nfr1-latency.spec.ts` 各加一組。Copilot CLI 已取消，不用加。
