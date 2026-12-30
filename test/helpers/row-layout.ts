@@ -1,9 +1,10 @@
 /**
- * overlay/world (Story 3.6): where each actor stands in one row. It is
- * renderer/scene.ts's default placing; the overlay places the actors by
- * wandering since Story 4.1 (wander.ts). The row is near the bottom right
- * of the world (shared/constants: STAGE_ROW_*), in the order given
- * (StageView's `actors`): the first rightmost, each next one to its left, so a new
+ * Stands the actors in one row, for the tests that need them somewhere
+ * known: buildScene takes its placing and has none of its own. It was the
+ * overlay's placing (Story 3.6) until the actors wandered (Story 4.1,
+ * world/wander.ts), and src/ has not used it since. The row is near the
+ * bottom right of the world (STAGE_ROW_*), in the order given (StageView's
+ * `actors`): the first rightmost, each next one to its left, so a new
  * session's actor never moves the ones already there. An actor that
  * leaves moves those after it right; one that takes another's place (a
  * swap of character, Story 3.9) keeps its slot, and moves those after it
@@ -18,24 +19,24 @@
  * left edge does not fit, nor does any after it: they get no position and
  * are not drawn.
  */
-import {
-  STAGE_ROW_BOTTOM_MARGIN,
-  STAGE_ROW_GAP,
-  STAGE_ROW_RIGHT_MARGIN,
-} from '../../shared/constants';
-import type { LocalBox } from '../../shared/pack-api';
+import type { WorldPoint, WorldSize } from '../../src/overlay/world/geometry';
+import type { LocalBox } from '../../src/shared/pack-api';
 
-/** A point in world coordinates. */
-export interface WorldPoint {
-  readonly x: number;
-  readonly y: number;
-}
+/**
+ * The row (Story 3.6): one row near the bottom right of the canvas, the
+ * first actor rightmost, STAGE_ROW_RIGHT_MARGIN DIP from the world's right
+ * edge, their feet STAGE_ROW_BOTTOM_MARGIN DIP above its bottom edge (past
+ * a Windows taskbar of 48 DIP or a bottom macOS Dock), each as wide as its
+ * `bounds` times its 大小 and STAGE_ROW_GAP DIP from the next. One that
+ * does not fit is not drawn.
+ */
+export const STAGE_ROW_RIGHT_MARGIN = 24;
 
-/** The world's size, in DIP. */
-export interface WorldSize {
-  readonly width: number;
-  readonly height: number;
-}
+/** See STAGE_ROW_RIGHT_MARGIN. */
+export const STAGE_ROW_BOTTOM_MARGIN = 96;
+
+/** See STAGE_ROW_RIGHT_MARGIN. */
+export const STAGE_ROW_GAP = 16;
 
 /** One actor to place: its key, its `bounds` and its 大小. */
 export interface RowMember<K> {

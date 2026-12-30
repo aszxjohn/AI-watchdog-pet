@@ -243,3 +243,9 @@
 - source_spec: `workflow-records/2026-12-24-nfr1-latency/spec-v1.md`
   summary: NFR1 的量測只有 Claude Code（transcript、狀態檔）、Gemini CLI、Cursor；Codex CLI 的轉接器（Story 2.5）合併後，把這個來源加進假紀錄與量測
   evidence: Epic 2 回顧 B10 規格的「這次不做」。做法：`test/helpers/synthetic-sessions.ts` 加這個來源的紀錄格式，`test/helpers/nfr1-latency.ts` 的 `MEASURED_SOURCES` 加一個，`test/main/nfr1-latency.test.ts` 的來源清單與 `test/e2e/nfr1-latency.spec.ts` 各加一組。Copilot CLI 已取消，不用加。
+- source_spec: `workflow-records/2026-12-24-split-wander/spec-v1.md`
+  summary: 遊走還有 5 處邏輯沒有測試釘住：到停留點的容許距離、清掉放下後的等待、留在原地時範圍改變不重選點、留在原地的角色上台不排停頓、工作區在畫布下方時的遊走範圍
+  evidence: D8（拆 `wander.ts`）審查 A 的後續項目（low）。五處都跟拆檔前相同，各改壞一處，`test/overlay` 仍全過：`src/overlay/world/walker.ts:162`、`src/overlay/world/wander.ts:369`、`:387`、`:287`、`src/overlay/world/area.ts:39`。留給下一張動到遊走（`src/overlay/world/` 的 `wander.ts`、`walker.ts`、`area.ts`）的單，動到哪一處就補哪一處的測試。
+- source_spec: `workflow-records/2026-12-24-split-wander/spec-v1.md`
+  summary: `test/overlay/wander-stage.test.ts` 的開火、指向互動兩個測試只釘住用哪個時間取位置，沒釘住取幾次；多取或少取一次不會有測試失敗
+  evidence: D8 審查 B-3（low，既有測試）。兩處用 `new Set(t.positionsAt)` 比對（`test/overlay/wander-stage.test.ts:630`、`:1193`）；顯示幀與 tick 的測試有釘次數。留給下一張動到 `src/overlay/world/wander-stage.ts` 開火或指向互動的單，改成比對次數。

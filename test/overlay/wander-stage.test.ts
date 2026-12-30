@@ -14,16 +14,16 @@
  */
 import { describe, expect, it } from 'vitest';
 import { packLook, type PackLook } from '../../src/overlay/looks';
+import type { SceneInput } from '../../src/overlay/renderer/scene';
 import type { FlyingProjectile } from '../../src/overlay/world/projectiles';
+import type { WanderMember } from '../../src/overlay/world/walker';
+import { createWanderer, type Wanderer } from '../../src/overlay/world/wander';
 import {
-  createWanderer,
-  type Wanderer,
-  type WanderMember,
-  type WorldRect,
-} from '../../src/overlay/world/wander';
-import { createWanderStage } from '../../src/overlay/world/wander-stage';
+  createWanderStage,
+  type Placing,
+} from '../../src/overlay/world/wander-stage';
 import { FRAME_EVENTS_MAX } from '../../src/shared/constants';
-import type { WorldPoint } from '../../src/overlay/world/layout';
+import type { WorldPoint, WorldRect } from '../../src/overlay/world/geometry';
 import type { WorldTick } from '../../src/overlay/world/world';
 import {
   type ActorMotion,
@@ -356,6 +356,23 @@ describe('I/O matrix', () => {
     expect(t.stage.placing().held).toBe('a2');
     t.hold(undefined);
     expect(t.stage.placing().held).toBeUndefined();
+  });
+
+  it('顯示幀交給畫面: what placing() gives goes into buildScene as it is, each under a name of SceneInput’s and of a type it takes', () => {
+    const t = setup();
+
+    // overlay/main.ts spreads it into buildScene's input, where a name
+    // SceneInput does not have would be dropped without an error (all but
+    // `place` are optional there): such a name, or a type SceneInput does
+    // not take, fails the type check on this line instead.
+    const placing: Pick<SceneInput, keyof Placing> = t.stage.placing();
+
+    expect(Object.keys(placing).sort()).toStrictEqual([
+      'facing',
+      'held',
+      'place',
+      'projectiles',
+    ]);
   });
 });
 

@@ -8,24 +8,22 @@
  * their state's moves over and over, walking back to where they stay put
  * (Story 4.12); where these meet (the Epic 4 closeout's S1, S3, S4: a new
  * version, a move asked for as the walk back ends, the state changing while
- * held); the wander area of a canvas.
+ * held).
  */
 import { describe, expect, it } from 'vitest';
-import {
-  createWanderer,
-  wanderAreaOf,
-  type WanderMember,
-  type Wanderer,
-  type WorldRect,
-} from '../../src/overlay/world/wander';
-import type { WorldPoint } from '../../src/overlay/world/layout';
+import { wanderAreaOf } from '../../src/overlay/world/area';
+import type { WanderMember } from '../../src/overlay/world/walker';
+import { createWanderer, type Wanderer } from '../../src/overlay/world/wander';
+import type { WorldPoint, WorldRect } from '../../src/overlay/world/geometry';
 import { ease, type MoveRequest } from '../../src/overlay/world/moves';
 import { TICK_MS } from '../../src/overlay/world/world';
 import { seededRandom } from '../../src/sandbox/worker-bootstrap';
 import {
   MOVE_RETURN_SPEED_DIP_PER_SECOND,
+  WANDER_DIRECTIONS,
   WANDER_PAUSE_MS,
   WANDER_SPEED_DIP_PER_SECOND,
+  WANDER_STEP_HEIGHTS,
 } from '../../src/shared/constants';
 import {
   type ActorMotion,
@@ -137,6 +135,21 @@ function runUntil(
     }
   }
   throw new Error('never happened');
+}
+
+/**
+ * Random numbers by the script: `values` in turn, the last one over and
+ * over, and how many were asked for.
+ */
+function scripted(values: readonly number[]) {
+  let calls = 0;
+  return {
+    random: (): number => {
+      calls += 1;
+      return values[Math.min(calls, values.length) - 1] as number;
+    },
+    calls: (): number => calls,
+  };
 }
 
 /** a1 some way into a walk, at a tick; the wanderer and that tick. */
@@ -518,6 +531,71 @@ describe('I/O matrix', () => {
     const half = position(wanderer, 'a1', later - TICK_MS / 2);
     expect(half.x).toBeCloseTo((there.x + next.x) / 2, 6);
     expect(half.y).toBeCloseTo((there.y + next.y) / 2, 6);
+  });
+
+  it('亂數的用法: alone, coming on takes four numbers (which cell, how far across and down it, how long it stands first), setting off the step, each direction’s turn, preferred or not and the pick, arriving one and put down one (how long it stands)', () => {
+    const { random, calls } = scripted([
+      // Coming on: the middle cell of the nine, a quarter across it and
+      // three quarters down; it stands 6 s.
+      0.5,
+      0.25,
+      0.75,
+      0.2,
+      // Setting off: 2.75 heights, no direction turned, not a preferred
+      // walk, the wheel's first direction (straight right).
+      0.5,
+      ...Array.from({ length: WANDER_DIRECTIONS }, () => 0.5),
+      0.9,
+      0.01,
+      // Arriving, then put down: how long it stands, one number each.
+      0.6,
+      0.4,
+    ]);
+    const one = member('a1', { areas: [] });
+    const wanderer = createWanderer({ random });
+    const pause = WANDER_PAUSE_MS.medium;
+    const step =
+      ((WANDER_STEP_HEIGHTS.min + WANDER_STEP_HEIGHTS.max) / 2) * HITBOX.height;
+    const walkMs = (step / WANDER_SPEED_DIP_PER_SECOND.medium) * 1000;
+
+    wanderer.step(0, AREA, [one], everyone([one]));
+    expect(calls()).toBe(4);
+    const cameOn = position(wanderer, 'a1', 0);
+    expect(cameOn.x).toBeCloseTo(AREA.x + (1.25 * AREA.width) / 3, 6);
+    // Its hitbox's middle, 55 above its origin, is what lands in the cell.
+    expect(cameOn.y).toBeCloseTo(AREA.y + (1.75 * AREA.height) / 3 + 55, 6);
+
+    const standsUntil = pause.min + 0.2 * (pause.max - pause.min);
+    const setOff = runUntil(wanderer, AREA, [one], TICK_MS, () => calls() > 4);
+    expect(setOff).toBeGreaterThanOrEqual(standsUntil);
+    expect(setOff - TICK_MS).toBeLessThan(standsUntil);
+    const afterSetOff = 4 + 1 + WANDER_DIRECTIONS + 1 + 1;
+    expect(calls()).toBe(afterSetOff);
+    expect(wanderer.motion('a1')).toEqual({
+      moving: true,
+      facing: 'right',
+      held: false,
+    });
+
+    const arrived = runUntil(
+      wanderer,
+      AREA,
+      [one],
+      setOff + TICK_MS,
+      () => calls() > afterSetOff,
+    );
+    expect(arrived).toBeGreaterThanOrEqual(setOff + walkMs);
+    expect(arrived - TICK_MS).toBeLessThan(setOff + walkMs);
+    expect(calls()).toBe(afterSetOff + 1);
+    expect(position(wanderer, 'a1', arrived)).toEqual({
+      x: cameOn.x + step,
+      y: cameOn.y,
+    });
+
+    wanderer.grab('a1', arrived);
+    wanderer.drop('a1');
+    wanderer.step(arrived + TICK_MS, AREA, [one], everyone([one]));
+    expect(calls()).toBe(afterSetOff + 2);
   });
 });
 
@@ -2358,38 +2436,5 @@ describe('coming on, leaving, facing', () => {
     });
 
     expect(seen).toEqual(new Set(['left', 'right']));
-  });
-});
-
-describe('wanderAreaOf', () => {
-  it('moves the work area into world coordinates and cuts it to the canvas', () => {
-    // A display to the right of and above the primary, the Dock on its left.
-    expect(
-      wanderAreaOf({
-        displayId: 2,
-        bounds: { x: 1512, y: -200, width: 1920, height: 1080 },
-        workArea: { x: 1592, y: -175, width: 1840, height: 1100 },
-        scaleFactor: 1,
-        fallback: false,
-      }),
-    ).toEqual({ x: 80, y: 25, width: 1840, height: 1055 });
-  });
-
-  it('is the whole canvas with no work area, or one off the canvas', () => {
-    const bounds = { x: 0, y: 0, width: 800, height: 600 };
-    const canvas = { displayId: 1, bounds, scaleFactor: 1, fallback: false };
-
-    expect(wanderAreaOf(canvas)).toEqual({
-      x: 0,
-      y: 0,
-      width: 800,
-      height: 600,
-    });
-    expect(
-      wanderAreaOf({
-        ...canvas,
-        workArea: { x: 900, y: 0, width: 100, height: 600 },
-      }),
-    ).toEqual({ x: 0, y: 0, width: 800, height: 600 });
   });
 });

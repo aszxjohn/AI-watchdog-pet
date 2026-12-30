@@ -251,6 +251,7 @@ describe('dependency-cruiser rules', () => {
     'packs-not-to-detection-or-pool',
     'preload-only-electron-and-shared',
     'overlay-no-react',
+    'overlay-world-not-to-renderer',
     'react-only-in-panels',
     'web-side-no-node-builtins',
     'web-side-no-electron',
@@ -365,6 +366,10 @@ describe('dependency-cruiser rules', () => {
         './to-others',
       ),
       'src/overlay/to-react.ts': imports('react', 'react-dom/client'),
+      'src/overlay/world/target.ts': target,
+      'src/overlay/renderer/target.ts': target,
+      'src/overlay/world/to-renderer.ts': imports('../renderer/target'),
+      'src/overlay/renderer/to-world.ts': imports('../world/target'),
       'src/main/to-react.ts': imports('react', 'react-dom/client'),
       'src/shared/to-react.ts': imports('react/jsx-runtime'),
       'src/panels/uses-react.ts': imports(
@@ -462,6 +467,11 @@ describe('dependency-cruiser rules', () => {
       'overlay-no-react',
       'src/overlay/to-react.ts',
       'node_modules/react-dom/client.js',
+    ],
+    [
+      'overlay-world-not-to-renderer',
+      'src/overlay/world/to-renderer.ts',
+      'src/overlay/renderer/target.ts',
     ],
     [
       'react-only-in-panels',
@@ -578,6 +588,12 @@ describe('dependency-cruiser rules', () => {
       violations.filter(
         (v) => v.from === 'src/main/detection/adapters/jsonl/allowed.ts',
       ),
+    ).toStrictEqual([]);
+  });
+
+  it('lets overlay/renderer import overlay/world', () => {
+    expect(
+      violations.filter((v) => v.from === 'src/overlay/renderer/to-world.ts'),
     ).toStrictEqual([]);
   });
 
