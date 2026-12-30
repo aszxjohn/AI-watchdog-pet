@@ -457,3 +457,92 @@ describe('the StageView status line', () => {
     ).toBe('StageView rev 9｜畫布螢幕：主螢幕（暫用主螢幕）');
   });
 });
+
+describe('createDisplayChooser when the page or the error log throws (retro D7)', () => {
+  type Reply = IpcResult<SettingsPatchResult>;
+
+  const CURRENT = { selected: 'primary', settingsRev: 3 };
+  const KEPT: Reply = {
+    ok: true,
+    data: { rev: 4, merged: false, saved: true },
+  };
+  const REFUSED = {
+    code: 'sender-rejected',
+    message: 'sender is not allowed',
+  } as const;
+
+  /**
+   * A chooser whose every patch is answered with `reply`. The page throws
+   * the `pageThrowsOn`-th time it is told something (1 is the saving report,
+   * 2 the outcome), and the error log throws every time when `logThrows`.
+   * `states` is what the page did take.
+   */
+  function setup(
+    reply: Reply,
+    faults: { pageThrowsOn?: number; logThrows?: boolean } = {},
+  ) {
+    const patch = vi.fn(async () => reply);
+    const states: DisplayChoiceState[] = [];
+    let told = 0;
+    const chooser = createDisplayChooser(
+      patch,
+      (state) => {
+        told += 1;
+        if (told === faults.pageThrowsOn) {
+          throw new Error('page gone');
+        }
+        states.push(state);
+      },
+      () => {
+        if (faults.logThrows) {
+          throw new Error('log gone');
+        }
+      },
+    );
+    const [, builtIn] = displayChoices(view(null)).options;
+    return { patch, states, chooser, builtIn };
+  }
+
+  it('a page that throws on the saving report still gets the generic error, and nothing is sent; the next choice still goes', async () => {
+    const { patch, states, chooser, builtIn } = setup(KEPT, {
+      pageThrowsOn: 1,
+    });
+
+    await expect(chooser.choose(builtIn!, CURRENT)).resolves.toBeUndefined();
+    expect(states.at(-1)).toStrictEqual({
+      saving: false,
+      error: '無法變更畫布所在螢幕',
+      notice: null,
+    });
+    expect(patch).not.toHaveBeenCalled();
+
+    await chooser.choose(builtIn!, CURRENT);
+    expect(patch).toHaveBeenCalledOnce();
+  });
+
+  it('a page that throws on the outcome does not reject the choice; the next choice still goes', async () => {
+    const { patch, chooser, builtIn } = setup(KEPT, { pageThrowsOn: 2 });
+
+    await expect(chooser.choose(builtIn!, CURRENT)).resolves.toBeUndefined();
+
+    await chooser.choose(builtIn!, CURRENT);
+    expect(patch).toHaveBeenCalledTimes(2);
+  });
+
+  it('an error log that throws on a refused reply still leaves the page that refusal; the next choice still goes', async () => {
+    const { patch, states, chooser, builtIn } = setup(
+      { ok: false, error: REFUSED },
+      { logThrows: true },
+    );
+
+    await expect(chooser.choose(builtIn!, CURRENT)).resolves.toBeUndefined();
+    expect(states.at(-1)).toStrictEqual({
+      saving: false,
+      error: patchErrorText(REFUSED),
+      notice: null,
+    });
+
+    await chooser.choose(builtIn!, CURRENT);
+    expect(patch).toHaveBeenCalledTimes(2);
+  });
+});

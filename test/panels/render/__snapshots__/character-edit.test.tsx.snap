@@ -1,0 +1,429 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`C3b: the last 偏好區域 cell left on cannot be turned off, and the grid says why 1`] = `
+"<section class="setting character-fixed">
+  <form novalidate="">
+    <fieldset>
+      <legend>
+        "固定參數"
+      <div class="character-field">
+        <label for="character-scale">
+          "大小"
+        <span class="character-scale">
+          <input id="character-scale" min="50" max="200" step="10" aria-label="大小：⁨單位Ｍ⁩（⁨甲包⁩）" aria-valuetext="120%" aria-describedby="character-scale_source" type="range" value="120"> :value="120"
+          <output for="character-scale" aria-hidden="true">
+            "120%"
+        <span id="character-scale_source" class="character-source">
+          "來源：角色包建議"
+        <button type="button" disabled="" aria-label="還原預設：大小，⁨單位Ｍ⁩（⁨甲包⁩）">
+          "還原預設"
+      <div class="character-field">
+        <label class="pack-checkbox character-toggle">
+          <input id="character-inPool" aria-label="加入池子：⁨單位Ｍ⁩（⁨甲包⁩）" aria-describedby="character-inPool_source" type="checkbox" checked=""> :checked=true
+          <span>
+            "加入池子"
+        <span id="character-inPool_source" class="character-source">
+          "來源：舞台預設"
+        <button type="button" disabled="" aria-label="還原預設：加入池子，⁨單位Ｍ⁩（⁨甲包⁩）">
+          "還原預設"
+      <div class="character-field">
+        <label class="pack-checkbox character-toggle">
+          <input id="character-badges" aria-label="名牌與標記：⁨單位Ｍ⁩（⁨甲包⁩）" aria-describedby="character-badges_source" type="checkbox"> :checked=false
+          <span>
+            "名牌與標記"
+        <span id="character-badges_source" class="character-source">
+          "來源：我的設定"
+        <button type="button" aria-label="還原預設：名牌與標記，⁨單位Ｍ⁩（⁨甲包⁩）">
+          "還原預設"
+      <div class="character-field">
+        <label class="pack-checkbox character-toggle">
+          <input id="character-wanderEnabled" aria-label="是否遊走：⁨單位Ｍ⁩（⁨甲包⁩）" aria-describedby="character-wanderEnabled_source" type="checkbox" checked=""> :checked=true
+          <span>
+            "是否遊走"
+        <span id="character-wanderEnabled_source" class="character-source">
+          "來源：舞台預設"
+        <button type="button" disabled="" aria-label="還原預設：是否遊走，⁨單位Ｍ⁩（⁨甲包⁩）">
+          "還原預設"
+      <div class="character-field">
+        <span aria-hidden="true">
+          "偏好區域"
+        <span class="character-areas-cell">
+          <span id="character-wanderAreas" role="group" class="character-areas" aria-label="偏好區域：⁨單位Ｍ⁩（⁨甲包⁩）" aria-describedby="character-wanderAreas_source character-wanderAreas-hint">
+            <button type="button" aria-pressed="false" aria-label="偏好區域：左上，⁨單位Ｍ⁩（⁨甲包⁩）">
+              "左上"
+            <button type="button" aria-pressed="false" aria-label="偏好區域：中上，⁨單位Ｍ⁩（⁨甲包⁩）">
+              "中上"
+            <button type="button" aria-pressed="false" aria-label="偏好區域：右上，⁨單位Ｍ⁩（⁨甲包⁩）">
+              "右上"
+            <button type="button" aria-pressed="false" aria-label="偏好區域：左中，⁨單位Ｍ⁩（⁨甲包⁩）">
+              "左中"
+            <button type="button" aria-pressed="false" aria-label="偏好區域：中央，⁨單位Ｍ⁩（⁨甲包⁩）">
+              "中央"
+            <button type="button" aria-pressed="false" aria-label="偏好區域：右中，⁨單位Ｍ⁩（⁨甲包⁩）">
+              "右中"
+            <button type="button" aria-pressed="true" aria-label="偏好區域：左下，⁨單位Ｍ⁩（⁨甲包⁩）" disabled="">
+              "左下"
+            <button type="button" aria-pressed="false" aria-label="偏好區域：中下，⁨單位Ｍ⁩（⁨甲包⁩）">
+              "中下"
+            <button type="button" aria-pressed="false" aria-label="偏好區域：右下，⁨單位Ｍ⁩（⁨甲包⁩）">
+              "右下"
+          <span id="character-wanderAreas-hint" class="character-hint">
+            "至少選一格"
+        <span id="character-wanderAreas_source" class="character-source is-unsaved">
+          "來源：我的設定（未儲存）"
+        <button type="button" aria-label="還原預設：偏好區域，⁨單位Ｍ⁩（⁨甲包⁩）">
+          "還原預設"
+      <div class="character-field">
+        <span aria-hidden="true">
+          "活動量"
+        <span id="character-wanderActivity" role="radiogroup" class="character-choices" aria-label="活動量：⁨單位Ｍ⁩（⁨甲包⁩）" aria-describedby="character-wanderActivity_source">
+          <label class="character-choice">
+            <input aria-label="活動量：低，⁨單位Ｍ⁩（⁨甲包⁩）" type="radio" value="low" checked="" name="character-wanderActivity"> :checked=true
+            <span>
+              "低"
+          <label class="character-choice">
+            <input aria-label="活動量：中，⁨單位Ｍ⁩（⁨甲包⁩）" type="radio" value="medium" name="character-wanderActivity"> :checked=false
+            <span>
+              "中"
+          <label class="character-choice">
+            <input aria-label="活動量：高，⁨單位Ｍ⁩（⁨甲包⁩）" type="radio" value="high" name="character-wanderActivity"> :checked=false
+            <span>
+              "高"
+        <span id="character-wanderActivity_source" class="character-source">
+          "來源：角色包建議"
+        <button type="button" disabled="" aria-label="還原預設：活動量，⁨單位Ｍ⁩（⁨甲包⁩）">
+          "還原預設"
+      <div class="character-field">
+        <span aria-hidden="true">
+          "速度"
+        <span id="character-wanderSpeed" role="radiogroup" class="character-choices" aria-label="速度：⁨單位Ｍ⁩（⁨甲包⁩）" aria-describedby="character-wanderSpeed_source">
+          <label class="character-choice">
+            <input aria-label="速度：慢，⁨單位Ｍ⁩（⁨甲包⁩）" type="radio" value="slow" name="character-wanderSpeed"> :checked=false
+            <span>
+              "慢"
+          <label class="character-choice">
+            <input aria-label="速度：中，⁨單位Ｍ⁩（⁨甲包⁩）" type="radio" value="medium" checked="" name="character-wanderSpeed"> :checked=true
+            <span>
+              "中"
+          <label class="character-choice">
+            <input aria-label="速度：快，⁨單位Ｍ⁩（⁨甲包⁩）" type="radio" value="fast" name="character-wanderSpeed"> :checked=false
+            <span>
+              "快"
+        <span id="character-wanderSpeed_source" class="character-source">
+          "來源：舞台預設"
+        <button type="button" disabled="" aria-label="還原預設：速度，⁨單位Ｍ⁩（⁨甲包⁩）">
+          "還原預設"
+    <fieldset class="character-pack-params">
+      <legend>
+        "角色包參數"
+      <div class="character-field">
+        <label class="pack-checkbox character-toggle">
+          <input id="character-param-glow" aria-label="⁨發光⁩：⁨單位Ｍ⁩（⁨甲包⁩）" aria-describedby="character-param-glow_source" type="checkbox" checked=""> :checked=true
+          <span>
+            "⁨發光⁩"
+        <span id="character-param-glow_source" class="character-source">
+          "來源：角色包建議"
+        <button type="button" disabled="" aria-label="還原預設：⁨發光⁩，⁨單位Ｍ⁩（⁨甲包⁩）">
+          "還原預設"
+      <div class="character-field">
+        <label for="character-param-blink">
+          "⁨眨眼間隔⁩"
+        <span class="character-scale">
+          <input id="character-param-blink" min="1" max="9" step="2" aria-label="⁨眨眼間隔⁩：⁨單位Ｍ⁩（⁨甲包⁩）" aria-valuetext="3" aria-describedby="character-param-blink_source" type="range" value="3"> :value="3"
+          <output for="character-param-blink" aria-hidden="true">
+            "3"
+        <span id="character-param-blink_source" class="character-source">
+          "來源：角色包建議"
+        <button type="button" disabled="" aria-label="還原預設：⁨眨眼間隔⁩，⁨單位Ｍ⁩（⁨甲包⁩）">
+          "還原預設"
+      <div class="character-field">
+        <label for="character-param-drift">
+          "⁨飄移⁩"
+        <span class="character-scale">
+          <input id="character-param-drift" min="0" max="1" step="any" aria-label="⁨飄移⁩：⁨單位Ｍ⁩（⁨甲包⁩）" aria-valuetext="0.25" aria-describedby="character-param-drift_source" type="range" value="0.25"> :value="0.25"
+          <output for="character-param-drift" aria-hidden="true">
+            "0.25"
+        <span id="character-param-drift_source" class="character-source">
+          "來源：我的設定"
+        <button type="button" aria-label="還原預設：⁨飄移⁩，⁨單位Ｍ⁩（⁨甲包⁩）">
+          "還原預設"
+      <div class="character-field">
+        <label for="character-param-mood">
+          "⁨心情⁩"
+        <select id="character-param-mood" class="character-select" aria-label="⁨心情⁩：⁨單位Ｍ⁩（⁨甲包⁩）" aria-describedby="character-param-mood_source"> :value="calm"
+          <option value="calm">
+            "⁨平靜⁩"
+          <option value="busy">
+            "⁨忙碌⁩"
+        <span id="character-param-mood_source" class="character-source">
+          "來源：角色包建議"
+        <button type="button" disabled="" aria-label="還原預設：⁨心情⁩，⁨單位Ｍ⁩（⁨甲包⁩）">
+          "還原預設"
+      <div class="character-field">
+        <span aria-hidden="true">
+          "⁨外觀⁩"
+        <span id="character-param-skin" role="radiogroup" class="character-assets" aria-label="⁨外觀⁩：⁨單位Ｍ⁩（⁨甲包⁩）" aria-describedby="character-param-skin_source">
+          <label class="character-asset">
+            <input aria-label="⁨外觀⁩：skin-plain，⁨單位Ｍ⁩（⁨甲包⁩）" type="radio" value="skin-plain" checked="" name="character-param-skin"> :checked=true
+            <img class="character-asset-thumbnail" alt="" src="data:image/png;base64,UExBSU4=">
+            <span>
+              "skin-plain"
+          <label class="character-asset">
+            <input aria-label="⁨外觀⁩：skin-sheet，⁨單位Ｍ⁩（⁨甲包⁩）" type="radio" value="skin-sheet" name="character-param-skin"> :checked=false
+            <span class="character-asset-thumbnail">
+              <span class="character-asset-crop" style="width: 48px; height: 24px;">
+                <img alt="" style="transform: scale(1.5) translate(-16px, 0px);" src="data:image/png;base64,U0hFRVQ=">
+            <span>
+              "skin-sheet"
+          <label class="character-asset">
+            <input aria-label="⁨外觀⁩：skin-dots，⁨單位Ｍ⁩（⁨甲包⁩）" type="radio" value="skin-dots" name="character-param-skin"> :checked=false
+            <span>
+              "skin-dots"
+        <span id="character-param-skin_source" class="character-source">
+          "來源：角色包建議"
+        <button type="button" disabled="" aria-label="還原預設：⁨外觀⁩，⁨單位Ｍ⁩（⁨甲包⁩）">
+          "還原預設"
+    <div class="character-edit-actions">
+      <button type="submit">
+        "儲存"
+      <button type="button">
+        "放棄修改""
+`;
+
+exports[`C5: leaving with unsaved changes asks first; 留下 puts the URL back, and 放棄 goes on 1`] = `
+"<div>
+  <div class="panel">
+    <nav class="panel-nav" aria-label="面板頁面">
+      <p class="panel-brand">
+        "AI Watchdog Pet"
+      <ul>
+        <li>
+          <a href="#/sessions">
+            "管理 session"
+        <li>
+          <a href="#/packs">
+            "角色包"
+        <li>
+          <a href="#/settings">
+            "舞台設定"
+        <li>
+          <a href="#/character" aria-current="page">
+            "角色編輯"
+    <main class="panel-page" data-page="character">
+      <h1>
+        "角色編輯"
+      <div class="character-edit">
+        <div class="character-leave-confirm" role="group" aria-labelledby="character-leave-question">
+          <p id="character-leave-question" role="alert">
+            "有未儲存的修改，要放棄嗎？"
+          <div class="character-leave-actions">
+            <button type="button" aria-label="放棄未儲存的修改：⁨單位Ｍ⁩（⁨甲包⁩）">
+              "放棄"
+            <button type="button" aria-label="留下，繼續編輯：⁨單位Ｍ⁩（⁨甲包⁩）"> :focus
+              "留下"
+        <div class="character-picker">
+          <label for="character-picker">
+            "角色"
+          <select id="character-picker" disabled=""> :value="alpha-pack/unit-m"
+            <option value="alpha-pack/unit-m">
+              "⁨單位Ｍ⁩（⁨甲包⁩）"
+            <option value="alpha-pack/unit-n">
+              "⁨單位Ｎ⁩（⁨甲包⁩）"
+            <option value="gamma-pack/unit-g">
+              "⁨單位Ｇ⁩（⁨丙包⁩）"
+        <div class="character-preview">
+          <div class="character-preview-controls">
+            <button type="button" aria-label="在畫面上預覽：⁨單位Ｍ⁩（⁨甲包⁩）" disabled="">
+              "在畫面上預覽"
+            <span class="character-preview-status" role="status">
+        <section class="setting character-fixed">
+          <form novalidate="">
+            <fieldset disabled="">
+              <legend>
+                "固定參數"
+              <div class="character-field">
+                <label for="character-scale">
+                  "大小"
+                <span class="character-scale">
+                  <input id="character-scale" min="50" max="200" step="10" aria-label="大小：⁨單位Ｍ⁩（⁨甲包⁩）" aria-valuetext="150%" aria-describedby="character-scale_source" type="range" value="150"> :value="150"
+                  <output for="character-scale" aria-hidden="true">
+                    "150%"
+                <span id="character-scale_source" class="character-source is-unsaved">
+                  "來源：我的設定（未儲存）"
+                <button type="button" aria-label="還原預設：大小，⁨單位Ｍ⁩（⁨甲包⁩）">
+                  "還原預設"
+              <div class="character-field">
+                <label class="pack-checkbox character-toggle">
+                  <input id="character-inPool" aria-label="加入池子：⁨單位Ｍ⁩（⁨甲包⁩）" aria-describedby="character-inPool_source" type="checkbox" checked=""> :checked=true
+                  <span>
+                    "加入池子"
+                <span id="character-inPool_source" class="character-source">
+                  "來源：舞台預設"
+                <button type="button" disabled="" aria-label="還原預設：加入池子，⁨單位Ｍ⁩（⁨甲包⁩）">
+                  "還原預設"
+              <div class="character-field">
+                <label class="pack-checkbox character-toggle">
+                  <input id="character-badges" aria-label="名牌與標記：⁨單位Ｍ⁩（⁨甲包⁩）" aria-describedby="character-badges_source" type="checkbox"> :checked=false
+                  <span>
+                    "名牌與標記"
+                <span id="character-badges_source" class="character-source">
+                  "來源：我的設定"
+                <button type="button" aria-label="還原預設：名牌與標記，⁨單位Ｍ⁩（⁨甲包⁩）">
+                  "還原預設"
+              <div class="character-field">
+                <label class="pack-checkbox character-toggle">
+                  <input id="character-wanderEnabled" aria-label="是否遊走：⁨單位Ｍ⁩（⁨甲包⁩）" aria-describedby="character-wanderEnabled_source" type="checkbox" checked=""> :checked=true
+                  <span>
+                    "是否遊走"
+                <span id="character-wanderEnabled_source" class="character-source">
+                  "來源：舞台預設"
+                <button type="button" disabled="" aria-label="還原預設：是否遊走，⁨單位Ｍ⁩（⁨甲包⁩）">
+                  "還原預設"
+              <div class="character-field">
+                <span aria-hidden="true">
+                  "偏好區域"
+                <span class="character-areas-cell">
+                  <span id="character-wanderAreas" role="group" class="character-areas" aria-label="偏好區域：⁨單位Ｍ⁩（⁨甲包⁩）" aria-describedby="character-wanderAreas_source">
+                    <button type="button" aria-pressed="false" aria-label="偏好區域：左上，⁨單位Ｍ⁩（⁨甲包⁩）">
+                      "左上"
+                    <button type="button" aria-pressed="false" aria-label="偏好區域：中上，⁨單位Ｍ⁩（⁨甲包⁩）">
+                      "中上"
+                    <button type="button" aria-pressed="false" aria-label="偏好區域：右上，⁨單位Ｍ⁩（⁨甲包⁩）">
+                      "右上"
+                    <button type="button" aria-pressed="false" aria-label="偏好區域：左中，⁨單位Ｍ⁩（⁨甲包⁩）">
+                      "左中"
+                    <button type="button" aria-pressed="false" aria-label="偏好區域：中央，⁨單位Ｍ⁩（⁨甲包⁩）">
+                      "中央"
+                    <button type="button" aria-pressed="false" aria-label="偏好區域：右中，⁨單位Ｍ⁩（⁨甲包⁩）">
+                      "右中"
+                    <button type="button" aria-pressed="true" aria-label="偏好區域：左下，⁨單位Ｍ⁩（⁨甲包⁩）">
+                      "左下"
+                    <button type="button" aria-pressed="true" aria-label="偏好區域：中下，⁨單位Ｍ⁩（⁨甲包⁩）">
+                      "中下"
+                    <button type="button" aria-pressed="true" aria-label="偏好區域：右下，⁨單位Ｍ⁩（⁨甲包⁩）">
+                      "右下"
+                <span id="character-wanderAreas_source" class="character-source">
+                  "來源：舞台預設"
+                <button type="button" disabled="" aria-label="還原預設：偏好區域，⁨單位Ｍ⁩（⁨甲包⁩）">
+                  "還原預設"
+              <div class="character-field">
+                <span aria-hidden="true">
+                  "活動量"
+                <span id="character-wanderActivity" role="radiogroup" class="character-choices" aria-label="活動量：⁨單位Ｍ⁩（⁨甲包⁩）" aria-describedby="character-wanderActivity_source">
+                  <label class="character-choice">
+                    <input aria-label="活動量：低，⁨單位Ｍ⁩（⁨甲包⁩）" type="radio" value="low" checked="" name="character-wanderActivity"> :checked=true
+                    <span>
+                      "低"
+                  <label class="character-choice">
+                    <input aria-label="活動量：中，⁨單位Ｍ⁩（⁨甲包⁩）" type="radio" value="medium" name="character-wanderActivity"> :checked=false
+                    <span>
+                      "中"
+                  <label class="character-choice">
+                    <input aria-label="活動量：高，⁨單位Ｍ⁩（⁨甲包⁩）" type="radio" value="high" name="character-wanderActivity"> :checked=false
+                    <span>
+                      "高"
+                <span id="character-wanderActivity_source" class="character-source">
+                  "來源：角色包建議"
+                <button type="button" disabled="" aria-label="還原預設：活動量，⁨單位Ｍ⁩（⁨甲包⁩）">
+                  "還原預設"
+              <div class="character-field">
+                <span aria-hidden="true">
+                  "速度"
+                <span id="character-wanderSpeed" role="radiogroup" class="character-choices" aria-label="速度：⁨單位Ｍ⁩（⁨甲包⁩）" aria-describedby="character-wanderSpeed_source">
+                  <label class="character-choice">
+                    <input aria-label="速度：慢，⁨單位Ｍ⁩（⁨甲包⁩）" type="radio" value="slow" name="character-wanderSpeed"> :checked=false
+                    <span>
+                      "慢"
+                  <label class="character-choice">
+                    <input aria-label="速度：中，⁨單位Ｍ⁩（⁨甲包⁩）" type="radio" value="medium" checked="" name="character-wanderSpeed"> :checked=true
+                    <span>
+                      "中"
+                  <label class="character-choice">
+                    <input aria-label="速度：快，⁨單位Ｍ⁩（⁨甲包⁩）" type="radio" value="fast" name="character-wanderSpeed"> :checked=false
+                    <span>
+                      "快"
+                <span id="character-wanderSpeed_source" class="character-source">
+                  "來源：舞台預設"
+                <button type="button" disabled="" aria-label="還原預設：速度，⁨單位Ｍ⁩（⁨甲包⁩）">
+                  "還原預設"
+            <fieldset class="character-pack-params" disabled="">
+              <legend>
+                "角色包參數"
+              <div class="character-field">
+                <label class="pack-checkbox character-toggle">
+                  <input id="character-param-glow" aria-label="⁨發光⁩：⁨單位Ｍ⁩（⁨甲包⁩）" aria-describedby="character-param-glow_source" type="checkbox" checked=""> :checked=true
+                  <span>
+                    "⁨發光⁩"
+                <span id="character-param-glow_source" class="character-source">
+                  "來源：角色包建議"
+                <button type="button" disabled="" aria-label="還原預設：⁨發光⁩，⁨單位Ｍ⁩（⁨甲包⁩）">
+                  "還原預設"
+              <div class="character-field">
+                <label for="character-param-blink">
+                  "⁨眨眼間隔⁩"
+                <span class="character-scale">
+                  <input id="character-param-blink" min="1" max="9" step="2" aria-label="⁨眨眼間隔⁩：⁨單位Ｍ⁩（⁨甲包⁩）" aria-valuetext="3" aria-describedby="character-param-blink_source" type="range" value="3"> :value="3"
+                  <output for="character-param-blink" aria-hidden="true">
+                    "3"
+                <span id="character-param-blink_source" class="character-source">
+                  "來源：角色包建議"
+                <button type="button" disabled="" aria-label="還原預設：⁨眨眼間隔⁩，⁨單位Ｍ⁩（⁨甲包⁩）">
+                  "還原預設"
+              <div class="character-field">
+                <label for="character-param-drift">
+                  "⁨飄移⁩"
+                <span class="character-scale">
+                  <input id="character-param-drift" min="0" max="1" step="any" aria-label="⁨飄移⁩：⁨單位Ｍ⁩（⁨甲包⁩）" aria-valuetext="0.25" aria-describedby="character-param-drift_source" type="range" value="0.25"> :value="0.25"
+                  <output for="character-param-drift" aria-hidden="true">
+                    "0.25"
+                <span id="character-param-drift_source" class="character-source">
+                  "來源：我的設定"
+                <button type="button" aria-label="還原預設：⁨飄移⁩，⁨單位Ｍ⁩（⁨甲包⁩）">
+                  "還原預設"
+              <div class="character-field">
+                <label for="character-param-mood">
+                  "⁨心情⁩"
+                <select id="character-param-mood" class="character-select" aria-label="⁨心情⁩：⁨單位Ｍ⁩（⁨甲包⁩）" aria-describedby="character-param-mood_source"> :value="calm"
+                  <option value="calm">
+                    "⁨平靜⁩"
+                  <option value="busy">
+                    "⁨忙碌⁩"
+                <span id="character-param-mood_source" class="character-source">
+                  "來源：角色包建議"
+                <button type="button" disabled="" aria-label="還原預設：⁨心情⁩，⁨單位Ｍ⁩（⁨甲包⁩）">
+                  "還原預設"
+              <div class="character-field">
+                <span aria-hidden="true">
+                  "⁨外觀⁩"
+                <span id="character-param-skin" role="radiogroup" class="character-assets" aria-label="⁨外觀⁩：⁨單位Ｍ⁩（⁨甲包⁩）" aria-describedby="character-param-skin_source">
+                  <label class="character-asset">
+                    <input aria-label="⁨外觀⁩：skin-plain，⁨單位Ｍ⁩（⁨甲包⁩）" type="radio" value="skin-plain" checked="" name="character-param-skin"> :checked=true
+                    <img class="character-asset-thumbnail" alt="" src="data:image/png;base64,UExBSU4=">
+                    <span>
+                      "skin-plain"
+                  <label class="character-asset">
+                    <input aria-label="⁨外觀⁩：skin-sheet，⁨單位Ｍ⁩（⁨甲包⁩）" type="radio" value="skin-sheet" name="character-param-skin"> :checked=false
+                    <span class="character-asset-thumbnail">
+                      <span class="character-asset-crop" style="width: 48px; height: 24px;">
+                        <img alt="" style="transform: scale(1.5) translate(-16px, 0px);" src="data:image/png;base64,U0hFRVQ=">
+                    <span>
+                      "skin-sheet"
+                  <label class="character-asset">
+                    <input aria-label="⁨外觀⁩：skin-dots，⁨單位Ｍ⁩（⁨甲包⁩）" type="radio" value="skin-dots" name="character-param-skin"> :checked=false
+                    <span>
+                      "skin-dots"
+                <span id="character-param-skin_source" class="character-source">
+                  "來源：角色包建議"
+                <button type="button" disabled="" aria-label="還原預設：⁨外觀⁩，⁨單位Ｍ⁩（⁨甲包⁩）">
+                  "還原預設"
+            <div class="character-edit-actions">
+              <button type="submit" disabled="">
+                "儲存"
+              <button type="button" disabled="">
+                "放棄修改"
+    <footer class="panel-status">
+      <p id="app-version" class="status-line">
+        "版本 9.9.9"
+      <p id="stage-view" class="status-line">
+        "StageView rev 31｜畫布螢幕：主螢幕""
+`;

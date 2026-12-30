@@ -1,0 +1,147 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`P3: 匯出… exports the pack; 移除… asks on its row, 取消 sends nothing and 移除 removes the pack 1`] = `
+"<div>
+  <div class="panel">
+    <nav class="panel-nav" aria-label="面板頁面">
+      <p class="panel-brand">
+        "AI Watchdog Pet"
+      <ul>
+        <li>
+          <a href="#/sessions">
+            "管理 session"
+        <li>
+          <a href="#/packs" aria-current="page">
+            "角色包"
+        <li>
+          <a href="#/settings">
+            "舞台設定"
+        <li>
+          <a href="#/character">
+            "角色編輯"
+    <main class="panel-page" data-page="packs">
+      <h1>
+        "角色包"
+      <section class="pack-list" aria-labelledby="pack-list-heading">
+        <h2 id="pack-list-heading">
+          "已安裝"
+        <ul class="pack-list-items">
+          <li class="pack-item">
+            <div class="pack-item-header">
+              <bdi class="pack-name">
+                "甲包"
+              <span class="pack-version">
+                "版本 1.2.0"
+              <label class="pack-checkbox">
+                <input id="enabled:alpha-pack" aria-label="上場：甲包" type="checkbox" checked=""> :checked=true
+                <span>
+                  "上場"
+              <span class="pack-item-actions">
+                <button type="button" aria-label="匯出：甲包">
+                  "匯出…"
+                <button type="button" aria-label="移除：甲包">
+                  "移除…"
+            <ul class="pack-characters">
+              <li class="pack-character">
+                <bdi class="pack-character-name">
+                  "單位Ｍ"
+                <label class="pack-checkbox">
+                  <input id="in-pool:alpha-pack/unit-m" aria-label="加入池子：甲包／單位Ｍ" type="checkbox" checked=""> :checked=true
+                  <span>
+                    "加入池子"
+                <a class="pack-character-edit" href="#/character/alpha-pack/unit-m" aria-label="編輯：甲包／單位Ｍ">
+                  "編輯…"
+              <li class="pack-character">
+                <bdi class="pack-character-name">
+                  "單位Ｎ"
+                <label class="pack-checkbox">
+                  <input id="in-pool:alpha-pack/unit-n" aria-label="加入池子：甲包／單位Ｎ" type="checkbox" checked=""> :checked=true
+                  <span>
+                    "加入池子"
+                <a class="pack-character-edit" href="#/character/alpha-pack/unit-n" aria-label="編輯：甲包／單位Ｎ">
+                  "編輯…"
+          <li class="pack-item">
+            <div class="pack-item-header">
+              <bdi class="pack-name">
+                "乙包"
+              <span class="pack-version">
+                "版本 0.9.1"
+              <label class="pack-checkbox">
+                <input id="enabled:bravo-pack" aria-label="上場：乙包" type="checkbox" checked=""> :checked=true
+                <span>
+                  "上場"
+              <span class="pack-item-actions">
+                <button type="button" aria-label="匯出：乙包">
+                  "匯出…"
+                <button type="button" aria-label="移除：乙包" disabled="">
+                  "移除…"
+            <p class="pack-incompatible" role="note">
+              "無法上場：這個角色包的 API 版本不相容（角色包是 2.0，舞台是 1.1）"
+            <div class="pack-remove-confirm" role="group" aria-labelledby="remove-confirm:bravo-pack">
+              <p id="remove-confirm:bravo-pack">
+                "要移除「⁨乙包⁩」版本 0.9.1 嗎？它的檔案會刪除；上場與加入池子的選擇會保留，之後重新匯入同一包時會回來。"
+              <div class="pack-remove-confirm-actions">
+                <button type="button" aria-label="確定移除：乙包">
+                  "移除"
+                <button type="button" aria-label="取消移除：乙包">
+                  "取消"
+            <ul class="pack-characters">
+              <li class="pack-character">
+                <bdi class="pack-character-name">
+                  "單位Ｚ"
+                <label class="pack-checkbox">
+                  <input id="in-pool:bravo-pack/unit-z" aria-label="加入池子：乙包／單位Ｚ" aria-describedby="in-pool:bravo-pack/unit-z:hint" type="checkbox" checked=""> :checked=true
+                  <span>
+                    "加入池子"
+                <span id="in-pool:bravo-pack/unit-z:hint" class="pack-height-hint">
+                  "身高 150，建議 82.5～137.5，和其他角色放在一起可能偏大"
+          <li class="pack-item is-benched">
+            <div class="pack-item-header">
+              <bdi class="pack-name">
+                "丙包"
+              <span class="pack-version">
+                "版本 3.0.0"
+              <label class="pack-checkbox">
+                <input id="enabled:gamma-pack" aria-label="上場：丙包" type="checkbox"> :checked=false
+                <span>
+                  "上場"
+              <span class="pack-item-actions">
+                <button type="button" aria-label="匯出：丙包">
+                  "匯出…"
+                <button type="button" aria-label="移除：丙包">
+                  "移除…"
+            <p class="pack-runtime-failed" role="note">
+              "執行失敗，這次執行已停用：沙盒太久沒有回應心跳（包的程式可能卡住，例如無窮迴圈）。改掉它的參數、重新匯入或重新啟動 app 後恢復。"
+            <ul class="pack-characters">
+              <li class="pack-character">
+                <bdi class="pack-character-name">
+                  "單位Ｇ"
+                <label class="pack-checkbox">
+                  <input id="in-pool:gamma-pack/unit-g" aria-label="加入池子：丙包／單位Ｇ" type="checkbox"> :checked=false
+                  <span>
+                    "加入池子"
+                <a class="pack-character-edit" href="#/character/gamma-pack/unit-g" aria-label="編輯：丙包／單位Ｇ">
+                  "編輯…"
+        <p class="pack-export-status is-success" role="status">
+          "已匯出：⁨甲包⁩ 1.2.0"
+      <section class="pack-import" aria-labelledby="pack-import-heading">
+        <h2 id="pack-import-heading">
+          "匯入"
+        <button type="button" disabled="">
+          "匯入角色包…"
+        <div class="pack-confirm" role="group" aria-labelledby="pack-confirm-question">
+          <p id="pack-confirm-question">
+            "已安裝「⁨甲包⁩」1.2.0，要用「⁨甲包⁩」1.1.0 取代嗎？"
+          <p class="pack-confirm-warning">
+            "注意：1.1.0 比已安裝的 1.2.0 舊，取代後會降版。"
+          <div class="pack-confirm-actions">
+            <button type="button">
+              "取代"
+            <button type="button">
+              "取消"
+    <footer class="panel-status">
+      <p id="app-version" class="status-line">
+        "版本 9.9.9"
+      <p id="stage-view" class="status-line">
+        "StageView rev 21｜畫布螢幕：主螢幕""
+`;

@@ -1,0 +1,167 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`M3: 全部釋放 asks first; 取消 sends nothing, and 全部釋放 on the question releases every session shown 1`] = `
+"<div>
+  <div class="panel">
+    <nav class="panel-nav" aria-label="面板頁面">
+      <p class="panel-brand">
+        "AI Watchdog Pet"
+      <ul>
+        <li>
+          <a href="#/sessions" aria-current="page">
+            "管理 session"
+        <li>
+          <a href="#/packs">
+            "角色包"
+        <li>
+          <a href="#/settings">
+            "舞台設定"
+        <li>
+          <a href="#/character">
+            "角色編輯"
+    <main class="panel-page" data-page="sessions">
+      <h1>
+        "管理 session"
+      <section class="sessions" aria-labelledby="sessions-heading">
+        <h2 id="sessions-heading">
+          "偵測到的 session"
+        <div class="session-toolbar">
+          <div class="session-toolbar-row">
+            <button type="button" disabled="">
+              "全部釋放（4）"
+            <button type="button">
+              "全部顯示（1）"
+            <label class="session-lock-on">
+              <input aria-describedby="session-lock-note" type="checkbox"> :checked=false
+              <span>
+                "鎖定展示"
+          <p id="session-lock-note" class="hint session-lock-note">
+            "關著：沒釋放的 session 都會分到角色。打開後，只有勾選鎖定的 1 個 session 有角色。"
+          <div class="pack-remove-confirm" role="group" aria-labelledby="release-all-confirm">
+            <p id="release-all-confirm">
+              "把 4 個 session 的角色全部收起來？"
+            <div class="pack-remove-confirm-actions">
+              <button type="button">
+                "全部釋放"
+              <button type="button">
+                "取消"
+        <table class="session-table">
+          <thead>
+            <tr>
+              <th scope="col">
+                "鎖定"
+              <th scope="col">
+                "來源"
+              <th scope="col">
+                "名稱"
+              <th scope="col">
+                "狀態"
+              <th scope="col">
+                "角色"
+              <th scope="col">
+                "操作"
+          <tbody>
+            <tr data-state="working">
+              <td class="session-lock">
+                <input aria-label="鎖定 專案甲" type="checkbox"> :checked=false
+              <td>
+                "Claude Code"
+              <td>
+                "專案甲"
+              <td>
+                <span class="session-state">
+                  "工作中"
+              <td>
+                <bdi>
+                  "單位Ｍ"
+              <td class="session-action">
+                <button type="button" aria-label="釋放 專案甲">
+                  "釋放"
+            <tr data-state="idle" class="is-held-back">
+              <td class="session-lock">
+                <input aria-label="鎖定 專案乙" type="checkbox"> :checked=false
+              <td>
+                "Claude Code"
+              <td>
+                "專案乙"
+                <span class="held-back-mark">
+                  "已釋放"
+              <td>
+                <span class="session-state">
+                  "休息中"
+              <td>
+                <span class="no-character">
+                  "沒有角色"
+              <td class="session-action">
+                <button type="button" aria-label="改回顯示 專案乙">
+                  "改回顯示"
+            <tr data-state="thinking">
+              <td class="session-lock">
+                <input aria-label="鎖定 專案丙" type="checkbox" checked=""> :checked=true
+              <td>
+                "Claude Code"
+              <td>
+                "專案丙"
+              <td>
+                <span class="session-state">
+                  "思考中"
+              <td>
+                <bdi>
+                  "單位Ｍ"
+              <td class="session-action">
+                <button type="button" aria-label="釋放 專案丙">
+                  "釋放"
+            <tr data-state="approval">
+              <td class="session-lock">
+                <input aria-label="鎖定 0199a3c2-7f1e" type="checkbox"> :checked=false
+              <td>
+                "Codex CLI"
+              <td>
+                "0199a3c2-7f1e"
+              <td>
+                <span class="session-state is-inferred">
+                  "要你批准"
+                <span class="inferred-mark" title="紀錄沒有寫出這個狀態：工具執行太久還沒結束，推測在等你">
+                  "推測"
+              <td>
+                <bdi>
+                  "單位Ｎ"
+              <td class="session-action">
+                <button type="button" aria-label="釋放 0199a3c2-7f1e">
+                  "釋放"
+            <tr data-state="waiting">
+              <td class="session-lock">
+                <input aria-label="鎖定 專案丁" type="checkbox"> :checked=false
+              <td>
+                "Codex CLI"
+              <td>
+                "專案丁"
+              <td>
+                <span class="session-state">
+                  "等你回覆"
+              <td>
+                <span class="no-character">
+                  "沒有角色"
+              <td class="session-action">
+                <button type="button" aria-label="釋放 專案丁">
+                  "釋放"
+      <section class="adapters" aria-labelledby="adapters-heading">
+        <h2 id="adapters-heading">
+          "轉接器"
+        <ul class="adapter-list">
+          <li data-health="ok">
+            <span>
+              "Claude Code"
+            <span class="adapter-health">
+              "正常"
+          <li data-health="degraded">
+            <span>
+              "Codex CLI"
+            <span class="adapter-health">
+              "部分可用"
+    <footer class="panel-status">
+      <p id="app-version" class="status-line">
+        "版本 9.9.9"
+      <p id="stage-view" class="status-line">
+        "StageView rev 12｜畫布螢幕：主螢幕""
+`;

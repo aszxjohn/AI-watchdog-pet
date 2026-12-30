@@ -72,6 +72,7 @@ import {
   type SettingsValues,
 } from '../shared/settings';
 import { NOT_SAVED_TEXT, patchErrorText } from './display-options';
+import { createOneAtATime } from './one-at-a-time';
 import { apiIncompatibleText, isolatedName } from './pack-import';
 
 export const PACK_LIST_HEADING = '已安裝';
@@ -354,43 +355,33 @@ export function createPackListActions(
   onState: (state: PackListActionState) => void,
   logError: (message: string, ...details: unknown[]) => void = console.error,
 ): PackListActions {
-  let saving = false;
+  const gate = createOneAtATime(logError);
   return {
     async toggle(op, settingsRev) {
-      if (saving) {
-        return;
-      }
-      saving = true;
       let error: string | null = null;
       let notice: string | null = null;
-      try {
-        onState({ saving: true, error: null, notice: null });
-        const result = await api.patch(packListPatch(settingsRev, op));
-        if (!result.ok) {
-          error = failedText(result.error);
-          logError(
-            `[panels] settings:patch: ${result.error.code}: ${result.error.message}`,
-          );
-        } else if (!result.data.saved) {
-          notice = NOT_SAVED_TEXT;
-        }
-      } catch (thrown) {
-        // patch rejected, or onState or logError threw.
-        error ??= failedText(undefined);
-        try {
-          logError('[panels] settings:patch failed', thrown);
-        } catch {
-          // Nowhere left to report it; the outcome still goes to onState.
-        }
-      } finally {
-        // Whatever threw above, the next click must not be ignored.
-        saving = false;
-        try {
+      await gate.run('settings:patch', {
+        begin() {
+          onState({ saving: true, error: null, notice: null });
+        },
+        async send() {
+          const result = await api.patch(packListPatch(settingsRev, op));
+          if (!result.ok) {
+            error = failedText(result.error);
+            logError(
+              `[panels] settings:patch: ${result.error.code}: ${result.error.message}`,
+            );
+          } else if (!result.data.saved) {
+            notice = NOT_SAVED_TEXT;
+          }
+        },
+        failed() {
+          error ??= failedText(undefined);
+        },
+        end() {
           onState({ saving: false, error, notice });
-        } catch {
-          // The page could not take the outcome; toggle still resolves.
-        }
-      }
+        },
+      });
     },
   };
 }
@@ -636,6 +627,7 @@ export function createPackRowActions(
   onState: (state: PackRowActionState) => void,
   logError: (message: string, ...details: unknown[]) => void = console.error,
 ): PackRowActions {
+  const gate = createOneAtATime(logError);
   let state = IDLE_PACK_ROW_ACTIONS;
 
   /** Takes `next` and tells the page; the page failing changes nothing here. */
@@ -648,36 +640,32 @@ export function createPackRowActions(
     }
   }
 
-  async function send(
+  function send(
     channel: string,
     call: () => Promise<string | null>,
     failedText: () => string,
     stopAsking: boolean,
   ): Promise<void> {
-    if (state.sending) {
-      return;
-    }
     let error: string | null = null;
-    state = { ...state, sending: true, error: null };
-    try {
-      onState(state);
-      error = await call();
-    } catch (thrown) {
-      // The call rejected, or onState or logError threw.
-      error ??= failedText();
-      try {
-        logError(`[panels] ${channel} failed`, thrown);
-      } catch {
-        // Nowhere left to report it; the outcome still goes to onState.
-      }
-    } finally {
-      // Whatever threw above, the next press must not be ignored.
-      report({
-        confirming: stopAsking ? null : state.confirming,
-        sending: false,
-        error,
-      });
-    }
+    return gate.run(channel, {
+      begin() {
+        state = { ...state, sending: true, error: null };
+        onState(state);
+      },
+      async send() {
+        error = await call();
+      },
+      failed() {
+        error ??= failedText();
+      },
+      end() {
+        report({
+          confirming: stopAsking ? null : state.confirming,
+          sending: false,
+          error,
+        });
+      },
+    });
   }
 
   return {

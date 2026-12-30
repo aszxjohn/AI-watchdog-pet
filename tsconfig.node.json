@@ -15,5 +15,6 @@
     "prototypes/**/*",
     "*.mts",
     "playwright.config.ts"
-  ]
+  ],
+  "exclude": ["test/panels/render/**/*"]
 }

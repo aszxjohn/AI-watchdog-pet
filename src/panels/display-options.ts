@@ -21,6 +21,7 @@ import type {
   StageView,
   StageViewSnapshot,
 } from '../shared/stage-view';
+import { createOneAtATime } from './one-at-a-time';
 
 export interface DisplayOption {
   /**
@@ -167,32 +168,36 @@ export function createDisplayChooser(
   onState: (state: DisplayChoiceState) => void,
   logError: (message: string, ...details: unknown[]) => void = console.error,
 ): DisplayChooser {
-  let saving = false;
+  const gate = createOneAtATime(logError);
   return {
     async choose(option, current) {
-      if (saving || option.key === current.selected) {
+      if (gate.busy || option.key === current.selected) {
         return;
       }
-      saving = true;
-      onState({ saving: true, error: null, notice: null });
       let error: string | null = null;
       let notice: string | null = null;
-      try {
-        const result = await patch(displayPatch(current.settingsRev, option));
-        if (!result.ok) {
-          logError(
-            `[panels] settings:patch: ${result.error.code}: ${result.error.message}`,
-          );
-          error = patchErrorText(result.error);
-        } else if (!result.data.saved) {
-          notice = NOT_SAVED_TEXT;
-        }
-      } catch (thrown) {
-        logError('[panels] settings:patch failed', thrown);
-        error = patchErrorText(undefined);
-      }
-      saving = false;
-      onState({ saving: false, error, notice });
+      await gate.run('settings:patch', {
+        begin() {
+          onState({ saving: true, error: null, notice: null });
+        },
+        async send() {
+          const result = await patch(displayPatch(current.settingsRev, option));
+          if (!result.ok) {
+            error = patchErrorText(result.error);
+            logError(
+              `[panels] settings:patch: ${result.error.code}: ${result.error.message}`,
+            );
+          } else if (!result.data.saved) {
+            notice = NOT_SAVED_TEXT;
+          }
+        },
+        failed() {
+          error ??= patchErrorText(undefined);
+        },
+        end() {
+          onState({ saving: false, error, notice });
+        },
+      });
     },
   };
 }
