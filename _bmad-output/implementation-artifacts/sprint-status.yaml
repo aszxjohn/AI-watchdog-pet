@@ -223,7 +223,7 @@ action_items:
     epic: 2
     action: "B10 下次驗收量測 NFR1「2 秒內反映」（AV5）"
     owner: "Claude（驗收清單）"
-    status: open
+    status: done
     ref: "_bmad-output/implementation-artifacts/epic-2-retro-2026-11-13.md"
   - id: "epic-4-retro-d1-preview-command"
     epic: 4
