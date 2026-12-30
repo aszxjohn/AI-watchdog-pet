@@ -1,7 +1,7 @@
 # 拆 wander.ts、命中計算搬出 renderer(回顧待辦 D8)
 
 狀態:已確認   大小:一般   版本:v1
-目前階段:Phase 7。簽收完成(2026-12-30);全套檢查與本機 e2e(62 個)通過。等使用者 commit、push,之後等 `main` 的 CI(Windows 的 check 與 e2e)全綠才改成完成
+目前階段:完成(2026-12-30)。commit `9304de7` 已在 `main`;`main` 的 CI 全綠(Windows 的 check 與 e2e 都成功)
 
 ## 要解決什麼
 

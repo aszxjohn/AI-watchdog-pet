@@ -300,4 +300,9 @@ e2e(T4)還沒跑:這張單動到畫布與滑鼠命中,e2e 有涵蓋,要使用者
 - `walker.ts` 397 行,再加東西就超過 400 行,到時要再拆。
 - D7(拆面板)也改 `.dependency-cruiser.cjs`、`test/tooling/guard-rules.test.ts`、`CODEMAP.md`。後進 `main` 的那一張要把另一張合進來,`CODEMAP.md` 重新產生。
 
-**狀態:** 等使用者 commit 並 push,之後等 `main` 的 CI(Windows 的 check 與 e2e)。CI 全綠之前不算完成;`sprint-status.yaml` 的 `epic-4-retro-d8-split-wander` 那一行到時才改。
+**狀態:完成(2026-12-30)。**
+
+- 使用者 commit `9304de7`(39 個路徑;git 把 `layout.ts` 刪除與 `row-layout.ts` 新增算成一筆改名,所以顯示 38 個檔),快轉進 `main` 並 push。提交前的敏感內容掃描沒有擋。
+- `main` 的 CI(run 52694704418,commit `9304de7`):`check (windows-latest)` 成功、`e2e (windows-latest)` 成功,整次 `success`。
+- CI 全綠之後才改:`sprint-status.yaml` 的 `epic-4-retro-d8-split-wander` 標 done(只改那一行)、規格的「目前階段」改成完成、這一段。這三個檔另外一個只有文件的 commit。
+- 後續(都已在延後清單,等使用者決定):遊走 5 處沒有測試釘住的分支;兩個既有測試沒釘住取位置的次數。
