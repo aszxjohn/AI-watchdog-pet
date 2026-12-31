@@ -1,7 +1,7 @@
 # 拆面板的兩個大檔,補面板渲染測試(回顧待辦 D7)
 
 狀態:已確認   大小:一般   版本:v1
-目前階段:Phase 7。簽收完成(2026-12-30);全套檢查通過。本機 e2e 沒有跑、成品沒有實際看過(都是使用者的決定)。等使用者 commit、push,之後等 `main` 的 CI(Windows 的 check 與 e2e)全綠才改成完成
+目前階段:完成(2026-12-30)。commit `85dc9ca` 已在 `main`;`main` 的 CI 全綠(Windows 的 check 與 e2e 都成功)。本機 e2e 沒有跑、成品沒有實際看過(都是使用者的決定)
 
 出處:`_bmad-output/implementation-artifacts/epic-4-retro-2026-12-22.md` 的 D7(121 行),對應發現 A1(77 行)、A4(80 行);同檔 139 行把 B8 剩下的面板渲染測試併進 D7。`sprint-status.yaml` 的 `epic-5-retro-d7-split-panels`。
 

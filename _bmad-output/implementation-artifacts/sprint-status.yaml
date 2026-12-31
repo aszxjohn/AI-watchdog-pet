@@ -271,5 +271,5 @@ action_items:
     epic: 5
     action: "D7 下一個面板 story 之前拆 App.tsx 與 character-edit.ts（A1、A4），並補面板渲染測試（B8 剩下的部分）"
     owner: "下一個面板 story"
-    status: open
+    status: done
     ref: "_bmad-output/implementation-artifacts/epic-4-retro-2026-12-22.md"
