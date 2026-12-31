@@ -1,0 +1,217 @@
+name: Release
+
+# Builds the installers and puts them on a draft release, which a person then
+# publishes on GitHub: nothing here makes a release public. Pushing a tag
+# `v<version>` starts it. A manual run from a branch only builds, to try the
+# build out: the installers are on the run's page, and no release is made.
+# docs/release.md has the steps.
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Two runs for the same tag wait for each other instead of both writing the
+# draft.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  windows:
+    name: build (windows-x64)
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      MAKE_ARGS: --platform=win32 --arch=x64
+      MADE: out/make/squirrel.windows/x64/*Setup.exe
+      ASSET: windows-x64-Setup.exe
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - run: npm ci
+
+      # The installer carries THIRD-PARTY-NOTICES.txt. ci.yml checks it on
+      # main, but not on the commit a tag is on.
+      - run: npm run notices:check
+
+      # The version in the file names comes from package.json.
+      - name: Check that the tag is the version in package.json
+        if: github.ref_type == 'tag'
+        shell: bash
+        run: |
+          version="$(node -p "require('./package.json').version")"
+          if [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "::error::The tag is $GITHUB_REF_NAME, package.json says $version."
+            exit 1
+          fi
+
+      - name: Make the installer
+        shell: bash
+        run: npm run make -- $MAKE_ARGS
+
+      # cp fails when no file matches, and when several do.
+      - name: Name it for the release
+        shell: bash
+        run: |
+          version="$(node -p "require('./package.json').version")"
+          mkdir release
+          cp $MADE "release/AI-Watchdog-Pet-$version-$ASSET"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installer-windows-x64
+          path: release/
+          if-no-files-found: error
+          retention-days: 7
+
+  # The same steps as `windows`; only `env` and the artifact's name differ.
+  macos:
+    name: build (macos-arm64)
+    runs-on: macos-latest
+    timeout-minutes: 30
+    env:
+      MAKE_ARGS: --platform=darwin --arch=arm64
+      MADE: out/make/zip/darwin/arm64/*.zip
+      ASSET: macos-arm64.zip
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - run: npm ci
+
+      # The installer carries THIRD-PARTY-NOTICES.txt. ci.yml checks it on
+      # main, but not on the commit a tag is on.
+      - run: npm run notices:check
+
+      # The version in the file names comes from package.json.
+      - name: Check that the tag is the version in package.json
+        if: github.ref_type == 'tag'
+        shell: bash
+        run: |
+          version="$(node -p "require('./package.json').version")"
+          if [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "::error::The tag is $GITHUB_REF_NAME, package.json says $version."
+            exit 1
+          fi
+
+      - name: Make the installer
+        shell: bash
+        run: npm run make -- $MAKE_ARGS
+
+      # cp fails when no file matches, and when several do.
+      - name: Name it for the release
+        shell: bash
+        run: |
+          version="$(node -p "require('./package.json').version")"
+          mkdir release
+          cp $MADE "release/AI-Watchdog-Pet-$version-$ASSET"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installer-macos-arm64
+          path: release/
+          if-no-files-found: error
+          retention-days: 7
+
+  # `draft` and `add-macos` are the only jobs that may write releases. They
+  # run none of this project's code: they hand the built file to GitHub.
+  draft:
+    name: draft release (windows)
+    if: github.ref_type == 'tag'
+    needs: windows
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: installer-windows-x64
+          path: release
+
+      - name: Put it on the draft release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # One line for each release of this tag: `true` for a draft, `false`
+          # for a published one. A query that fails fails the step.
+          releases="$(gh api "repos/$GH_REPO/releases" --paginate --jq '.[] | [.tag_name, .draft] | @tsv')"
+          state="$(printf '%s\n' "$releases" | awk -F '\t' '$1 == ENVIRON["TAG"] { print $2 }')"
+          case "$state" in
+            '') gh release create "$TAG" release/* --draft --verify-tag --generate-notes --title "$TAG" ;;
+            true) gh release upload "$TAG" release/* --clobber ;;
+            false)
+              echo "::error::Release $TAG is already published; this workflow does not change a published release."
+              exit 1
+              ;;
+            *)
+              echo "::error::There is more than one release for $TAG. Delete the ones that should not be there, then run this job again."
+              exit 1
+              ;;
+          esac
+
+  # After `draft`, which made the release: this job only adds to it. When the
+  # macOS build got no runner or failed, the draft still has the Windows
+  # installer: run the failed job again, or add the zip by hand.
+  add-macos:
+    name: draft release (macos)
+    if: github.ref_type == 'tag'
+    needs: [draft, macos]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: installer-macos-arm64
+          path: release
+
+      - name: Put it on the draft release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # One line for each release of this tag: `true` for a draft, `false`
+          # for a published one. A query that fails fails the step.
+          releases="$(gh api "repos/$GH_REPO/releases" --paginate --jq '.[] | [.tag_name, .draft] | @tsv')"
+          state="$(printf '%s\n' "$releases" | awk -F '\t' '$1 == ENVIRON["TAG"] { print $2 }')"
+          case "$state" in
+            true) gh release upload "$TAG" release/* --clobber ;;
+            '')
+              echo "::error::There is no draft release for $TAG: it was deleted after the Windows installer was put on it. Run all jobs again."
+              exit 1
+              ;;
+            false)
+              echo "::error::Release $TAG is already published; this workflow does not change a published release."
+              exit 1
+              ;;
+            *)
+              echo "::error::There is more than one release for $TAG. Delete the ones that should not be there, then run this job again."
+              exit 1
+              ;;
+          esac

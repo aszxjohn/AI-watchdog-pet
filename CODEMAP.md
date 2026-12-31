@@ -14,7 +14,9 @@ Covers src/, the non-test helpers under test/, and scripts/. Grep this file befo
 - `scripts/e2e-build.mjs` — The build step of `npm run e2e` (Story 3.5), on macOS and Windows alike.
 - `scripts/gen-codemap.mjs` — `npm run codemap` / `npm run codemap:check`: writes CODEMAP.md, a one-line- per-file map of the code so an agent can find where something lives without searchi…
 - `scripts/gen-default-pack.mjs` — `npm run default-pack`: draws the images of the character pack the app ships with (Story 3.10), `resources/default-pack/default-buddies/img/`: — exports: IMAGE_DIR, pngOf, buildSheet, buildPlane
+- `scripts/gen-notices.mjs` — `npm run notices` / `npm run notices:check`: writes THIRD-PARTY-NOTICES.txt, the licences of the packages the installers contain. — exports: shippedPackages, licenseFiles, collect, renderNotices
 - `scripts/lint.mjs` — `npm run lint` / `npm run lint:fix`, on macOS and Windows alike.
+- `scripts/package-hooks.mjs` — What forge.config.mts has Electron Forge do while it packages the app (`npm run package`, `npm run make`, the build step of `npm run e2e`): — exports: CHROMIUM_LICENSES, resourcesDir, copyChromiumLicenses, needsAdHocSign, signPackagedApps
 - `scripts/preview.mjs` — `npm run preview -- <a.awpet> [<b.awpet> …]`: shows character packs on the desktop, one after the other, next to whatever the user has running. — exports: PIDS_FILE, previewFiles, removeLeftovers
 - `scripts/resolve-bin.mjs` — exports: resolveBin
 - `scripts/sandbox-plugin.ts` — The sandbox document's build (AD-7, Story 3.5): a plugin of the main process's Vite build (vite.main.config.mts), so `npm start` and the packaged app both get … — exports: SandboxBuild, buildSandboxDocument, sandboxDocumentPlugin

@@ -1,3 +1,5 @@
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import type { ForgeConfig } from '@electron-forge/shared-types';
 import { MakerSquirrel } from '@electron-forge/maker-squirrel';
 import { MakerZIP } from '@electron-forge/maker-zip';
@@ -6,6 +8,12 @@ import { MakerRpm } from '@electron-forge/maker-rpm';
 import { VitePlugin } from '@electron-forge/plugin-vite';
 import { FusesPlugin } from '@electron-forge/plugin-fuses';
 import { FuseV1Options, FuseVersion } from '@electron/fuses';
+import {
+  copyChromiumLicenses,
+  signPackagedApps,
+} from './scripts/package-hooks.mjs';
+
+const ROOT = path.dirname(fileURLToPath(import.meta.url));
 
 const config: ForgeConfig = {
   packagerConfig: {
@@ -17,8 +25,33 @@ const config: ForgeConfig = {
       // while a panel is open, for ⌘Tab.
       LSUIElement: true,
     },
+    // Without it the Windows exe keeps Electron's own copyright line.
+    appCopyright: 'Copyright © 2026 AI Watchdog Pet contributors',
+    // Next to app.asar, where a person can open them: this project's
+    // licence and the third-party ones (npm run notices). Absolute: the
+    // packager resolves these against the working directory.
+    extraResource: [
+      path.join(ROOT, 'LICENSE'),
+      path.join(ROOT, 'THIRD-PARTY-NOTICES.txt'),
+    ],
   },
   rebuildConfig: {},
+  hooks: {
+    // Chromium's licences go into the same folder as the two files above.
+    packageAfterExtract: async (_config, buildPath, _version, platform) => {
+      await copyChromiumLicenses(buildPath, platform);
+    },
+    // macOS: the app changed after the Fuses plugin signed it, so its
+    // signature is made again, last of all.
+    postPackage: async (config, { platform, arch, outputPaths }) => {
+      signPackagedApps({
+        platform,
+        arch,
+        osxSign: config.packagerConfig.osxSign,
+        outputPaths,
+      });
+    },
+  },
   makers: [
     new MakerSquirrel({}),
     new MakerZIP({}, ['darwin']),

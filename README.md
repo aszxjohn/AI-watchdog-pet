@@ -6,6 +6,38 @@
 
 新版（Electron／TypeScript）在 `main` 分支，開發中。
 
+## 下載與安裝
+
+到這個 repo 的 [Releases 頁](../../releases)下載最新版。
+
+| 系統 | 下載哪個檔 |
+|---|---|
+| macOS 13 以上，Apple Silicon（M 系列） | `AI-Watchdog-Pet-<版本>-macos-arm64.zip` |
+| Windows 10、11（x64） | `AI-Watchdog-Pet-<版本>-windows-x64-Setup.exe` |
+
+目前沒有 Intel Mac、Windows arm64 原生版與 Linux 的安裝檔。桌寵不連網，沒有自動更新，新版要自己再下載一次。
+
+安裝檔沒有 Apple 與 Microsoft 的開發者簽章，第一次打開會被系統擋下，照下面的步驟放行。
+
+**macOS**
+
+1. 解壓縮 zip，把 `AI Watchdog Pet.app` 拖進「應用程式」。
+2. 打開它。系統會說無法驗證這個 App，先關掉提示。
+3. 到「蘋果」選單 →「系統設定」→「隱私權與安全性」，往下捲到「安全性」，在那裡找到這個 App，按「強制打開」，再輸入登入密碼。這個按鈕在你試著打開 App 之後大約一小時內才有；按鈕的字樣依 macOS 版本略有不同。
+
+如果提示說的是 App「已損毀」或「已損壞」、無法打開，改在「終端機」執行下面這一行，再打開一次。它會拿掉下載時系統加上的隔離標記。
+
+```bash
+xattr -cr "/Applications/AI Watchdog Pet.app"
+```
+
+**Windows**
+
+1. 執行下載的 `Setup.exe`。
+2. 出現「Windows 已保護您的電腦」時，按「其他資訊」，再按「仍要執行」。
+
+Windows 的安裝檔還沒有在實機上確認過，遇到問題請回報。
+
 ## 已知限制
 
 桌寵的畫布平常讓滑鼠穿透，只有游標在角色的命中範圍（角色包 manifest 的 `hitbox` 乘上「大小」，通常比畫出來的圖小）內才接住滑鼠；圖超出命中範圍的地方，點擊照樣落到底下的視窗。角色自己走到沒在動的游標底下時不會馬上接住滑鼠，要等滑鼠動一下才判斷，以免擋掉你原本要點的視窗。
@@ -39,6 +71,8 @@
 | `npm ci` | 安裝套件，第一次或 `package-lock.json` 變了才要跑 |
 | `npm start` | 開發模式啟動桌寵 |
 | `npm run preview -- <a.awpet> [<b.awpet> …]` | 預覽角色包：不用真的 session，畫面上只有那個包的 4 隻角色，狀態自己輪流變。給多個包時，結束一個 app 就開下一個；全部停掉按 Ctrl+C |
+| `npm run notices` | 重新產生 `THIRD-PARTY-NOTICES.txt`（第三方授權清單）。`package-lock.json` 裡會打包進安裝檔的套件變了才要跑；沒跑的話 CI 的 `notices:check` 會失敗 |
+| `npm run make` | 做出這台電腦的安裝檔，放在 `out/make/`。發行步驟見 [`docs/release.md`](docs/release.md) |
 
 `npm run preview` 用暫存資料夾，不碰平常的設定與角色包，平常在跑的桌寵也不用先關。它跟 `npm start`、`npm run e2e` 共用 `.vite/`，所以同一個資料夾裡這幾個指令不能同時跑。
 
@@ -69,3 +103,9 @@ git config core.hooksPath .githooks
 ## 不在 repo 裡的東西
 
 `assets/`、`backups/`、`build/`、`characters/`、`locks/`、`preview/`、`shelved/` 是舊版的本機資料，用 `.git/info/exclude` 排除，不會上傳。遊戲素材版權屬原遊戲公司，不隨 repo 散布。
+
+## 授權
+
+本專案以 MIT 授權釋出，條文見 [`LICENSE`](LICENSE)。
+
+桌寵用到的第三方軟體（Electron 與打包進去的 npm 套件）各自的授權列在 [`THIRD-PARTY-NOTICES.txt`](THIRD-PARTY-NOTICES.txt)。安裝檔裡附這兩個檔，以及 Chromium 的授權檔 `LICENSES.chromium.html`：macOS 在 `.app` 裡的 `Contents/Resources/`（對 App 按右鍵 →「顯示套件內容」），Windows 在安裝資料夾裡的 `app-<版本>\resources\`。

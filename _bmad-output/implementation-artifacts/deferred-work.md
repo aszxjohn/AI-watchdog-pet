@@ -270,3 +270,27 @@
 - source_spec: `workflow-records/2026-12-24-split-panels/spec-v1.md`
   summary: 回顧 D7（拆面板）交付時沒有在本機跑 e2e，也沒有實際開 app 看過面板。之後要補兩件事：在 macOS 跑一次 `npm run e2e`（接上 `main` 之後是 62 個）；開 app 把面板四頁各操作一次，並在角色編輯改一個欄位、不存就換頁，確認會跳出離開詢問。留給下一次動到面板的工作，或下一次在本機跑 e2e 時一起補
   evidence: 2026-12-30 使用者決定所有線都先不跑本機 e2e、也不試跑（主對話轉達）。這次交付的依據是拆之前錄的畫面基準（HTML 與拆之後逐字相同）、面板渲染測試 48 條、全套 vitest，以及 push 之後 Windows CI 的 e2e；macOS 上的 e2e 與人看都沒有做。報告 `workflow-records/2026-12-24-split-panels/report-v1.md` 的簽收表照實寫「本機 e2e 沒有跑」「沒有實際看過」
+- source_spec: `workflow-records/2026-12-24-license-release/spec-v2.md`
+  summary: 已處理：「package.json 宣告 MIT 但 repo 沒有 LICENSE 檔（B17c）」（〈建置、CI、測試工具、文件〉的原第 8 項）
+  evidence: 2026-12-30。根目錄加了 `LICENSE`（MIT，著作權人「AI Watchdog Pet contributors」）；`test/tooling/release-config.test.ts` 釘住它跟 `package.json` 的 `license`、`author` 一致。下次整理時把原項目搬到 `deferred-work-done.md`。
+- source_spec: `workflow-records/2026-12-24-license-release/spec-v2.md`
+  summary: 「LICENSE 與發行設定」這張單沒有實際打包，也沒有看過成品（2026-12-30 決定所有線都先不試跑）；發第一版之前要補驗
+  evidence: 要補的五件事：(1) 在 Apple Silicon 的 Mac 跑 `npm run make`，確認做得出 zip、`codesign --verify --deep --strict` 通過、zip 裡的 app 有 `LICENSE`、`THIRD-PARTY-NOTICES.txt`、`LICENSES.chromium.html`；(2) 打包出來的 app 開得起來，面板的狀態列顯示「版本 0.1.0」；(3) 在 GitHub 手動執行 Release workflow，兩個平台都建置成功；(4) 第一次推標籤後出現草稿、兩個安裝檔都在、沒有自動公開（放進草稿那一步查 Release 的指令只用假的 `gh` 驗過）；(5) 下載 zip 後第一次打開的畫面，跟 README「下載與安裝」寫的放行步驟對得上。已經驗過的：補簽用的函式拿真的 `codesign` 在兩個真 app 的複本上跑過，簽章從無效變有效。五件都做完後，刪掉 `docs/release.md` 開頭「還沒有在 GitHub 上實際跑過」那一段。
+- source_spec: `workflow-records/2026-12-24-license-release/spec-v2.md`
+  summary: Windows 的安裝檔（`Setup.exe`）沒有在實機上安裝過
+  evidence: 要看的：安裝與解除安裝、SmartScreen 的提示跟 README 寫的一不一樣、發行者是不是「AI Watchdog Pet contributors」、三個授權檔在不在 `app-<版本>\resources\`（README 與 `docs/release.md` 寫的這個位置是依安裝檔的設定推算的）。CI 的 e2e 在 Windows 上只打包，不做安裝檔；安裝檔只有 `.github/workflows/release.yml` 會做。第一次在 Windows 做安裝檔時另外留意：本機 npm 11.16 安裝時警告 `electron-winstaller` 的安裝腳本（替這台機器挑 7-Zip 執行檔）還沒列進 `allowScripts`；目前照樣會執行，哪天 npm 預設不執行沒列進去的安裝腳本，安裝檔可能做不出來。
+- source_spec: `workflow-records/2026-12-24-license-release/spec-v2.md`
+  summary: app 的圖示還是 Electron 預設的（Dock、Finder、Windows 的捷徑與安裝檔）
+  evidence: `forge.config.mts` 的 `packagerConfig` 沒有設 `icon`。這張單決定不做，要先有圖。選單列的圖示是另一項（〈視窗、選單列〉的原第 22 項）。
+- source_spec: `workflow-records/2026-12-24-license-release/spec-v2.md`
+  summary: 只發 macOS arm64 的 zip 與 Windows x64 的安裝檔；沒有 Intel Mac、Windows arm64 原生版、Linux 的安裝檔，macOS 通用版（universal）也還不能做
+  evidence: 這張單的決定（先做自己在用的兩個平台）。要加平台時改 `.github/workflows/release.yml` 的建置工作與 README 的下載表。做通用版要另外處理簽章：`scripts/package-hooks.mjs` 的補簽只認 arm64 的輸出資料夾，通用版不會補簽；做法是改用打包工具每個目標做完時的 `afterComplete` 掛鉤。
+- source_spec: `workflow-records/2026-12-24-license-release/spec-v2.md`
+  summary: 發行 workflow 不檢查標籤所在的 commit 在不在 `main` 上、CI 有沒有通過
+  evidence: 審查 B-2（medium，已處理一部分）。`.github/workflows/release.yml` 在打包前只跑 `npm run notices:check`；CI（`ci.yml`）只在 `main` 與 PR 跑，標籤打在別的 commit 上時，型別檢查、lint、測試都沒跑過就會做出安裝檔。成品只進草稿，要人按 Publish 才公開。`docs/release.md` 的步驟是先等 CI 通過才打標籤，目前靠人照做。
+- source_spec: `workflow-records/2026-12-24-license-release/spec-v2.md`
+  summary: `src/` 若匯入只列在 `devDependencies` 的套件，它會被打包進 app，`THIRD-PARTY-NOTICES.txt` 卻不會列它
+  evidence: 審查 A-6（low，目前沒有這種匯入）。`scripts/gen-notices.mjs` 的 `shippedPackages` 只收 `package-lock.json` 裡沒標 `dev` 的套件，前提是 Vite 打包進去的都在 `dependencies`。做法：在 `.dependency-cruiser.cjs` 加一條規則，不准 `src/` 匯入 `devDependencies` 的套件（只當型別用的例外）。
+- source_spec: `workflow-records/2026-12-24-license-release/spec-v2.md`
+  summary: `release.yml` 的 `actions/upload-artifact`、`actions/download-artifact` 是 v4，`ci.yml` 也是；之後兩個檔一起升級
+  evidence: 這張單照 `ci.yml` 現有的版本寫：`ci.yml` 的 e2e 工作每次都跑 `upload-artifact@v4`，CI 是綠的。2026-12-24 查到的最新版是 upload v7、download v8，沒有看到 v4 的停用日期。

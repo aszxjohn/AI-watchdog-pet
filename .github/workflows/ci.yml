@@ -43,6 +43,9 @@ jobs:
       - run: npm run lint
       # CODEMAP.md is generated; fail when it no longer matches the code.
       - run: npm run codemap:check
+      # THIRD-PARTY-NOTICES.txt is generated; fail when a dependency changed
+      # and the file was not made again.
+      - run: npm run notices:check
       - run: npm test
       - run: npm run depcruise
 
