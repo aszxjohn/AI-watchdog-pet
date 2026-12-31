@@ -9,6 +9,7 @@
     "src/panels/**/*",
     "src/overlay/**/*",
     "src/sandbox/**/*",
-    "src/shared/**/*"
+    "src/shared/**/*",
+    "test/panels/render/**/*"
   ]
 }

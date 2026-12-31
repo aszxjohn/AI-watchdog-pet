@@ -107,13 +107,13 @@ const HEARTBEAT_TIMEOUT_MS = (HEARTBEAT_TIMEOUT_TICKS * 1000) / TICK_HZ;
 const HEALTHY_QUIET_MS =
   Math.max(HEARTBEAT_TIMEOUT_MS, DRAW_TIMEOUT_MS) + 2_000;
 
-/** The 角色包 page's note on a pack marked failed (App.tsx). */
+/** The 角色包 page's note on a pack marked failed (PackList.tsx). */
 const RUNTIME_FAILED_NOTE = '.pack-runtime-failed';
 
-/** A row of the 角色包 page's pack list (App.tsx). */
+/** A row of the 角色包 page's pack list (PackList.tsx). */
 const PACK_ROW = '.pack-item';
 
-/** The 角色包 page's replace confirmation (App.tsx). */
+/** The 角色包 page's replace confirmation (PackImport.tsx). */
 const PACK_CONFIRM = '.pack-confirm';
 
 test.describe.configure({ mode: 'serial' });

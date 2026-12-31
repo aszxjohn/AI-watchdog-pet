@@ -10,7 +10,7 @@ import {
   createProximity,
   type ProximityBody,
 } from '../../src/overlay/world/proximity';
-import type { WorldRect } from '../../src/overlay/world/wander';
+import type { WorldRect } from '../../src/overlay/world/geometry';
 import type { FrameEvent } from '../../src/shared/pack-api';
 
 /** A's hitbox, 100 to 120 across. */

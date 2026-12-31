@@ -55,6 +55,7 @@ import {
   type SourceCode,
 } from '../shared/sources';
 import { STATE_DISPLAY_NAMES, type StateCode } from '../shared/states';
+import { createOneAtATime } from './one-at-a-time';
 
 /** Heading of the session list. */
 export const SESSIONS_HEADING = '偵測到的 session';
@@ -509,6 +510,7 @@ export function createSessionActions(
   onState: (state: SessionActionState) => void,
   logError: (message: string, ...details: unknown[]) => void = console.error,
 ): SessionActions {
+  const gate = createOneAtATime(logError);
   let state = IDLE_SESSION_ACTIONS;
 
   /** Takes `next` and tells the page; the page failing changes nothing here. */
@@ -521,43 +523,39 @@ export function createSessionActions(
     }
   }
 
-  async function send(
+  function send(
     kind: SessionActionKind,
     channel: string,
     call: () => Promise<IpcResult<null>>,
   ): Promise<void> {
-    if (state.sending) {
-      return;
-    }
     let error: string | null = null;
-    state = { ...state, sending: true, error: null };
-    try {
-      onState(state);
-      const result = await call();
-      if (!result.ok) {
-        error = sessionActionErrorText(kind, result.error);
-        logError(
-          `[panels] ${channel}: ${result.error.code}: ${result.error.message}`,
-        );
-      }
-    } catch (thrown) {
-      // The call rejected, or onState or logError threw.
-      error ??= sessionActionErrorText(kind, undefined);
-      try {
-        logError(`[panels] ${channel} failed`, thrown);
-      } catch {
-        // Nowhere left to report it; the outcome still goes to onState.
-      }
-    } finally {
-      // Whatever threw above, the next press must not be ignored.
-      report({
-        sending: false,
-        error,
-        // Any press ends the 全部釋放 question: it never comes back by
-        // itself once the lock or the rows hid it.
-        confirming: false,
-      });
-    }
+    return gate.run(channel, {
+      begin() {
+        state = { ...state, sending: true, error: null };
+        onState(state);
+      },
+      async send() {
+        const result = await call();
+        if (!result.ok) {
+          error = sessionActionErrorText(kind, result.error);
+          logError(
+            `[panels] ${channel}: ${result.error.code}: ${result.error.message}`,
+          );
+        }
+      },
+      failed() {
+        error ??= sessionActionErrorText(kind, undefined);
+      },
+      end() {
+        report({
+          sending: false,
+          error,
+          // Any press ends the 全部釋放 question: it never comes back by
+          // itself once the lock or the rows hid it.
+          confirming: false,
+        });
+      },
+    });
   }
 
   function keepAll(): void {

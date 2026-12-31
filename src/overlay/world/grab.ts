@@ -25,7 +25,7 @@
  */
 import type { SessionKey } from '../../shared/detection-events';
 import type { StageView } from '../../shared/stage-view';
-import type { WorldPoint } from './layout';
+import type { WorldPoint } from './geometry';
 import type { Wanderer } from './wander';
 import type { World } from './world';
 

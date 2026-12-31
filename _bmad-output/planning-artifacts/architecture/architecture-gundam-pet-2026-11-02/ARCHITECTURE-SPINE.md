@@ -216,7 +216,7 @@ graph LR
   - 繪圖座標一律是 actor 本地座標：原點＝world 給的錨點（角色腳底中心），單位＝基準像素（未乘「大小」），y 向下。舞台在外層依序套 world 位置、固定參數「大小」、actor 之間的層級（world 依 y 排序）。指令內 `z` 只排同一 actor 內的前後；超出 manifest `bounds` 的內容裁切。`bounds` 是跟著 actor 走的近身繪圖框，不是活動範圍；角色的位移一律由 world 執行（招式，AD-27），不得用繪圖指令的偏移模擬。
   - v1 指令是封閉清單：`sprite`（`asset`、`frame`、`x`、`y`、`rotation`、`scaleX`、`scaleY`、`alpha`、`z`）、`particles`（`emitterId`、`preset`、`x`、`y`、參數；同一 `emitterId` 跨 frame 持續，下一則 `draw` 沒出現就停止發射）、`bitmap`（只限 `advancedBitmap` 角色，ImageBitmap 以 transfer 傳送）。
   - 素材：`asset` 是 manifest `assets` 的 key，`frame` 是該 spritesheet 的格名稱（單張圖不填）。renderer 自行從 `pack://<packId>/<version>/<path>` 載入並依 URL 快取；除 `bitmap` 外，包不傳任何圖檔位元組。
-  - 命中、碰撞、滑鼠穿透只用 manifest 每個角色的 `hitbox`（本地座標矩形）×「大小」，三者用同一組，由 `overlay/renderer/scene.ts` 計算、world 取用（2026-12-22 收尾更新）；繪圖內容不影響。
+  - 命中、碰撞、滑鼠穿透只用 manifest 每個角色的 `hitbox`（本地座標矩形）×「大小」，三者用同一組，由 `overlay/world`（`hitbox.ts`）計算，`overlay/renderer` 取用（2026-12-24 D8 更新）；繪圖內容不影響。
   - 限額（每則 `draw` 每個 actor 的指令數、單則位元組數、每包 emitter 數、`bitmap` 尺寸與每秒張數）是 shared 常數；超限整則丟棄並記錄 `packId`。
 
 ### AD-18 — 角色包 API v1：通用事件、發射與狀態對應

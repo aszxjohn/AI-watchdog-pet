@@ -2,10 +2,10 @@
  * overlay/world (Story 3.6): the tick (with a fake clock), its pause (暫停
  * too, Story 4.3), its time and events (and those emitted, Story 4.4; a
  * session changing character, Story 4.5); the
- * row the actors stand in; which state a pack gets; the canvas resolution.
+ * row the tests stand the actors in (helpers/row-layout.ts); which state a
+ * pack gets; the canvas resolution.
  */
 import { describe, expect, it, vi } from 'vitest';
-import { rowLayout } from '../../src/overlay/world/layout';
 import { mappedState, sentState } from '../../src/overlay/world/states';
 import {
   canvasResolution,
@@ -15,14 +15,15 @@ import {
   TICK_MS,
   type WorldTick,
 } from '../../src/overlay/world/world';
+import { TICK_HZ } from '../../src/shared/constants';
+import type { StageView } from '../../src/shared/stage-view';
+import { fakeClock } from '../helpers/fake-clock';
 import {
+  rowLayout,
   STAGE_ROW_BOTTOM_MARGIN,
   STAGE_ROW_GAP,
   STAGE_ROW_RIGHT_MARGIN,
-  TICK_HZ,
-} from '../../src/shared/constants';
-import type { StageView } from '../../src/shared/stage-view';
-import { fakeClock } from '../helpers/fake-clock';
+} from '../helpers/row-layout';
 
 const AWAKE = { suspended: false, locked: false };
 

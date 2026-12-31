@@ -9,8 +9,8 @@
  * character picker change it, so this listener is what makes a tray or
  * canvas menu choice show up on screen. Whether the
  * panel shows the target at once or first asks about unsaved changes is
- * panelNavigation's (character-edit.ts). No React and no DOM types, so it
- * is unit-tested under Node.
+ * panelNavigation's (character/navigation.ts). No React and no DOM types,
+ * so it is unit-tested under Node.
  */
 import {
   MAIN_PANEL_PAGE,

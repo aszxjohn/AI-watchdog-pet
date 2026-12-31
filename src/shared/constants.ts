@@ -436,24 +436,6 @@ export const BITMAP_MAX_PER_SECOND = TICK_HZ + 6;
 export const FRAME_EVENTS_MAX = 256;
 
 /**
- * world/layout.ts's row (Story 3.6), buildScene's default placing (the
- * overlay places the actors by wandering since Story 4.1, world/wander.ts:
- * WANDER_*): one row near the bottom right of the canvas, the first actor
- * rightmost, STAGE_ROW_RIGHT_MARGIN DIP from the world's right edge, their
- * feet STAGE_ROW_BOTTOM_MARGIN DIP above its bottom edge (past a Windows
- * taskbar of 48 DIP or a bottom macOS Dock), each as wide as its `bounds`
- * times its 大小 and STAGE_ROW_GAP DIP from the next. One that does not fit
- * is not drawn.
- */
-export const STAGE_ROW_RIGHT_MARGIN = 24;
-
-/** See STAGE_ROW_RIGHT_MARGIN. */
-export const STAGE_ROW_BOTTOM_MARGIN = 96;
-
-/** See STAGE_ROW_RIGHT_MARGIN. */
-export const STAGE_ROW_GAP = 16;
-
-/**
  * How fast a wandering character walks (Story 4.1), by its `wander.speed`:
  * DIP a second at 大小 1, times its 大小.
  */

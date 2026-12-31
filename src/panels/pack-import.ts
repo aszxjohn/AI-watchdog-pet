@@ -41,6 +41,7 @@ import type {
   PackSizeLimit,
   StagePackImport,
 } from '../shared/packs';
+import { createOneAtATime } from './one-at-a-time';
 
 export const PACK_IMPORT_HEADING = '匯入';
 export const IMPORT_BUTTON_LABEL = '匯入角色包…';
@@ -457,44 +458,34 @@ export function createPackImportActions(
   onState: (state: PackImportActionState) => void,
   logError: (message: string, ...details: unknown[]) => void = console.error,
 ): PackImportActions {
-  let sending = false;
+  const gate = createOneAtATime(logError);
 
-  async function send(
+  function send(
     request: PackImportRequest,
     channel: string,
     call: () => Promise<IpcResult<null>>,
   ): Promise<void> {
-    if (sending) {
-      return;
-    }
-    sending = true;
     let error: string | null = null;
-    try {
-      onState({ sending: true, error: null });
-      const result = await call();
-      if (!result.ok) {
-        error = requestErrorText(request, result.error);
-        logError(
-          `[panels] ${channel}: ${result.error.code}: ${result.error.message}`,
-        );
-      }
-    } catch (thrown) {
-      // The call rejected, or onState or logError threw.
-      error ??= requestErrorText(request, undefined);
-      try {
-        logError(`[panels] ${channel} failed`, thrown);
-      } catch {
-        // Nowhere left to report it; the outcome still goes to onState.
-      }
-    } finally {
-      // Whatever threw above, the next press must not be ignored.
-      sending = false;
-      try {
+    return gate.run(channel, {
+      begin() {
+        onState({ sending: true, error: null });
+      },
+      async send() {
+        const result = await call();
+        if (!result.ok) {
+          error = requestErrorText(request, result.error);
+          logError(
+            `[panels] ${channel}: ${result.error.code}: ${result.error.message}`,
+          );
+        }
+      },
+      failed() {
+        error ??= requestErrorText(request, undefined);
+      },
+      end() {
         onState({ sending: false, error });
-      } catch {
-        // The page could not take the outcome; the press still resolves.
-      }
-    }
+      },
+    });
   }
 
   return {

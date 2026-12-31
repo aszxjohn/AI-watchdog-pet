@@ -127,12 +127,44 @@ module.exports = {
       to: { path: '^(node_modules/)?(react|react-dom)(/|$)' },
     },
     {
+      name: 'overlay-world-not-to-renderer',
+      comment:
+        'overlay/world owns where the actors are and what they hit (AD-3, AD-10, AD-17); overlay/renderer draws what it says and may import it. The world never imports the renderer (Epic 4 retro A3).',
+      severity: 'error',
+      from: { path: '^src/overlay/world/' },
+      to: { path: '^src/overlay/renderer/' },
+    },
+    {
       name: 'react-only-in-panels',
       comment:
         'React and react-dom are used in src/panels only (Story 1.5): main, preload, shared, overlay and sandbox never import them.',
       severity: 'error',
       from: { path: '^src/', pathNot: '^src/panels/' },
       to: { path: '^(node_modules/)?(react|react-dom)(/|$)' },
+    },
+    {
+      name: 'panels-logic-no-react',
+      comment:
+        "The panel's logic files (.ts) do not import React, so they can be unit-tested under Node (AD-20, AD-25). Hooks and components live in .tsx files.",
+      severity: 'error',
+      from: { path: '^src/panels/.+\\.ts$' },
+      to: { path: '^(node_modules/)?(react|react-dom)(/|$)' },
+    },
+    {
+      name: 'panels-logic-not-to-views',
+      comment:
+        "The panel's logic files (.ts) do not import its view files (.tsx): a .tsx file always brings React with it, and the direction is one way, views use logic.",
+      severity: 'error',
+      from: { path: '^src/panels/.+\\.ts$' },
+      to: { path: '^src/panels/.+\\.tsx$' },
+    },
+    {
+      name: 'src-not-to-character-edit-barrel',
+      comment:
+        'src/panels/character-edit.ts only re-exports names for the existing tests and e2e specs (retro D7): code in src/ imports the files in src/panels/character/ directly.',
+      severity: 'error',
+      from: { path: '^src/' },
+      to: { path: '^src/panels/character-edit\\.ts$' },
     },
     {
       name: 'web-side-no-node-builtins',

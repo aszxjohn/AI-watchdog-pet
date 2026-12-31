@@ -3,22 +3,22 @@
  * stage time and the random numbers passed in, so it is unit-tested under
  * Node.
  *
+ * This file keeps the actors (one walker each) and, once a tick, says what
+ * each does next (`update`: the one place that says in which order). The
+ * rest is in area.ts (the wander area, and where in it an actor may be),
+ * wander-points.ts (the point it comes on at, and the next one it walks
+ * to), legs.ts (a stop, a walk or a move's segment, and where that has the
+ * actor at a moment), walker.ts (the move it runs, its state's move, its
+ * place to stay and going back there) and moves.ts (a move's arithmetic).
+ *
  * - Each actor stands, walks to a new point, stands again, within the wander
  *   area (wanderAreaOf: the canvas display's work area in world coordinates,
  *   or the whole canvas). Its hitbox × 大小 (the `scale` fixed parameter),
  *   and that hitbox mirrored about the local origin (a 1.0 pack's actor
  *   facing right is drawn mirrored), stay wholly inside it.
  * - How, by its `wander` fixed parameter: it stands WANDER_PAUSE_MS[activity]
- *   and walks at WANDER_SPEED_DIP_PER_SECOND[speed] × 大小. The next point
- *   is the old "direction wheel": one step (WANDER_STEP_HEIGHTS of its
- *   height, its hitbox height × 大小) in each of WANDER_DIRECTIONS directions,
- *   those that would leave the area dropped; with chance
- *   WANDER_PREFERRED_CHANCE each candidate weighs exp(−4·d/σ), d the
- *   distance from its hitbox's middle to the nearest of its `areas` (cells
- *   of the 3 × 3 grid over the wander area), σ half a cell's height, else
- *   every direction weighs the same. A candidate within about
- *   WANDER_PERSONAL_SPACE_HEIGHTS of its heights of another actor (where it
- *   stands or where it is heading) weighs much less.
+ *   and walks at WANDER_SPEED_DIP_PER_SECOND[speed] × 大小, to the next point
+ *   wander-points.ts picks (the old "direction wheel").
  * - A new actor comes on in one of its `areas`, as far from the others as
  *   it can of a few tries, and stands first. With `enabled` false it stands
  *   there; turned off mid-walk, it stands where it is. One still on stage
@@ -31,13 +31,12 @@
  * - Facing: `right` for a walk to the right, `left` to the left; a walk
  *   about straight up or down, and a stop, keep it; every actor starts
  *   facing `left`. Its pack may turn it too (`face`, below).
- * - Legs: a stop (`at` until `untilT`), a walk (`from` to `to`, `startT`
- *   to `endT`) or a move's segment (below), in stage time (world.ts's `t`,
- *   ms). `step` alone picks the next leg, once a tick; `positions` only
- *   reads, so a frame drawn between two ticks gets the point the walk has
- *   reached by then, and stage time standing still (paused) holds everyone
- *   where they are. A leg ends at the first tick at or after its end, and
- *   the next starts at that tick.
+ * - Legs (legs.ts): a stop, a walk or a move's segment, in stage time
+ *   (world.ts's `t`, ms). `step` alone picks the next leg, once a tick;
+ *   `positions` only reads, so a frame drawn between two ticks gets the
+ *   point the walk has reached by then, and stage time standing still
+ *   (paused) holds everyone where they are. A leg ends at the first tick at
+ *   or after its end, and the next starts at that tick.
  * - Picked up (Story 4.4, grab.ts): `grab` stops the actor where it is at
  *   that moment and it stops wandering; `dragTo` moves it at once (not
  *   waiting for a tick), clamped into the range of the area as of the last
@@ -61,129 +60,33 @@
  *   walking backwards), as one that starts wandering again does. `face`
  *   does nothing to one held by the user, with `enabled` false or not
  *   placed yet, and is not made up for later.
- * - Moves (Story 4.9, the `stage.move` call, its segments from the
- *   character's `moves`; the arithmetic is moves.ts's): `move` starts one
- *   from the next `step`, where the actor is then, forward the way it
- *   faces; a new one starts over, null stops it. It comes after held by
- *   the user and before everything else: it runs whether the actor wanders
- *   or stays put, and `face` does nothing meanwhile. Each segment ends at
- *   the first tick at or after its end and the next starts at that tick; a
- *   `line` turns the actor the way it goes. Its point is always in the
- *   range: the area changing, it goes on clamped into the new one; not
- *   fitting, it ends at the centre. Over or stopped, wandering, it stays
- *   where it got to: a stop first, then on from there. Picked up, it ends
- *   at once; a move asked for while held is not run, then or after.
- * - A state's move (Story 4.12, the character's `stateMoves`, handed in on
- *   the member by the state its pack is sent): run over and over from the
- *   tick after the actor comes into that state, each lap from where the
- *   last one ended, never wandering meanwhile. The state (or its move)
- *   changing stops either kind of move, and a new state's move starts
- *   then; `move` (the pack's) comes first, and after it the state's move
- *   starts over; `move` null stops the state's move for as long as that
- *   state lasts (the stage's own `stop` does not, and ends such a stop: it
- *   starts over). Only the state's move changing, the state the same,
- *   leaves the pack's move running. A state changing while the user holds
- *   the actor counts too, changed back again or not. Put down, it stands
- *   WANDER_PAUSE_MS first, then starts over. Order: held by the user, the
- *   pack's move, the state's move, going back, staying put, wandering.
- * - Going back (Story 4.12): an actor that stays put has a place to stay,
- *   where it was at the first tick it stayed put (put down meanwhile: where
- *   it was put down; the area changing: clamped into it; no longer staying
- *   put: none). A move over or stopped away from there, it walks straight
- *   back at MOVE_RETURN_SPEED_DIP_PER_SECOND × 大小, facing that way, and
- *   there faces as it did when the move started from there; each lap of a
- *   state's move too. Meanwhile `face` does nothing and a state changing
- *   waits for it; `move` starts from where it is (going back again after,
- *   to face as before the first move, even if asked for just as it gets
- *   there); no longer staying put, it stops where it is.
+ * - Moves (Story 4.9, `move`), a state's move and going back to its place
+ *   to stay (Story 4.12): walker.ts says how each goes. `move` and `stop`
+ *   here only note what was asked, for the next `step`.
+ * - Order: held by the user, the pack's move, the state's move, going back,
+ *   staying put, wandering; `update` has every step of a tick, in order.
  */
 import {
-  MOVE_RETURN_SPEED_DIP_PER_SECOND,
-  WANDER_DIRECTIONS,
   WANDER_PAUSE_MS,
-  WANDER_PERSONAL_SPACE_HEIGHTS,
-  WANDER_PREFERRED_CHANCE,
   WANDER_SPEED_DIP_PER_SECOND,
-  WANDER_STEP_HEIGHTS,
 } from '../../shared/constants';
-import type {
-  ActorMotion,
-  Facing,
-  LocalBox,
-  MoveEasing,
-  MoveSegment,
-} from '../../shared/pack-api';
-import type { StageCanvas, StageFixedParams } from '../../shared/stage-view';
-import type { WorldPoint, WorldSize } from './layout';
+import type { ActorMotion, Facing } from '../../shared/pack-api';
+import { centredIn, inside, rangeOf, type Reach, reachOf } from './area';
+import type { WorldPoint, WorldRect } from './geometry';
+import { destinationOf, type Leg, positionAt } from './legs';
+import { clampInto, type MoveRequest, progressAt, type Range } from './moves';
 import {
-  clampInto,
-  forwardOf,
-  linePoint,
-  type MoveDirection,
-  type MoveRequest,
-  planLine,
-  progressAt,
-  type Range,
-  segmentMs,
-} from './moves';
-
-/**
- * How steeply a preferred walk's candidates weigh less away from the
- * preferred cells: exp(−WEIGHT_FALLOFF · d / σ).
- */
-const WEIGHT_FALLOFF = 4;
-
-/** The least a candidate right on another actor weighs (of 1). */
-const PERSONAL_SPACE_FLOOR = 0.03;
-
-/** How many times a step is halved when no candidate fits the area. */
-const STEP_HALVINGS = 4;
-
-/** How far, in radians, each direction is turned at random either way. */
-const DIRECTION_JITTER = 0.1;
-
-/**
- * A walk whose sideways part is below this share of its length is about
- * straight up or down (within some 11.5°): it keeps the facing.
- */
-const VERTICAL_WALK_SHARE = 0.2;
-
-/** How many points a new actor's place is picked from. */
-const ARRIVAL_TRIES = 16;
-
-/**
- * How near, in DIP, an actor that stays put counts as at its place to stay
- * (Story 4.12): nearer, it does not walk back.
- */
-const AT_PLACE_DISTANCE = 0.5;
-
-/** Every cell of the grid: what an actor with no `areas` prefers. */
-const ALL_CELLS: readonly number[] = Object.freeze([0, 1, 2, 3, 4, 5, 6, 7, 8]);
-
-/** A rectangle in world coordinates (DIP, origin top left). */
-export interface WorldRect extends WorldPoint, WorldSize {}
-
-/**
- * One actor to wander: its key (StageView's `actorId`), its character's
- * `hitbox`, its 大小 and its `wander` fixed parameter.
- */
-export interface WanderMember {
-  readonly key: string;
-  readonly hitbox: LocalBox;
-  readonly scale: number;
-  readonly wander: StageFixedParams['wander'];
-  /**
-   * The state its pack is sent (after `fallback`, Story 4.12); left out, no
-   * state (as one that never changes).
-   */
-  readonly state?: string;
-  /**
-   * The move its character's `stateMoves` names for that state, to run over
-   * and over (Story 4.12); null or left out: none (none declared, or its
-   * pack in trouble). Only its key tells one tick's from the last.
-   */
-  readonly stateMove?: MoveRequest | null;
-}
+  goBack,
+  keepPlace,
+  newWalker,
+  noteState,
+  runMove,
+  startMove,
+  VERTICAL_WALK_SHARE,
+  type Walker,
+  type WanderMember,
+} from './walker';
+import { arrivalPoint, nextPoint } from './wander-points';
 
 export interface WanderOptions {
   /** A random number in [0, 1); Math.random by default. */
@@ -283,314 +186,6 @@ export interface Wanderer {
   stop(actorId: string): void;
 }
 
-/**
- * The wander area for a placed canvas: its display's work area moved into
- * world coordinates (less the canvas's own `bounds.x` and `bounds.y`) and
- * cut to the canvas; the whole canvas when there is no work area, or none of
- * it is on the canvas.
- */
-export function wanderAreaOf(canvas: NonNullable<StageCanvas>): WorldRect {
-  const { bounds, workArea } = canvas;
-  const whole = { x: 0, y: 0, width: bounds.width, height: bounds.height };
-  if (workArea === undefined) {
-    return whole;
-  }
-  const left = Math.max(0, workArea.x - bounds.x);
-  const top = Math.max(0, workArea.y - bounds.y);
-  const right = Math.min(bounds.width, workArea.x - bounds.x + workArea.width);
-  const bottom = Math.min(
-    bounds.height,
-    workArea.y - bounds.y + workArea.height,
-  );
-  return right > left && bottom > top
-    ? { x: left, y: top, width: right - left, height: bottom - top }
-    : whole;
-}
-
-type Leg =
-  | {
-      readonly kind: 'stop';
-      readonly at: WorldPoint;
-      /**
-       * Infinity: it stands until told otherwise (not wandering, on hold,
-       * held, or not fitting), or, just put down or turned mid-walk, until
-       * the next `step` gives it a stop.
-       */
-      readonly untilT: number;
-    }
-  | {
-      /**
-       * A wandering walk, or (Story 4.12) one that stays put walking
-       * straight back to its place to stay: `return`, at
-       * MOVE_RETURN_SPEED_DIP_PER_SECOND.
-       */
-      readonly kind: 'walk' | 'return';
-      readonly from: WorldPoint;
-      readonly to: WorldPoint;
-      readonly startT: number;
-      readonly endT: number;
-    }
-  | MoveLeg;
-
-/**
- * One segment of a move (Story 4.9), from `startT` to `endT`: at `from`
- * plus `offset` × ease(`easing`, how far through), clamped into `range`
- * (a `hold` segment: no offset, not `moving`).
- */
-interface MoveLeg {
-  readonly kind: 'move';
-  /** Asked for by its pack (`move`) or its state's (Story 4.12). */
-  readonly source: MoveSource;
-  /** The move's key, its segments, and which of them this is. */
-  readonly key: string;
-  readonly segments: readonly MoveSegment[];
-  readonly index: number;
-  /** Forward for this segment and the ones after it. */
-  readonly direction: MoveDirection;
-  readonly from: WorldPoint;
-  /** Already × 大小 and turned (planLine); none for a `hold` segment. */
-  readonly offset: WorldPoint;
-  readonly easing: MoveEasing;
-  /** A `line` segment: true; a `hold` one: false. */
-  readonly moving: boolean;
-  readonly startT: number;
-  readonly endT: number;
-  /** Where its origin may be: as the segment started, or since changed. */
-  readonly range: Range;
-}
-
-/** Who started a move: its pack (`stage.move`) or its state (`stateMoves`). */
-type MoveSource = 'pack' | 'state';
-
-interface Walker {
-  leg: Leg;
-  facing: Facing;
-  /**
-   * A move its pack asked for (`move`, Story 4.9), for the next `step`: a
-   * move to start, null to stop the one it runs, `stop` the stage stopping
-   * it (`stop`, Story 4.12), undefined none asked.
-   */
-  request: MoveRequest | null | 'stop' | undefined;
-  /** The stage time of the last `step` (a move's `progress` in `motion`). */
-  t: number;
-  /** Held by the user (Story 4.4): its leg is a stop until `drop`. */
-  held: boolean;
-  /** Its `wander.enabled` as of the last `step`: off, `face` does nothing. */
-  wanders: boolean;
-  /** Where its origin may be as of the last `step`; null: it does not fit. */
-  range: Range | null;
-  /** Its place to stay while it stays put (Story 4.12); null otherwise. */
-  place: WorldPoint | null;
-  /**
-   * How it faced before the move that took it from `place` (or that it ran
-   * when it began to stay put), to face again once back there.
-   */
-  placeFacing: Facing | null;
-  /** How it faced when its last move started. */
-  moveFacing: Facing;
-  /** Its member's `state` and state's move key as of the last `step`. */
-  state: string | undefined;
-  stateMoveKey: string | null;
-  /**
-   * Its state's move stopped (`move` null) for as long as that state lasts,
-   * or until the stage's `stop`.
-   */
-  stateMoveStopped: boolean;
-  /** Put down since the last `step` (`drop`). */
-  dropped: boolean;
-  /** Put down with a state's move: the time it starts it over; else null. */
-  stateMoveAfter: number | null;
-}
-
-/**
- * An actor's hitbox with its mirror, from its local origin, × its 大小:
- * the half width either side, the top and bottom edges (y down), its middle
- * and its height.
- */
-interface Reach {
-  readonly halfWidth: number;
-  readonly top: number;
-  readonly bottom: number;
-  readonly middle: number;
-  readonly height: number;
-}
-
-function reachOf({ hitbox, scale }: WanderMember): Reach {
-  const top = hitbox.y * scale;
-  const bottom = (hitbox.y + hitbox.height) * scale;
-  return {
-    halfWidth: Math.max(hitbox.x + hitbox.width, -hitbox.x) * scale,
-    top,
-    bottom,
-    middle: (top + bottom) / 2,
-    height: hitbox.height * scale,
-  };
-}
-
-/** Null when the hitbox does not fit the area. */
-function rangeOf(area: WorldRect, reach: Reach): Range | null {
-  const range = {
-    minX: area.x + reach.halfWidth,
-    maxX: area.x + area.width - reach.halfWidth,
-    minY: area.y - reach.top,
-    maxY: area.y + area.height - reach.bottom,
-  };
-  return range.minX <= range.maxX && range.minY <= range.maxY ? range : null;
-}
-
-function inside(range: Range, point: WorldPoint): boolean {
-  return (
-    point.x >= range.minX &&
-    point.x <= range.maxX &&
-    point.y >= range.minY &&
-    point.y <= range.maxY
-  );
-}
-
-/** Where an actor stands when it does not fit: its hitbox's middle there. */
-function centreOf(area: WorldRect, reach: Reach): WorldPoint {
-  return {
-    x: area.x + area.width / 2,
-    y: area.y + area.height / 2 - reach.middle,
-  };
-}
-
-function cellBox(area: WorldRect, cell: number): WorldRect {
-  const width = area.width / 3;
-  const height = area.height / 3;
-  return {
-    x: area.x + (cell % 3) * width,
-    y: area.y + Math.floor(cell / 3) * height,
-    width,
-    height,
-  };
-}
-
-/** From a point to the nearest point of a cell; 0 inside it. */
-function cellDistance(
-  area: WorldRect,
-  cell: number,
-  point: WorldPoint,
-): number {
-  const box = cellBox(area, cell);
-  const dx = Math.max(box.x - point.x, 0, point.x - (box.x + box.width));
-  const dy = Math.max(box.y - point.y, 0, point.y - (box.y + box.height));
-  return Math.hypot(dx, dy);
-}
-
-function preferredCells(member: WanderMember): readonly number[] {
-  return member.wander.areas.length === 0 ? ALL_CELLS : member.wander.areas;
-}
-
-function positionAt(leg: Leg, t: number): WorldPoint {
-  if (leg.kind === 'stop') {
-    return leg.at;
-  }
-  if (leg.kind === 'move') {
-    return linePoint(
-      leg.from,
-      leg.offset,
-      leg.easing,
-      progressAt(leg.startT, leg.endT, t),
-      leg.range,
-    );
-  }
-  if (t >= leg.endT) {
-    return leg.to;
-  }
-  if (t <= leg.startT) {
-    return leg.from;
-  }
-  const share = (t - leg.startT) / (leg.endT - leg.startT);
-  return {
-    x: leg.from.x + (leg.to.x - leg.from.x) * share,
-    y: leg.from.y + (leg.to.y - leg.from.y) * share,
-  };
-}
-
-function destinationOf(leg: Leg): WorldPoint {
-  switch (leg.kind) {
-    case 'stop':
-      return leg.at;
-    case 'walk':
-    case 'return':
-      return leg.to;
-    case 'move':
-      return positionAt(leg, leg.endT);
-  }
-}
-
-/** The key of the member's state's move (Story 4.12); null: none. */
-function stateMoveKeyOf(member: WanderMember): string | null {
-  return member.stateMove?.key ?? null;
-}
-
-/** Whether `point` counts as at the place to stay `place` (Story 4.12). */
-function atPlace(place: WorldPoint, point: WorldPoint): boolean {
-  return Math.hypot(point.x - place.x, point.y - place.y) < AT_PLACE_DISTANCE;
-}
-
-function samePoint(a: WorldPoint, b: WorldPoint): boolean {
-  return a.x === b.x && a.y === b.y;
-}
-
-function sameRange(a: Range, b: Range): boolean {
-  return (
-    a.minX === b.minX &&
-    a.maxX === b.maxX &&
-    a.minY === b.minY &&
-    a.maxY === b.maxY
-  );
-}
-
-/**
- * Segment `index` of a move starting at `from` at `t`, forward being
- * `direction` so far, for an actor of 大小 `scale` in `range`; a `line`
- * turns the walker to face the way it goes (planLine).
- */
-function segmentLeg(
-  walker: Walker,
-  { key, segments }: MoveRequest,
-  source: MoveSource,
-  index: number,
-  direction: MoveDirection,
-  from: WorldPoint,
-  t: number,
-  scale: number,
-  range: Range,
-): MoveLeg {
-  const segment = segments[index] as MoveSegment;
-  const base = {
-    kind: 'move',
-    source,
-    key,
-    segments,
-    index,
-    from,
-    startT: t,
-    endT: t + segmentMs(segment),
-    range,
-  } as const;
-  if (segment.type === 'hold') {
-    return {
-      ...base,
-      direction,
-      offset: { x: 0, y: 0 },
-      easing: 'linear',
-      moving: false,
-    };
-  }
-  const plan = planLine(segment, from, direction, scale, range);
-  walker.facing = plan.facing;
-  return {
-    ...base,
-    direction: plan.direction,
-    offset: plan.offset,
-    easing: segment.easing ?? 'linear',
-    moving: true,
-  };
-}
-
 export function createWanderer({
   random = Math.random,
 }: WanderOptions = {}): Wanderer {
@@ -626,111 +221,6 @@ export function createWanderer({
     return points;
   }
 
-  /** A new actor's place: in a preferred cell, far from the others. */
-  function arrivalPoint(
-    member: WanderMember,
-    area: WorldRect,
-    reach: Reach,
-    range: Range,
-    others: readonly WorldPoint[],
-  ): WorldPoint {
-    const cells = preferredCells(member);
-    let best: WorldPoint | undefined;
-    let bestRoom = -1;
-    for (let i = 0; i < ARRIVAL_TRIES; i += 1) {
-      const box = cellBox(
-        area,
-        cells[Math.floor(random() * cells.length)] as number,
-      );
-      const point = clampInto(range, {
-        x: box.x + random() * box.width,
-        y: box.y + random() * box.height - reach.middle,
-      });
-      const room = Math.min(
-        ...others.map((other) =>
-          Math.hypot(other.x - point.x, other.y - point.y),
-        ),
-      );
-      if (room > bestRoom) {
-        best = point;
-        bestRoom = room;
-      }
-      if (others.length === 0) {
-        break;
-      }
-    }
-    return best as WorldPoint;
-  }
-
-  /** The next point from `from` (the direction wheel), or null: none fits. */
-  function nextPoint(
-    from: WorldPoint,
-    member: WanderMember,
-    area: WorldRect,
-    reach: Reach,
-    range: Range,
-    others: readonly WorldPoint[],
-  ): WorldPoint | null {
-    let length =
-      between(WANDER_STEP_HEIGHTS.min, WANDER_STEP_HEIGHTS.max) * reach.height;
-    let candidates: WorldPoint[] = [];
-    for (let halved = 0; halved <= STEP_HALVINGS; halved += 1) {
-      for (let k = 0; k < WANDER_DIRECTIONS; k += 1) {
-        const angle =
-          (2 * Math.PI * k) / WANDER_DIRECTIONS +
-          between(-DIRECTION_JITTER, DIRECTION_JITTER);
-        const candidate = {
-          x: from.x + length * Math.cos(angle),
-          y: from.y + length * Math.sin(angle),
-        };
-        if (inside(range, candidate)) {
-          candidates.push(candidate);
-        }
-      }
-      if (candidates.length > 0) {
-        break;
-      }
-      length /= 2;
-    }
-    if (candidates.length === 0) {
-      return null;
-    }
-    const preferred = random() < WANDER_PREFERRED_CHANCE;
-    const cells = preferredCells(member);
-    const sigma = area.height / 6;
-    const space = WANDER_PERSONAL_SPACE_HEIGHTS * reach.height;
-    const weights = candidates.map((candidate) => {
-      let weight = 1;
-      if (preferred) {
-        const middle = { x: candidate.x, y: candidate.y + reach.middle };
-        const distance = Math.min(
-          ...cells.map((cell) => cellDistance(area, cell, middle)),
-        );
-        weight = Math.exp((-WEIGHT_FALLOFF * distance) / sigma);
-      }
-      for (const other of others) {
-        const near =
-          Math.hypot(other.x - candidate.x, other.y - candidate.y) / space;
-        weight *=
-          PERSONAL_SPACE_FLOOR +
-          (1 - PERSONAL_SPACE_FLOOR) * (1 - Math.exp(-near * near));
-      }
-      return weight;
-    });
-    const total = weights.reduce((sum, weight) => sum + weight, 0);
-    if (!(total > 0)) {
-      return candidates[Math.floor(random() * candidates.length)] as WorldPoint;
-    }
-    let pick = random() * total;
-    for (const [i, candidate] of candidates.entries()) {
-      pick -= weights[i] as number;
-      if (pick < 0) {
-        return candidate;
-      }
-    }
-    return candidates[candidates.length - 1] as WorldPoint;
-  }
-
   /** A walk from `from` starting at `t`, or a new stop there: none fits. */
   function walkFrom(
     walker: Walker,
@@ -748,6 +238,7 @@ export function createWanderer({
       reach,
       range,
       othersOf(member.key, t),
+      random,
     );
     const distance = to === null ? 0 : Math.hypot(to.x - from.x, to.y - from.y);
     if (to === null || !(distance > 0)) {
@@ -775,27 +266,10 @@ export function createWanderer({
     range: Range | null,
     t: number,
   ): Walker {
-    const walker = (leg: Leg): Walker => ({
-      leg,
-      facing: 'left',
-      held: false,
-      wanders: member.wander.enabled,
-      range,
-      request: undefined,
-      t,
-      place: null,
-      placeFacing: null,
-      moveFacing: 'left',
-      state: member.state,
-      stateMoveKey: stateMoveKeyOf(member),
-      stateMoveStopped: false,
-      dropped: false,
-      stateMoveAfter: null,
-    });
     if (range === null) {
-      return walker({
+      return newWalker(member, range, t, {
         kind: 'stop',
-        at: centreOf(area, reach),
+        at: centredIn(area, reach),
         untilT: Infinity,
       });
     }
@@ -805,249 +279,157 @@ export function createWanderer({
       reach,
       range,
       othersOf(member.key, t),
+      random,
     );
-    return walker({
+    return newWalker(member, range, t, {
       kind: 'stop',
       at,
       untilT: staysPut(member) ? Infinity : t + pauseOf(member),
     });
   }
 
-  /**
-   * Starts a move, `source`'s, from `from` at `t` (Story 4.12: at its place
-   * to stay, how it faces now is what it turns back to once it walks back;
-   * but not when it was only just getting back there, still facing the way
-   * it walked).
-   */
-  function startMove(
+  /** Held by the user: where it is dragged; back in if the area shrank. */
+  function keepHeld(
     walker: Walker,
-    request: MoveRequest,
-    source: MoveSource,
-    from: WorldPoint,
+    area: WorldRect,
+    reach: Reach,
+    range: Range | null,
     t: number,
-    member: WanderMember,
-    range: Range,
   ): void {
-    walker.moveFacing = walker.facing;
-    if (
-      walker.place !== null &&
-      walker.leg.kind !== 'return' &&
-      atPlace(walker.place, from)
-    ) {
-      walker.placeFacing = walker.facing;
+    const at = positionAt(walker.leg, t);
+    if (range === null) {
+      walker.leg = {
+        kind: 'stop',
+        at: centredIn(area, reach),
+        untilT: Infinity,
+      };
+    } else if (!inside(range, at)) {
+      walker.leg = {
+        kind: 'stop',
+        at: clampInto(range, at),
+        untilT: Infinity,
+      };
     }
-    walker.leg = segmentLeg(
-      walker,
-      request,
-      source,
-      0,
-      forwardOf(walker.facing),
-      from,
-      t,
-      member.scale,
-      range,
-    );
   }
 
   /**
-   * A walk straight back to `place` from `from` at `t` (Story 4.12),
-   * facing the way it goes as a walk does.
+   * Its hitbox does not fit the area: it stands at the centre. Not fitting
+   * ends a move too, and one asked for is not run; it stays put afresh
+   * wherever it fits again.
    */
-  function returnLeg(
-    walker: Walker,
-    from: WorldPoint,
-    place: WorldPoint,
-    t: number,
-    member: WanderMember,
-  ): Leg {
-    const distance = Math.hypot(place.x - from.x, place.y - from.y);
-    const dx = place.x - from.x;
-    if (Math.abs(dx) >= VERTICAL_WALK_SHARE * distance) {
-      walker.facing = dx > 0 ? 'right' : 'left';
-    }
-    const speed = MOVE_RETURN_SPEED_DIP_PER_SECOND * member.scale;
-    return {
-      kind: 'return',
-      from,
-      to: place,
-      startT: t,
-      endT: t + (distance / speed) * 1000,
+  function standUnfit(walker: Walker, area: WorldRect, reach: Reach): void {
+    walker.request = undefined;
+    walker.place = null;
+    walker.leg = {
+      kind: 'stop',
+      at: centredIn(area, reach),
+      untilT: Infinity,
     };
   }
 
   /**
-   * A move from `step` (Story 4.9): starts or stops the one its pack asked
-   * for, then moves the one it runs on: into a changed `range`, to its
-   * next segment at the first tick at or after a segment's end. Whether it
-   * still runs one; one just over is left a stop with no end, for the rest
-   * of `update` to treat as one that goes back (Story 4.12), runs its
-   * state's move, starts wandering again or stays put.
+   * Put down since the last tick (Story 4.12): with a state's move to run,
+   * it stands a while before starting it over.
    */
-  function runMove(
+  function notePutDown(
     walker: Walker,
     member: WanderMember,
+    stateMove: MoveRequest | null,
+    t: number,
+  ): void {
+    if (walker.dropped) {
+      walker.dropped = false;
+      if (stateMove !== null && !walker.stateMoveStopped) {
+        walker.stateMoveAfter = t + pauseOf(member);
+      }
+    }
+  }
+
+  /**
+   * Its state's move, over and over (put down: a pause first). Whether it
+   * has one to run: it then neither stays put nor wanders this tick.
+   */
+  function runStateMove(
+    walker: Walker,
+    member: WanderMember,
+    stateMove: MoveRequest | null,
     range: Range,
     t: number,
   ): boolean {
-    const { request } = walker;
-    walker.request = undefined;
-    if (
-      (request === null || request === 'stop') &&
-      walker.leg.kind === 'move'
-    ) {
-      // Its state's move stays stopped while the state lasts (the pack's
-      // `move` null, not the stage's `stop`); after the pack's own, the
-      // state's starts over (Story 4.12).
-      if (request === null && walker.leg.source === 'state') {
-        walker.stateMoveStopped = true;
-      }
-      walker.leg = {
-        kind: 'stop',
-        at: positionAt(walker.leg, t),
-        untilT: Infinity,
-      };
-    } else if (typeof request === 'object' && request !== null) {
-      // From where it is now (back in, should the range have changed),
-      // walking back to its place to stay included.
+    if (stateMove !== null && !walker.stateMoveStopped) {
       const from = clampInto(range, positionAt(walker.leg, t));
-      startMove(walker, request, 'pack', from, t, member, range);
-    }
-    let { leg } = walker;
-    if (leg.kind !== 'move') {
-      return false;
-    }
-    if (!sameRange(leg.range, range)) {
-      // The area or its size changed: it goes on, clamped into the new one.
-      leg = { ...leg, range };
-      walker.leg = leg;
-    }
-    if (t < leg.endT) {
+      if (walker.stateMoveAfter !== null && t < walker.stateMoveAfter) {
+        walker.leg = { kind: 'stop', at: from, untilT: Infinity };
+        return true;
+      }
+      walker.stateMoveAfter = null;
+      startMove(walker, stateMove, 'state', from, t, member, range);
       return true;
     }
-    const end = positionAt(leg, leg.endT);
-    if (leg.index + 1 < leg.segments.length) {
-      walker.leg = segmentLeg(
-        walker,
-        leg,
-        leg.source,
-        leg.index + 1,
-        leg.direction,
-        end,
-        t,
-        member.scale,
-        range,
-      );
-      return true;
-    }
-    walker.leg = { kind: 'stop', at: end, untilT: Infinity };
+    walker.stateMoveAfter = null;
     return false;
   }
 
-  /**
-   * Its place to stay (Story 4.12): where it is at the first tick it stays
-   * put, or at the first after it was put down; clamped into a changed
-   * range; none once it no longer stays put.
-   */
-  function keepPlace(
+  /** The area or the actor's size changed: back in, and a new point. */
+  function backInside(
     walker: Walker,
+    member: WanderMember,
+    area: WorldRect,
+    reach: Reach,
+    range: Range,
     staying: boolean,
+    t: number,
+  ): void {
+    const here = positionAt(walker.leg, t);
+    if (!inside(range, here) || !inside(range, destinationOf(walker.leg))) {
+      const back = clampInto(range, here);
+      walker.leg =
+        walker.leg.kind === 'walk' && !staying
+          ? walkFrom(walker, back, t, member, area, reach, range)
+          : {
+              kind: 'stop',
+              at: back,
+              untilT: walker.leg.kind === 'stop' ? walker.leg.untilT : Infinity,
+            };
+    }
+  }
+
+  /** Staying put: it stands where it is, with no end. */
+  function stayPut(walker: Walker, t: number): void {
+    const { leg } = walker;
+    if (leg.kind !== 'stop' || leg.untilT !== Infinity) {
+      walker.leg = { kind: 'stop', at: positionAt(leg, t), untilT: Infinity };
+    }
+  }
+
+  /** Wandering: a stop, then a walk to the next point, then a stop. */
+  function wanderOn(
+    walker: Walker,
+    member: WanderMember,
+    area: WorldRect,
+    reach: Reach,
     range: Range,
     t: number,
   ): void {
-    if (!staying) {
-      walker.place = null;
-      walker.placeFacing = null;
-    } else if (walker.place === null || walker.dropped) {
-      walker.place = clampInto(range, positionAt(walker.leg, t));
-      walker.placeFacing =
-        walker.leg.kind === 'move' ? walker.moveFacing : walker.facing;
-    } else if (!inside(range, walker.place)) {
-      walker.place = clampInto(range, walker.place);
+    const { leg } = walker;
+    if (leg.kind === 'stop' && leg.untilT === Infinity) {
+      // Wandering again (on hold no longer, put down, turned mid-walk: the
+      // same), or fitting again: a stop first.
+      walker.leg = { ...leg, untilT: t + pauseOf(member) };
+    } else if (leg.kind === 'walk' && t >= leg.endT) {
+      walker.leg = { kind: 'stop', at: leg.to, untilT: t + pauseOf(member) };
+    } else if (leg.kind === 'stop' && t >= leg.untilT) {
+      walker.leg = walkFrom(walker, leg.at, t, member, area, reach, range);
     }
   }
 
   /**
-   * The state its pack is sent, or that state's move, changing (Story
-   * 4.12): stops the state's move it runs, and the pack's only when the
-   * state changed (not its walk back), and lets the new state's move run.
-   * Held by the user it runs none, so only that last matters then.
+   * One tick of an actor already on stage, at `t`: every step, in the order
+   * they come. This list is the one place that says the order; each step is
+   * the function of that name, above or in walker.ts. A step that says the
+   * tick is over for this actor (it returns true, or `return` follows it)
+   * keeps the later ones from running.
    */
-  function noteState(walker: Walker, member: WanderMember, t: number): void {
-    const key = stateMoveKeyOf(member);
-    if (member.state === walker.state && key === walker.stateMoveKey) {
-      return;
-    }
-    const stateChanged = member.state !== walker.state;
-    walker.state = member.state;
-    walker.stateMoveKey = key;
-    walker.stateMoveStopped = false;
-    // Only its state's move changing (its pack in trouble no longer, say)
-    // leaves a move the pack asked for running.
-    if (
-      walker.leg.kind === 'move' &&
-      (stateChanged || walker.leg.source === 'state')
-    ) {
-      walker.leg = {
-        kind: 'stop',
-        at: positionAt(walker.leg, t),
-        untilT: Infinity,
-      };
-    }
-  }
-
-  /**
-   * Walking back to its place to stay (Story 4.12): on, towards the place
-   * as it now is, or there at the first tick at or after the walk's end,
-   * facing as before; stopped where it is once it no longer stays put; or
-   * started, staying put away from its place. Whether it walks back still.
-   */
-  function goBack(
-    walker: Walker,
-    member: WanderMember,
-    staying: boolean,
-    range: Range,
-    t: number,
-  ): boolean {
-    const { leg, place } = walker;
-    const here = positionAt(leg, t);
-    if (leg.kind === 'return') {
-      if (place === null) {
-        // No longer staying put: it stops where it is.
-        walker.leg = { kind: 'stop', at: here, untilT: Infinity };
-        return false;
-      }
-      if (!samePoint(leg.to, place) || !inside(range, here)) {
-        // The area changed: back in, towards its place as it now is.
-        walker.leg = returnLeg(
-          walker,
-          clampInto(range, here),
-          place,
-          t,
-          member,
-        );
-        return true;
-      }
-      if (t < leg.endT) {
-        return true;
-      }
-      walker.leg = { kind: 'stop', at: place, untilT: Infinity };
-      if (walker.placeFacing !== null) {
-        walker.facing = walker.placeFacing;
-      }
-      return false;
-    }
-    if (!staying || place === null || leg.kind !== 'stop') {
-      return false;
-    }
-    // Back in first, should the area have shrunk: put back is not away.
-    const from = clampInto(range, here);
-    if (atPlace(place, from)) {
-      return false;
-    }
-    walker.leg = returnLeg(walker, from, place, t, member);
-    return true;
-  }
-
   function update(
     walker: Walker,
     member: WanderMember,
@@ -1059,97 +441,47 @@ export function createWanderer({
     walker.range = range;
     walker.wanders = member.wander.enabled;
     walker.t = t;
-    // Held or not fitting too: a state changed meanwhile, even if back to
-    // what it was, lets its move run again once put down or fitting.
+    // 1. Its state, or its state's move, changed. Held or not fitting too:
+    //    a state changed meanwhile, even if back to what it was, lets its
+    //    move run again once put down or fitting.
     noteState(walker, member, t);
+    // 2. Held by the user.
     if (walker.held) {
-      // Held: it stays where it is dragged; only back in if the area shrank.
-      const at = positionAt(walker.leg, t);
-      if (range === null) {
-        walker.leg = {
-          kind: 'stop',
-          at: centreOf(area, reach),
-          untilT: Infinity,
-        };
-      } else if (!inside(range, at)) {
-        walker.leg = {
-          kind: 'stop',
-          at: clampInto(range, at),
-          untilT: Infinity,
-        };
-      }
+      keepHeld(walker, area, reach, range, t);
       return;
     }
+    // 3. Not fitting the area.
     if (range === null) {
-      // Not fitting ends a move too, and one asked for is not run; it
-      // stays put afresh wherever it fits again.
-      walker.request = undefined;
-      walker.place = null;
-      walker.leg = {
-        kind: 'stop',
-        at: centreOf(area, reach),
-        untilT: Infinity,
-      };
+      standUnfit(walker, area, reach);
       return;
     }
     const staying = staysPut(member);
     const stateMove = member.stateMove ?? null;
+    // 4. Its place to stay; just put down, the pause before its state's move.
     keepPlace(walker, staying, range, t);
-    if (walker.dropped) {
-      walker.dropped = false;
-      if (stateMove !== null && !walker.stateMoveStopped) {
-        walker.stateMoveAfter = t + pauseOf(member);
-      }
-    }
-    // A move comes before going back, staying put and wandering; one just
-    // over goes on below as a stop with no end.
+    notePutDown(walker, member, stateMove, t);
+    // 5. A move comes before going back, staying put and wandering; one just
+    //    over goes on below as a stop with no end.
     if (runMove(walker, member, range, t)) {
       return;
     }
+    // 6. Going back to its place to stay.
     if (goBack(walker, member, staying, range, t)) {
       return;
     }
-    if (stateMove !== null && !walker.stateMoveStopped) {
-      // Its state's move, over and over (put down: a pause first).
-      const from = clampInto(range, positionAt(walker.leg, t));
-      if (walker.stateMoveAfter !== null && t < walker.stateMoveAfter) {
-        walker.leg = { kind: 'stop', at: from, untilT: Infinity };
-        return;
-      }
-      walker.stateMoveAfter = null;
-      startMove(walker, stateMove, 'state', from, t, member, range);
+    // 7. Its state's move.
+    if (runStateMove(walker, member, stateMove, range, t)) {
       return;
     }
-    walker.stateMoveAfter = null;
-    const here = positionAt(walker.leg, t);
-    if (!inside(range, here) || !inside(range, destinationOf(walker.leg))) {
-      // The area or the actor's size changed: back in, and a new point.
-      const back = clampInto(range, here);
-      walker.leg =
-        walker.leg.kind === 'walk' && !staying
-          ? walkFrom(walker, back, t, member, area, reach, range)
-          : {
-              kind: 'stop',
-              at: back,
-              untilT: walker.leg.kind === 'stop' ? walker.leg.untilT : Infinity,
-            };
-    }
-    const { leg } = walker;
+    // 8. Back inside an area that changed.
+    backInside(walker, member, area, reach, range, staying, t);
+    // 9. Staying put.
     if (staying) {
-      if (leg.kind !== 'stop' || leg.untilT !== Infinity) {
-        walker.leg = { kind: 'stop', at: positionAt(leg, t), untilT: Infinity };
-      }
+      stayPut(walker, t);
       return;
     }
-    if (leg.kind === 'stop' && leg.untilT === Infinity) {
-      // Wandering again (on hold no longer, put down, turned mid-walk: the
-      // same), or fitting again: a stop first.
-      walker.leg = { ...leg, untilT: t + pauseOf(member) };
-    } else if (leg.kind === 'walk' && t >= leg.endT) {
-      walker.leg = { kind: 'stop', at: leg.to, untilT: t + pauseOf(member) };
-    } else if (leg.kind === 'stop' && t >= leg.untilT) {
-      walker.leg = walkFrom(walker, leg.at, t, member, area, reach, range);
-    }
+    // 10. Wandering.
+    wanderOn(walker, member, area, reach, range, t);
   }
 
   return {

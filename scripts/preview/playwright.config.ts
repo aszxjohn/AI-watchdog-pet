@@ -2,7 +2,8 @@
  * How scripts/preview.mjs has Playwright show the packs (./show.ts): one app
  * at a time, each open until the user quits it, so no timeout. Apart from
  * the root's playwright.config.ts, so that `npm run e2e` never runs it;
- * vitest takes `*.test.ts` only. No screenshots, videos or traces.
+ * vitest takes `*.test.ts` and `*.test.tsx` only. No screenshots, videos or
+ * traces.
  */
 import { defineConfig } from '@playwright/test';
 import path from 'node:path';

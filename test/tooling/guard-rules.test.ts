@@ -251,7 +251,11 @@ describe('dependency-cruiser rules', () => {
     'packs-not-to-detection-or-pool',
     'preload-only-electron-and-shared',
     'overlay-no-react',
+    'overlay-world-not-to-renderer',
     'react-only-in-panels',
+    'panels-logic-no-react',
+    'panels-logic-not-to-views',
+    'src-not-to-character-edit-barrel',
     'web-side-no-node-builtins',
     'web-side-no-electron',
     'no-circular',
@@ -365,12 +369,28 @@ describe('dependency-cruiser rules', () => {
         './to-others',
       ),
       'src/overlay/to-react.ts': imports('react', 'react-dom/client'),
+      'src/overlay/world/target.ts': target,
+      'src/overlay/renderer/target.ts': target,
+      'src/overlay/world/to-renderer.ts': imports('../renderer/target'),
+      'src/overlay/renderer/to-world.ts': imports('../world/target'),
       'src/main/to-react.ts': imports('react', 'react-dom/client'),
       'src/shared/to-react.ts': imports('react/jsx-runtime'),
-      'src/panels/uses-react.ts': imports(
+      'src/panels/uses-react.tsx': imports(
         'react',
         'react/jsx-runtime',
         'react-dom/client',
+      ),
+      'src/panels/logic-to-react.ts': imports('react', 'react-dom/client'),
+      'src/panels/view-target.tsx': target,
+      'src/panels/logic-to-view.ts': imports('./view-target'),
+      'src/panels/character-edit.ts': target,
+      'src/panels/to-barrel.tsx': imports('./character-edit'),
+      // One folder down, where most of the panel's logic is.
+      'src/panels/character/view-target.tsx': target,
+      'src/panels/character/logic.ts': imports(
+        'react',
+        './view-target',
+        '../character-edit',
       ),
       'src/main/to-missing.ts': imports('./missing'),
       // The cycle closes only through a type-only import, so the rule must
@@ -464,6 +484,11 @@ describe('dependency-cruiser rules', () => {
       'node_modules/react-dom/client.js',
     ],
     [
+      'overlay-world-not-to-renderer',
+      'src/overlay/world/to-renderer.ts',
+      'src/overlay/renderer/target.ts',
+    ],
+    [
       'react-only-in-panels',
       'src/main/to-react.ts',
       'node_modules/react/index.js',
@@ -482,6 +507,41 @@ describe('dependency-cruiser rules', () => {
       'react-only-in-panels',
       'src/overlay/to-react.ts',
       'node_modules/react-dom/client.js',
+    ],
+    [
+      'panels-logic-no-react',
+      'src/panels/logic-to-react.ts',
+      'node_modules/react/index.js',
+    ],
+    [
+      'panels-logic-no-react',
+      'src/panels/logic-to-react.ts',
+      'node_modules/react-dom/client.js',
+    ],
+    [
+      'panels-logic-not-to-views',
+      'src/panels/logic-to-view.ts',
+      'src/panels/view-target.tsx',
+    ],
+    [
+      'src-not-to-character-edit-barrel',
+      'src/panels/to-barrel.tsx',
+      'src/panels/character-edit.ts',
+    ],
+    [
+      'panels-logic-no-react',
+      'src/panels/character/logic.ts',
+      'node_modules/react/index.js',
+    ],
+    [
+      'panels-logic-not-to-views',
+      'src/panels/character/logic.ts',
+      'src/panels/character/view-target.tsx',
+    ],
+    [
+      'src-not-to-character-edit-barrel',
+      'src/panels/character/logic.ts',
+      'src/panels/character-edit.ts',
     ],
     ['not-to-unresolvable', 'src/main/to-missing.ts', './missing'],
     [
@@ -581,9 +641,15 @@ describe('dependency-cruiser rules', () => {
     ).toStrictEqual([]);
   });
 
+  it('lets overlay/renderer import overlay/world', () => {
+    expect(
+      violations.filter((v) => v.from === 'src/overlay/renderer/to-world.ts'),
+    ).toStrictEqual([]);
+  });
+
   it('lets src/panels import react and react-dom', () => {
     expect(
-      violations.filter((v) => v.from === 'src/panels/uses-react.ts'),
+      violations.filter((v) => v.from === 'src/panels/uses-react.tsx'),
     ).toStrictEqual([]);
   });
 

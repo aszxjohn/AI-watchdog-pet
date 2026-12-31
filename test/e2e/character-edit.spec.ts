@@ -4,8 +4,8 @@
  * launched by Playwright's `_electron` with a temporary HOME and userData,
  * the probe pack (the contract test pack under the probe's id, with its own
  * entry: the canvas draws its actor) handed over as a launch argument and
- * imported once ready. It covers what only
- * App.tsx's wiring does: 儲存 reaching main/settings (the fixed parameters,
+ * imported once ready. It covers what only the wiring in the panel's
+ * .tsx files does: 儲存 reaching main/settings (the fixed parameters,
  * then the pack's: a checkbox, a slider, a drop-down and asset radio
  * buttons whose thumbnails load from `pack://`, and a pack parameter's
  * 還原預設), a URL change held back while the page has unsaved changes

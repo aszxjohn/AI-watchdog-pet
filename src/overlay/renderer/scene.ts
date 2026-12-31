@@ -3,13 +3,12 @@
  * worked out as plain data: no PixiJS and no DOM, so it is unit-tested
  * under Node. pixi-stage.ts draws it.
  *
- * - An actor is placed (sceneMembers; where: the `place` given, the
- *   overlay's being world/wander.ts's, Story 4.1, else world/layout.ts's
- *   row) when its pack is installed, its character is in StageView's
- *   `characters` and the pack's look (its manifest at the version
- *   installed) has come; one whose character is missing from `characters`
- *   (or from that manifest) is reported in `missing`, by pack, and drawn
- *   nowhere.
+ * - An actor is placed (world/members.ts's stageMembers; where: the
+ *   `place` given, the overlay's being world/wander.ts's, Story 4.1) when
+ *   its pack is installed, its character is in StageView's `characters`
+ *   and the pack's look (its manifest at the version installed) has come;
+ *   one whose character is missing from `characters` (or from that
+ *   manifest) is reported in `missing`, by pack, and drawn nowhere.
  * - A placed actor whose state maps (world/states.ts: in the character's
  *   `states` or its `fallback`) is drawn when its pack's latest valid
  *   draw, made by the version installed, has it: its sprite commands,
@@ -56,7 +55,8 @@
  *   `ready`), or with a bitmap while pixi-stage.ts has a bitmap texture of
  *   it up (`bitmapReady`), or in the placeholder (always on screen: it
  *   loads nothing), takes the mouse over its manifest `hitbox` times its
- *   大小, at its position, named by its session key; the one drawn on top
+ *   大小, at its position, named by its session key (world/hitbox.ts's
+ *   hitAreaOf: the world works the area out); the one drawn on top
  *   (the one held, if drawn) comes last (pointer.ts gives the last one
  *   under the cursor). Any other actor takes no mouse: not drawn, an empty
  *   list, only particles, or only sprites whose textures are still loading
@@ -84,15 +84,12 @@ import {
   splitSessionKey,
 } from '../../shared/detection-events';
 import {
-  declaresAtLeast,
   type Facing,
   type LocalBox,
   type LocalPoint,
-  MOTION_API_VERSION,
-  type PackCharacter,
   SPRITE_COMMAND_DEFAULTS,
 } from '../../shared/pack-api';
-import type { StageCharacter, StageView } from '../../shared/stage-view';
+import type { StageView } from '../../shared/stage-view';
 import type { PackLook } from '../looks';
 import type { PackDraw } from '../pack-host/host';
 import type { ImageBitmapLike } from '../../shared/draw-size';
@@ -102,17 +99,16 @@ import type {
   ParticlesCommand,
   SpriteCommand,
 } from '../pack-host/draw-rules';
-import { packIdOf } from '../pack-host/rules';
 import type { HitArea } from '../pointer';
 import {
-  rowLayout,
-  type RowMember,
+  mirrorPoint,
   type WorldPoint,
   type WorldSize,
-} from '../world/layout';
+} from '../world/geometry';
+import { hitAreaOf, placedHitbox, stageMirrors } from '../world/hitbox';
+import { type StageMember, stageMembers } from '../world/members';
 import type { FlyingProjectile } from '../world/projectiles';
 import { mappedState } from '../world/states';
-import type { WanderMember, WorldRect } from '../world/wander';
 
 /** One sprite to draw, every field given. */
 export interface SceneSprite {
@@ -247,12 +243,13 @@ export interface SceneInput {
    */
   readonly troubled: (packId: string) => boolean;
   /**
-   * Where the actors stand (world/layout.ts's row by default; the overlay
-   * gives world/wander.ts's, Story 4.1). One with no position is not drawn.
+   * Where the actors stand (the overlay gives world/wander.ts's, Story
+   * 4.1). One with no position is not drawn. No default: the overlay
+   * cannot leave it out by mistake.
    */
-  readonly place?: (
+  readonly place: (
     world: WorldSize,
-    members: readonly RowMember<string>[],
+    members: readonly StageMember[],
   ) => ReadonlyMap<string, WorldPoint>;
   /**
    * Which way an actor faces (world/wander.ts, Story 4.1); `left` for
@@ -323,34 +320,6 @@ export function particleActorsOf(scene: Scene): SceneActor[] {
   return scene.actors.filter((actor) => actor.placeholder === undefined);
 }
 
-/**
- * Where `box` (in an actor's local coordinates) is in the world: × the
- * actor's `scale`, its local origin at `origin`.
- */
-export function worldBoxOf(
-  origin: WorldPoint,
-  box: LocalBox,
-  scale: number,
-): WorldRect {
-  return {
-    x: origin.x + box.x * scale,
-    y: origin.y + box.y * scale,
-    width: box.width * scale,
-    height: box.height * scale,
-  };
-}
-
-/**
- * What takes the mouse for an actor: its `hitbox` × `scale` at its place
- * (buildScene passes placedHitbox()).
- */
-export function hitAreaOf(
-  actor: Pick<SceneActor, 'sessionKey' | 'x' | 'y' | 'scale'>,
-  hitbox: LocalBox,
-): HitArea<SessionKey> {
-  return { key: actor.sessionKey, ...worldBoxOf(actor, hitbox, actor.scale) };
-}
-
 const EMPTY: Scene = Object.freeze({
   actors: [],
   resolution: 1,
@@ -378,125 +347,6 @@ export function badgeContentOf(
   };
 }
 
-/**
- * An actor the stage can place (sceneMembers), with what placing it
- * (world/layout.ts, world/wander.ts: `key` is its `actorId`) and drawing it
- * needs.
- */
-export interface SceneMember extends RowMember<string>, WanderMember {
-  readonly bounds: LocalBox;
-  /** Its character's `badges` fixed parameter. */
-  readonly badges: boolean;
-  readonly actor: StageView['actors'][number];
-  readonly look: PackLook;
-  readonly character: PackCharacter;
-}
-
-/** The actors the stage can place, and the packs with one it cannot. */
-export interface SceneMembers {
-  /** In StageView's order. */
-  readonly members: readonly SceneMember[];
-  /**
-   * The installed packs with an actor whose character the stage has no
-   * values for (StageView's `characters`, or the pack's manifest).
-   */
-  readonly missing: ReadonlySet<string>;
-}
-
-/**
- * The actors of `view` the stage can place (see the module comment): its
- * pack installed and compatible, its character in StageView's `characters`
- * and in the pack's look, which has come at the version installed. Whether
- * it is drawn as the placeholder, or its pack is in trouble, does not
- * matter here. buildScene places these, and the overlay hands them to
- * world/wander.ts each tick (Story 4.1).
- */
-export function sceneMembers(
-  view: Pick<StageView, 'actors' | 'characters' | 'packs'>,
-  look: (packId: string) => PackLook | undefined,
-): SceneMembers {
-  const installed = new Map(
-    view.packs.installed.map((pack) => [pack.id, pack]),
-  );
-  const missing = new Set<string>();
-  const members: SceneMember[] = [];
-  for (const actor of view.actors) {
-    const packId = packIdOf(actor.characterKey);
-    const pack = installed.get(packId);
-    if (pack === undefined || !pack.compatibility.compatible) {
-      // pack-host logs these: they get no sandbox.
-      continue;
-    }
-    const values: StageCharacter | undefined =
-      view.characters[actor.characterKey];
-    if (values === undefined) {
-      missing.add(packId);
-      continue;
-    }
-    const packLook = look(packId);
-    if (packLook === undefined || packLook.version !== pack.version) {
-      continue;
-    }
-    const character = packLook.character(
-      actor.characterKey.slice(packId.length + 1),
-    );
-    if (character === undefined) {
-      missing.add(packId);
-      continue;
-    }
-    members.push({
-      key: actor.actorId,
-      bounds: character.bounds,
-      hitbox: character.hitbox,
-      scale: values.fixed.scale,
-      badges: values.fixed.badges,
-      wander: values.fixed.wander,
-      actor,
-      look: packLook,
-      character,
-    });
-  }
-  return { members, missing };
-}
-
-/** `box` mirrored left to right about the local origin. */
-export function mirrorBox(box: LocalBox): LocalBox {
-  return { ...box, x: -box.x - box.width };
-}
-
-/** `point` mirrored left to right about the local origin (never −0). */
-export function mirrorPoint(point: LocalPoint): LocalPoint {
-  return { ...point, x: 0 - point.x };
-}
-
-/**
- * Whether the stage mirrors an actor of `look`'s pack facing `facing`: a
- * pack before 1.1 cannot know the facing (see the module comment).
- */
-export function stageMirrors(
-  look: Pick<PackLook, 'manifest'>,
-  facing: Facing,
-): boolean {
-  return (
-    facing === 'right' &&
-    !declaresAtLeast(look.manifest.apiVersion, MOTION_API_VERSION)
-  );
-}
-
-/**
- * The hitbox `member` takes the mouse with, and touches other actors with
- * (Story 4.5, world/proximity.ts), facing `facing`: its character's,
- * mirrored while the stage mirrors it (a 1.0 pack's actor facing right).
- */
-export function placedHitbox(
-  member: Pick<SceneMember, 'look' | 'character'>,
-  facing: Facing,
-): LocalBox {
-  return stageMirrors(member.look, facing)
-    ? mirrorBox(member.character.hitbox)
-    : member.character.hitbox;
-}
-
 /** The scene for `input` (see the module comment). */
 export function buildScene({
   view,
@@ -505,7 +355,7 @@ export function buildScene({
   ready,
   bitmapReady = () => false,
   troubled,
-  place = rowLayout,
+  place,
   facing = () => 'left',
   held,
   projectiles = [],
@@ -519,7 +369,7 @@ export function buildScene({
   ) {
     return EMPTY;
   }
-  const { members, missing } = sceneMembers(view, look);
+  const { members, missing } = stageMembers(view, look);
   const placed = place(canvas.bounds, members);
   const drawn: { readonly actor: SceneActor; readonly hitbox: LocalBox }[] = [];
   for (const member of members) {

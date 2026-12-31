@@ -20,9 +20,8 @@ import {
   INTERACT_CLOSE_KINDS,
   type InteractKind,
 } from '../../shared/pack-api';
-import type { WorldPoint } from './layout';
+import type { WorldPoint, WorldRect } from './geometry';
 import { isNear, overlaps, type ProximityBody } from './proximity';
-import type { WorldRect } from './wander';
 
 /** One target an `interact` event goes to, and where it is (see above). */
 export interface InteractTarget {

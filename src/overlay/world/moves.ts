@@ -2,7 +2,7 @@
  * overlay/world (Story 4.9): the arithmetic of a move, the segments a
  * character declares in its manifest's `moves` and its pack runs with
  * `stage.move`. Pure functions, so they are unit-tested under Node;
- * wander.ts keeps each actor's move and asks these where it is.
+ * walker.ts keeps each actor's move, and legs.ts asks these where it is.
  *
  * - A `line` segment's point at a moment is its start plus its offset ×
  *   ease(its easing, how far through its time it is), clamped into the
@@ -23,11 +23,11 @@ import type {
   MoveLineSegment,
   MoveSegment,
 } from '../../shared/pack-api';
-import type { WorldPoint } from './layout';
+import type { WorldPoint } from './geometry';
 
 /**
  * Where an actor's local origin may be: its hitbox (mirrored too) wholly
- * inside the wander area (wander.ts's rangeOf).
+ * inside the wander area (area.ts's rangeOf).
  */
 export interface Range {
   readonly minX: number;

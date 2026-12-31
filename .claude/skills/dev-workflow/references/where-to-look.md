@@ -8,7 +8,7 @@
 | 需求類型 | 先看的 AD | 程式入口 |
 |---|---|---|
 | 設定面板的畫面或欄位 | AD-20、AD-23 | `src/panels/`、`src/shared/settings.ts`、`src/main/settings/store.ts` |
-| 角色編輯、參數、預覽 | AD-11、AD-15、AD-23 | `src/panels/character-edit.ts`、`src/main/settings/characters.ts`、`src/main/pool/demo-mode.ts` |
+| 角色編輯、參數、預覽 | AD-11、AD-15、AD-23 | `src/panels/character/`、`src/main/settings/characters.ts`、`src/main/pool/demo-mode.ts` |
 | 新增或修改 IPC 通道 | AD-20、AD-24 | `src/shared/ipc.ts`、`src/main/ipc/register.ts`、`src/preload/invoke.ts` |
 | main 推資料給畫面 | AD-3、AD-20 | `src/shared/stage-view.ts`、`src/main/stage-view/stage-view.ts`、`src/main/ipc/push.ts` |
 | 存檔格式、舊檔相容 | AD-3、AD-23 | `src/main/persist/migrate.ts`、`src/main/settings/migrations.ts` |

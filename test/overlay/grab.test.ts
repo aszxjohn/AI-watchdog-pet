@@ -6,14 +6,11 @@
  * and the drag ending when the held actor leaves.
  */
 import { describe, expect, it } from 'vitest';
+import { wanderAreaOf } from '../../src/overlay/world/area';
 import { createGrab } from '../../src/overlay/world/grab';
-import type { WorldPoint } from '../../src/overlay/world/layout';
-import {
-  createWanderer,
-  wanderAreaOf,
-  type WanderMember,
-  type WorldRect,
-} from '../../src/overlay/world/wander';
+import type { WorldPoint, WorldRect } from '../../src/overlay/world/geometry';
+import type { WanderMember } from '../../src/overlay/world/walker';
+import { createWanderer } from '../../src/overlay/world/wander';
 import {
   createWorld,
   TICK_MS,

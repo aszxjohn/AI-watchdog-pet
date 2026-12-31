@@ -2,7 +2,8 @@
  * The end-to-end tests (Story 3.5, Epic 2 retro B8): Playwright's
  * `_electron` launches the production build that `npm run e2e` puts in
  * `.vite/` (scripts/e2e-build.mjs). Only `test/e2e/*.spec.ts`; vitest takes
- * `*.test.ts` only, so neither runner picks up the other's files.
+ * `*.test.ts` and `*.test.tsx` only, so neither runner picks up the other's
+ * files.
  *
  * One worker: each test file launches the whole app. The timeout covers a
  * launch, the sandbox's boot and SANDBOX_IDLE_MS of waiting for it to be
