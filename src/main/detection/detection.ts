@@ -17,9 +17,10 @@
  * - Demo mode is off at every start and never saved. Turning it on starts
  *   the demo adapter (health `ok`); turning it off stops it, which ends its
  *   session.
- * - The source adapters it is given (main.ts: Claude Code's, Gemini CLI's
- *   and Cursor's) start with it and stop with it. Each reports its health
- *   itself, and may say what can be read of a single session (capabilityOf);
+ * - The source adapters it is given (main.ts: Claude Code's, Codex CLI's,
+ *   Gemini CLI's and Cursor's) start with it and stop with it. Each reports
+ *   its health itself, and may say what can be read of a single session
+ *   (capabilityOf);
  *   what one read of theirs produced reaches sessions as one change.
  *   One whose start() throws is logged and its health is degraded.
  * - One change, one notification: what a demo switch, a settings change or

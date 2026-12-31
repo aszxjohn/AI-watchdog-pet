@@ -198,6 +198,30 @@ export const STATUS_FILE_POLL_MS = 1_000;
 export const STATUS_FILE_MAX_BYTES = 64 * 1024;
 
 /**
+ * How long after one look at Codex CLI's name index (`session_index.jsonl`,
+ * where a renamed session's name is written) the next one is (Story 2.5):
+ * the index is read again only when its size or modification time changed,
+ * and a new name shows within this long.
+ */
+export const CODEX_NAME_INDEX_POLL_MS = 2_000;
+
+/**
+ * The most of Codex CLI's name index that is read: its last
+ * CODEX_NAME_INDEX_MAX_BYTES (Story 2.5). The last line written for a
+ * session holds its name, so the end of the index is enough for every
+ * session renamed since that much was written; one renamed longer ago is
+ * named after its working folder.
+ */
+export const CODEX_NAME_INDEX_MAX_BYTES = 4 * 1024 * 1024;
+
+/**
+ * A Codex CLI session closer than this to expiring is not sent a name that
+ * changed in the name index (Story 2.5): any event for a session that has
+ * just left would create it again.
+ */
+export const CODEX_NAME_UPDATE_MARGIN_MS = 60_000;
+
+/**
  * For a source whose records never show a turn end (`turnEnd: 'none'` in
  * its capability), main/detection/inference guesses the turn ended once
  * this long has passed since the session's last event, after a `turn.reply`
@@ -208,10 +232,10 @@ export const TURN_END_INFER_MS = 10_000;
 
 /**
  * For a source whose session id is in a transcript's first line (Gemini
- * CLI's header), its adapter reads at most this much of a transcript's
- * start to find that line before it follows the file (Story 2.6). A first
- * line not complete within it is not a header: the file is not followed,
- * and tried again at its next change.
+ * CLI's header, Codex CLI's `session_meta`), its adapter reads at most this
+ * much of a transcript's start to find that line before it follows the
+ * file (Story 2.6, Story 2.5). A first line not complete within it is not
+ * a header: the file is not followed, and tried again at its next change.
  */
 export const FIRST_LINE_MAX_BYTES = 1024 * 1024;
 

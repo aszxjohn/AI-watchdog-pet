@@ -9,7 +9,8 @@
  * 2. The primary instance registers the `app` and `pack` schemes (before
  *    `ready`), then starts the run log, settings, detection (demo mode off;
  *    the Claude Code adapter reading ~/.claude/projects and
- *    ~/.claude/sessions, the Gemini CLI
+ *    ~/.claude/sessions, the Codex CLI adapter reading ~/.codex/sessions
+ *    and ~/.codex/session_index.jsonl, the Gemini CLI
  *    adapter reading ~/.gemini/tmp, the Cursor adapter reading
  *    ~/.cursor/projects), the pool (the released sessions and the saved
  *    assignments, from assignments.json), the installed character packs
@@ -69,7 +70,7 @@
  *    quits, and settings, then released sessions, still waiting for their
  *    debounce are written first.
  *    Quitting stops the canvas and detection (and with it the Claude
- *    Code, Gemini CLI and Cursor adapters' watchers).
+ *    Code, Codex CLI, Gemini CLI and Cursor adapters' watchers).
  * 6. A `.awpet` handed from outside goes through the same import as the
  *    角色包 page's button, and opens the panel on 角色包: one in a second
  *    launch's arguments (instead of 4), one in the first launch's
@@ -97,6 +98,7 @@ import { DEFAULT_PACK_FILE, PRODUCT_NAME } from '../shared/constants';
 import { appGetVersion } from '../shared/ipc';
 import { MAIN_PANEL_PAGE, type PanelPageId } from '../shared/panels';
 import { createClaudeCodeAdapter } from './detection/adapters/claude-code/claude-code';
+import { createCodexAdapter } from './detection/adapters/codex/codex';
 import { createCursorAdapter } from './detection/adapters/cursor/cursor';
 import { createGeminiAdapter } from './detection/adapters/gemini/gemini';
 import { createDetection, watchSleep } from './detection/detection';
@@ -291,14 +293,19 @@ function startPrimaryInstance(): void {
   const stageSources = createWindowsStageSource();
   // main/detection owns the sessions and adapters sections. It needs no
   // Electron API, so it starts here: syncTimeoutMs counts from now. The
-  // Claude Code, Gemini CLI and Cursor adapters read the real home folder's
-  // transcripts, status files and chat logs.
+  // Claude Code, Codex CLI, Gemini CLI and Cursor adapters read the real
+  // home folder's transcripts, status files, rollouts, name index and chat
+  // logs.
   const detection = createDetection({
     settings,
     adapters: [
       createClaudeCodeAdapter({
         root: path.join(os.homedir(), '.claude', 'projects'),
         statusRoot: path.join(os.homedir(), '.claude', 'sessions'),
+      }),
+      createCodexAdapter({
+        root: path.join(os.homedir(), '.codex', 'sessions'),
+        indexFile: path.join(os.homedir(), '.codex', 'session_index.jsonl'),
       }),
       createGeminiAdapter({
         root: path.join(os.homedir(), '.gemini', 'tmp'),
@@ -562,8 +569,8 @@ function startPrimaryInstance(): void {
     canvas.stop();
   });
   // Detection stops too: no more timers, no more StageView pushes, and the
-  // Claude Code, Gemini CLI and Cursor adapters' watchers close. Its own
-  // listener, so a throwing canvas.stop() cannot skip it.
+  // Claude Code, Codex CLI, Gemini CLI and Cursor adapters' watchers close.
+  // Its own listener, so a throwing canvas.stop() cannot skip it.
   app.on('before-quit', () => {
     detection.stop();
   });

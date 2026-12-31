@@ -677,6 +677,17 @@ vi.mock('../../src/main/detection/adapters/claude-code/claude-code', () => ({
   },
 }));
 
+vi.mock('../../src/main/detection/adapters/codex/codex', () => ({
+  createCodexAdapter: (options: { root: string; indexFile: string }) => {
+    // The real home folder's folder and file; only their tails are checked.
+    const tail = (file: string) => file.split(/[\\/]/).slice(-2).join('/');
+    state.order.push(
+      `createCodexAdapter root=~/${tail(options.root)} indexFile=~/${tail(options.indexFile)}`,
+    );
+    return { fake: 'codex-adapter' };
+  },
+}));
+
 vi.mock('../../src/main/detection/adapters/gemini/gemini', () => ({
   createGeminiAdapter: (options: { root: string }) => {
     // The real home folder's tmp folder; only its tail is checked.
@@ -1029,9 +1040,10 @@ describe('the primary instance', () => {
       'loadSettings',
       'createWindowsStageSource',
       'createClaudeCodeAdapter root=~/.claude/projects statusRoot=~/.claude/sessions',
+      'createCodexAdapter root=~/.codex/sessions indexFile=~/.codex/session_index.jsonl',
       'createGeminiAdapter root=~/.gemini/tmp',
       'createCursorAdapter root=~/.cursor/projects',
-      'createDetection settings={"fake":"settings"} adapters=[{"fake":"claude-code-adapter"},{"fake":"gemini-adapter"},{"fake":"cursor-adapter"}]',
+      'createDetection settings={"fake":"settings"} adapters=[{"fake":"claude-code-adapter"},{"fake":"codex-adapter"},{"fake":"gemini-adapter"},{"fake":"cursor-adapter"}]',
       'loadPool /fake/userData/assignments.json',
       'loadPacks /fake/userData/packs',
       'createAssigner detection=detection store=pool settings=settings packs=packs',

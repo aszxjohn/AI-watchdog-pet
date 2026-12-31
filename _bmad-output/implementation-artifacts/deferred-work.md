@@ -294,3 +294,33 @@
 - source_spec: `workflow-records/2026-12-24-license-release/spec-v2.md`
   summary: `release.yml` 的 `actions/upload-artifact`、`actions/download-artifact` 是 v4，`ci.yml` 也是；之後兩個檔一起升級
   evidence: 這張單照 `ci.yml` 現有的版本寫：`ci.yml` 的 e2e 工作每次都跑 `upload-artifact@v4`，CI 是綠的。2026-12-24 查到的最新版是 upload v7、download v8，沒有看到 v4 的停用日期。
+- source_spec: `workflow-records/2026-12-24-codex-adapter/spec-v1.md`
+  summary: 部分處理：〈偵測〉的原第 58 項（Story 2.5 Codex CLI 轉接器，等樣本後實作）。轉接器已實作並接進主程式；但到交付時都沒有真實的 Codex 紀錄，樣本是照 0.180.0 原始碼手寫的合成紀錄，驗收條件第 3 條（樣本為去識別化的真實紀錄）沒有達成，Story 2.5 停在 `review`。還要做的事是接下來兩項
+  evidence: 2026-12-31 交付。程式在 `src/main/detection/adapters/codex/`（五個檔）與 `src/main/main.ts` 的轉接器陣列；測試是 `test/main/detection-codex*.test.ts` 六個檔。原項目提到的舊草稿 `spec-2-5-codex-cli-adapter.md` 依據的是較舊的格式，已不適用；新的規格與對照表在這張單的 `spec-v1.md`。「抽共用讀檔模組」早已由 Story 2.6 做完，這張單直接用 `src/main/detection/adapters/jsonl/`。
+- source_spec: `workflow-records/2026-12-24-codex-adapter/spec-v1.md`
+  summary: Codex CLI 轉接器還沒有用真實紀錄核對過。拿到真實的 rollout 之後要做三件事：核對「紀錄怎麼變成狀態」的對照表（工具名稱、等批准時實際寫了什麼、被拒絕或 Esc 中斷時的結尾、子代理的第一行、一輪失敗時 `task_complete` 帶不帶 `error`）；用 `scripts/deidentify-codex.mjs` 把 `test/fixtures/codex/` 的合成樣本換成去識別化的真實紀錄，並更新 `test/main/detection-codex-fixtures.test.ts` 裡寫死的期待值；腳本的三份清單 `CODEX_TOOLS`、`CODEX_NAMESPACES`、`CODEX_CODES`（保留哪些工具名稱與代碼值）對過真實紀錄，清單裡沒有的值會被丟掉或換成固定值。做完 Story 2.5 才能標 done
+  evidence: 使用者 2026-12-24 裝了 Codex CLI 0.180.0，但停在登入畫面，`~/.codex/sessions/` 從未產生（2026-12-24 核對三次、2026-12-30 一次）。取樣步驟在 `spec-v1.md` 的「樣本清單」（精簡版 4 步：一般的一輪、等批准 15 秒再同意、`/rename`、`/quit`）；換樣本的指令在 `test/fixtures/codex/README.md`。讀法是寬鬆的（不認得的行只算活動），格式有出入時多半是少顯示一種狀態，不會讓轉接器壞掉。
+- source_spec: `workflow-records/2026-12-24-codex-adapter/spec-v1.md`
+  summary: Story 2.5（Codex CLI 轉接器）交付時沒有在本機跑 e2e，也沒有實際開 app 看過。之後要補兩件事：在 macOS 跑一次 `npm run e2e`；用已登入的 Codex 開 app 看三項：送一句話後「管理 session」多一列 Codex CLI 的 session，狀態依序是思考中或工作中、做完了、等你回覆，健康列的「Codex CLI」是正常；`/rename` 之後約 2 秒內那一列的名稱跟著變；等批准時放著 10 秒會顯示「要你批准」並標「推測」，同意後回到工作中或思考中
+  evidence: 2026-12-30 使用者決定所有線都先不跑本機 e2e、也不試跑（主對話轉達）。這次交付的依據是自動測試（含真的檔案監看器跑在合成樣本上）與 push 之後 Windows CI 的 e2e；測試計畫的 T23～T26 沒有執行，報告 `workflow-records/2026-12-24-codex-adapter/report-v1.md` 照實寫「本機 e2e 沒有跑」「沒有實際看過」。看成品要有已登入的 Codex；沒有的話只看得到健康列「Codex CLI：找不到」。可以跟上一項（取真實樣本）一起做。
+- source_spec: `workflow-records/2026-12-24-codex-adapter/spec-v1.md`
+  summary: Codex CLI 自動產生的對話標題不會顯示：0.180.0 起標題的正本在 `~/.codex/` 的 SQLite，只有使用者明確改名（`/rename`）才會寫進 `session_index.jsonl`。沒改過名的對話顯示工作資料夾名稱
+  evidence: Story 2.5 的「這次不做」：不讀 SQLite（那個檔 Codex 自己在寫，而且要多帶一個讀 SQLite 的套件）。依據是 0.180.0 的原始碼，沒有真實紀錄核對過；要做之前先用真實紀錄確認自動標題到底有沒有寫進索引。
+- source_spec: `workflow-records/2026-12-24-codex-adapter/spec-v1.md`
+  summary: Codex CLI 的壓縮紀錄 `rollout-*.jsonl.zst`（7 天沒動的紀錄可能被壓縮）與 `~/.codex/archived_sessions/` 不讀。被壓縮的對話要等 Codex 把它解回 `.jsonl` 再寫入，才會出現
+  evidence: Story 2.5 的「這次不做」。`src/main/detection/adapters/codex/paths.ts` 的 `isRollout` 只認 `.jsonl` 結尾；`archived_sessions/` 不在監看的根目錄 `~/.codex/sessions` 底下。實際影響小：超過 2 小時沒動的紀錄本來就不會出現。
+- source_spec: `workflow-records/2026-12-24-codex-adapter/spec-v1.md`
+  summary: 不支援 `CODEX_HOME`：固定讀 `~/.codex`。把 Codex 的資料夾設到別處的使用者，健康列會是「Codex CLI：找不到」
+  evidence: Story 2.5 的「這次不做」（沿用 2026-11-11 的決定）。`src/main/main.ts` 的 `createCodexAdapter` 寫死家目錄底下的 `.codex`；其他來源也都固定讀家目錄底下的預設位置。
+- source_spec: `workflow-records/2026-12-24-codex-adapter/spec-v1.md`
+  summary: Codex CLI 的 rollout 第一行（`session_meta`，內含整份系統提示）超過 1 MiB 時，這個檔不會被跟，它的 session 不出現，只寫一次警告
+  evidence: Story 2.5 計畫已接受。上限是共用的 `FIRST_LINE_MAX_BYTES`（`src/shared/constants.ts`），讀第一行在 `src/main/detection/adapters/jsonl/reader.ts`。一般的第一行是幾十 KB；真的遇到再放寬上限，或改成只取需要的欄位。
+- source_spec: `workflow-records/2026-12-24-codex-adapter/spec-v1.md`
+  summary: Codex CLI 轉接器：系統時間往回調超過 60 秒時，可能在 session 離場後補送名稱而把它重新建出來（多顯示一列，留到下一次逾時）
+  evidence: Story 2.5 實作與審查時確認（`workflow-records/2026-12-24-codex-adapter/report-v1.md` 的「已知的限制」與審查 B 低-1）。轉接器合約只給牆上時鐘（`src/main/detection/adapters/codex/names.ts`），判斷器用單調時鐘。low：不會顯示錯的狀態。做法之一是名稱合併發現時間變小時，把記下的時間一起往回調。
+- source_spec: `workflow-records/2026-12-24-codex-adapter/spec-v1.md`
+  summary: Codex CLI 轉接器：app 啟動（或 sessions 資料夾消失再回來）重播時，比根對話的檔更早停筆的子代理會先被讀到而略過；它如果正停在等批准，「要你批准（推測）」不會出現，要等它再寫一筆。修法是把被擋下、還開著的工具呼叫暫存起來，根對話讀到之後補送
+  evidence: Story 2.5 審查 A 中-2、B 中-1（2026-12-31），兩位審查者都用假時鐘重現。位置是 `src/main/detection/adapters/codex/codex.ts` 的 `translate` 包裝（根對話開始前，子代理的事件不送）。即時讀取不受影響。這次沒修是因為要動重播的順序，不是小修；檔頭註解已列為已知限制，規格 `spec-v1.md` 的「審查後的更正」有說明。「子代理等批准時根對話還會繼續寫」是推論，先用真實紀錄確認。
+- source_spec: `workflow-records/2026-12-24-codex-adapter/spec-v1.md`
+  summary: Codex CLI 轉接器：Codex 程序在工具呼叫中途被關掉（關終端機、當掉）之後再 resume，舊的工具呼叫沒有結束紀錄，新一輪整輪都顯示「要你批准（推測）」，到這一輪結束才恢復。修法候選：轉接器在新一輪開始（`task_started`）時先替還開著的呼叫送結束；或共用狀態機的 `turn.start` 一律關掉還開著的工具（會影響所有來源，要另外評估）
+  evidence: Story 2.5 審查 A 中-1（2026-12-31），用假時鐘重現。`src/main/detection/reducer.ts` 的 `turn.start` 不清 `openTools`；`src/main/detection/adapters/codex/translate.ts` 的主對話不記還開著的呼叫。這次沒修是因為規格的對照表沒有這一條，而且「被強制關掉時不寫 `turn_aborted`」是推論；先用真實紀錄確認再決定改哪一層。〈偵測〉裡 Story 2.2 推測部分審查 E2 的那一項（上一輪的 `turn.end` 漏寫、工具還開著時收到新的 `turn.start`）是同一件事在共用狀態機那一層的紀錄，這一項是 Codex CLI 會碰到它的具體情況。

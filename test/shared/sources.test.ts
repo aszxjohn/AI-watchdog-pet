@@ -67,7 +67,13 @@ describe('SOURCE_CAPABILITIES', () => {
           'ScheduleWakeup',
         ],
       },
-      codex: { approval: 'none', question: 'none', turnEnd: 'exact', ...none },
+      codex: {
+        approval: 'none',
+        question: 'none',
+        turnEnd: 'exact',
+        questionTools: ['request_user_input'],
+        noInferTools: ['wait_agent', 'sleep'],
+      },
       gemini: {
         approval: 'none',
         question: 'none',

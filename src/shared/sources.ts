@@ -113,8 +113,12 @@ function capability({
  *   monitors, background task output and scheduled wake-ups (the
  *   prototype's list, without `WebFetch`: its first fetch from a domain
  *   asks for approval, so a long one is guessed at like any other tool).
- * - `codex`: neither is written to its log. Question tools are filled in
- *   from real records by Story 2.5.
+ * - `codex`: neither is written to its rollouts, which never hold an
+ *   approval request or a question. The call of `request_user_input`, its
+ *   question tool, is written before the user answers, so one open long
+ *   enough is guessed to be a question. Its no-guess tools wait, but not on
+ *   the user: `wait_agent` on a subagent, `sleep` on the clock. Its turn
+ *   ends are written (`task_complete`, `turn_aborted`) (Story 2.5).
  * - `gemini`: neither is written to its chat log: `ask_user`, its question
  *   tool, is written only once the user has answered. Tool calls are
  *   written only once their whole batch has finished (so its adapter sees
@@ -153,7 +157,13 @@ export const SOURCE_CAPABILITIES: Readonly<
       'ScheduleWakeup',
     ],
   }),
-  codex: capability({ approval: 'none', question: 'none', turnEnd: 'exact' }),
+  codex: capability({
+    approval: 'none',
+    question: 'none',
+    turnEnd: 'exact',
+    questionTools: ['request_user_input'],
+    noInferTools: ['wait_agent', 'sleep'],
+  }),
   gemini: capability({
     approval: 'none',
     question: 'none',
