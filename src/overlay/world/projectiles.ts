@@ -44,9 +44,8 @@ import {
   PROJECTILE_SPEED_MAX,
   PROJECTILE_SPEED_MIN,
 } from '../../shared/pack-api';
-import type { WorldPoint, WorldSize } from './layout';
+import type { WorldPoint, WorldRect, WorldSize } from './geometry';
 import type { TargetBody } from './targets';
-import type { WorldRect } from './wander';
 
 type HitEvent = Extract<FrameEvent, { type: 'hit' }>;
 

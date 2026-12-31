@@ -34,6 +34,7 @@ import {
 } from '../shared/settings';
 import { STATE_DISPLAY_NAMES } from '../shared/states';
 import { NOT_SAVED_TEXT } from './display-options';
+import { createOneAtATime } from './one-at-a-time';
 
 /** The settings the 計時 section shows. */
 export type TimingField = Extract<
@@ -264,52 +265,43 @@ export function createTimingSaver(
   onState: (state: TimingSaveState) => void,
   logError: (message: string, ...details: unknown[]) => void = console.error,
 ): TimingSaver {
-  let saving = false;
+  const gate = createOneAtATime(logError);
   return {
     async save(settings, drafts) {
-      if (saving) {
+      if (gate.busy) {
         return false;
       }
       const next = timingForm(settings, drafts).patch;
       if (next === null) {
         return false;
       }
-      saving = true;
       let applied = false;
       let outcome: TimingOutcome = {
         kind: 'error',
         text: saveErrorText(undefined),
       };
-      try {
-        onState({ saving: true, outcome: null });
-        const result = await patch(next);
-        if (result.ok) {
-          applied = true;
-          outcome = result.data.saved
-            ? { kind: 'saved', text: SAVED_TEXT }
-            : { kind: 'not-saved', text: NOT_SAVED_TEXT };
-        } else {
-          outcome = { kind: 'error', text: saveErrorText(result.error) };
-          logError(
-            `[panels] settings:patch: ${result.error.code}: ${result.error.message}`,
-          );
-        }
-      } catch (thrown) {
-        // patch rejected, or onState or logError threw.
-        try {
-          logError('[panels] settings:patch failed', thrown);
-        } catch {
-          // Nowhere left to report it; the outcome still goes to onState.
-        }
-      } finally {
-        // Whatever threw above, the next save must not be ignored.
-        saving = false;
-        try {
+      await gate.run('settings:patch', {
+        begin() {
+          onState({ saving: true, outcome: null });
+        },
+        async send() {
+          const result = await patch(next);
+          if (result.ok) {
+            applied = true;
+            outcome = result.data.saved
+              ? { kind: 'saved', text: SAVED_TEXT }
+              : { kind: 'not-saved', text: NOT_SAVED_TEXT };
+          } else {
+            outcome = { kind: 'error', text: saveErrorText(result.error) };
+            logError(
+              `[panels] settings:patch: ${result.error.code}: ${result.error.message}`,
+            );
+          }
+        },
+        end() {
           onState({ saving: false, outcome });
-        } catch {
-          // The page could not take the outcome; save still resolves.
-        }
-      }
+        },
+      });
       return applied;
     },
   };

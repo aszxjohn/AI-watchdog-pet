@@ -259,7 +259,7 @@ action_items:
     epic: 4
     action: "D8 下一個移動功能之前拆 wander.ts，把命中計算搬出 renderer（A2、A3、A6）"
     owner: "下一個移動功能的 story"
-    status: open
+    status: done
     ref: "_bmad-output/implementation-artifacts/epic-4-retro-2026-12-22.md"
   - id: "epic-5-retro-d4-preview-demo-seams"
     epic: 5
@@ -271,5 +271,5 @@ action_items:
     epic: 5
     action: "D7 下一個面板 story 之前拆 App.tsx 與 character-edit.ts（A1、A4），並補面板渲染測試（B8 剩下的部分）"
     owner: "下一個面板 story"
-    status: open
+    status: done
     ref: "_bmad-output/implementation-artifacts/epic-4-retro-2026-12-22.md"

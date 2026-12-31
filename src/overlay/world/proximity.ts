@@ -29,7 +29,7 @@
  * rule.
  */
 import type { FrameEvent } from '../../shared/pack-api';
-import type { WorldRect } from './wander';
+import type { WorldRect } from './geometry';
 
 type ProximityEvent = Extract<FrameEvent, { type: 'proximity' }>;
 

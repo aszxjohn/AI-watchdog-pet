@@ -18,9 +18,7 @@ import { createParticleSystem } from '../../src/overlay/renderer/particles';
 import {
   badgeContentOf,
   buildScene,
-  hitAreaOf,
   particleActorsOf,
-  sceneMembers,
   sceneSprite,
   sceneSprites,
   type SceneInput,
@@ -29,13 +27,9 @@ import {
   createTextureStore,
   type TextureBackend,
 } from '../../src/overlay/renderer/textures';
-import { rowLayout } from '../../src/overlay/world/layout';
+import { hitAreaOf } from '../../src/overlay/world/hitbox';
+import { stageMembers } from '../../src/overlay/world/members';
 import type { FlyingProjectile } from '../../src/overlay/world/projectiles';
-import {
-  STAGE_ROW_BOTTOM_MARGIN,
-  STAGE_ROW_GAP,
-  STAGE_ROW_RIGHT_MARGIN,
-} from '../../src/shared/constants';
 import { manifestSchema, type PackManifest } from '../../src/shared/pack-api';
 import type { StagePack } from '../../src/shared/packs';
 import type { StageActor } from '../../src/shared/pool';
@@ -47,6 +41,12 @@ import type {
 } from '../../src/shared/stage-view';
 import { contractManifest } from '../helpers/awpet';
 import { FakeImageBitmap } from '../helpers/fake-bitmaps';
+import {
+  rowLayout,
+  STAGE_ROW_BOTTOM_MARGIN,
+  STAGE_ROW_GAP,
+  STAGE_ROW_RIGHT_MARGIN,
+} from '../helpers/row-layout';
 
 const ALPHA = 'alpha-pack';
 const BRAVO = 'bravo-pack';
@@ -152,6 +152,7 @@ interface Setup {
   troubled?: readonly string[];
 }
 
+/** buildScene's input, the actors stood in a row (helpers/row-layout.ts). */
 function input({
   actors,
   characters = {
@@ -178,6 +179,7 @@ function input({
     draw: (packId) => draws[packId],
     ready,
     troubled: (packId) => troubled.includes(packId),
+    place: rowLayout,
   };
 }
 
@@ -394,7 +396,7 @@ describe('I/O matrix', () => {
 
   it('捏起來: the actor the user holds (held) is drawn on top of every other, however high it is, and its area comes last; the others keep their order by y; one held but not drawn changes nothing', () => {
     const ys: Record<string, number> = { a1: 500, a2: 400, a3: 450 };
-    const place: NonNullable<SceneInput['place']> = (_world, members) =>
+    const place: SceneInput['place'] = (_world, members) =>
       new Map(
         members.map((member) => [
           member.key,
@@ -1783,7 +1785,32 @@ describe('I/O matrix', () => {
     expect(left.areas[0]).toMatchObject({ x: 400 - 20 });
   });
 
-  it('遊走成員: sceneMembers gives each actor the stage can place, in StageView’s order, with its hitbox, 大小 and wander (what world/wander.ts takes), placeholders and a pack in trouble included; one buildScene cannot place is left out, its pack in missing', () => {
+  it('遊走成員(不相容的包): an actor of an installed pack that is not compatible is not placed, and its pack is not reported missing', () => {
+    const { view, look } = input({
+      actors: [
+        actor('a1', `${ALPHA}/probe-one`),
+        actor('b1', `${BRAVO}/probe-one`),
+      ],
+      installed: [
+        stagePack(ALPHA),
+        {
+          ...stagePack(BRAVO),
+          compatibility: {
+            compatible: false,
+            reason: 'pack-newer',
+            required: '1.9',
+          },
+        },
+      ],
+    });
+
+    const { members, missing } = stageMembers(view, look);
+
+    expect(members.map(({ key }) => key)).toStrictEqual(['a1']);
+    expect(missing).toStrictEqual(new Set());
+  });
+
+  it('遊走成員: stageMembers gives each actor the stage can place, in StageView’s order, with its hitbox, 大小 and wander (what world/wander.ts takes), placeholders and a pack in trouble included; one buildScene cannot place is left out, its pack in missing', () => {
     const { view, look } = input({
       actors: [
         actor('a1', `${ALPHA}/probe-one`, 'error'),
@@ -1797,7 +1824,7 @@ describe('I/O matrix', () => {
       wander: { ...fixed(1.5).wander, speed: 'slow' as const, areas: [0] },
     };
 
-    const { members, missing } = sceneMembers(
+    const { members, missing } = stageMembers(
       {
         ...view,
         characters: {

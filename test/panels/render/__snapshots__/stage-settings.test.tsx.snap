@@ -1,0 +1,79 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`S4: a refused timing save keeps what was typed; a value out of range cannot be saved 1`] = `
+"<div>
+  <div class="panel">
+    <nav class="panel-nav" aria-label="面板頁面">
+      <p class="panel-brand">
+        "AI Watchdog Pet"
+      <ul>
+        <li>
+          <a href="#/sessions">
+            "管理 session"
+        <li>
+          <a href="#/packs">
+            "角色包"
+        <li>
+          <a href="#/settings" aria-current="page">
+            "舞台設定"
+        <li>
+          <a href="#/character">
+            "角色編輯"
+    <main class="panel-page" data-page="settings">
+      <h1>
+        "舞台設定"
+      <section class="setting">
+        <fieldset>
+          <legend>
+            "畫布所在螢幕"
+          <label class="setting-option">
+            <input type="radio" value="primary" checked="" name="canvas-display"> :checked=true
+            <span>
+              "主螢幕（跟著系統設定）"
+          <label class="setting-option">
+            <input type="radio" value="display-1" name="canvas-display"> :checked=false
+            <span>
+              "內建螢幕 1512×982・目前的主螢幕"
+          <label class="setting-option">
+            <input type="radio" value="display-2" name="canvas-display"> :checked=false
+            <span>
+              "外接螢幕 2560×1440"
+      <section class="setting timing">
+        <form novalidate="">
+          <fieldset>
+            <legend>
+              "計時"
+            <div class="timing-field">
+              <label for="timing-doneMs">
+                "做完了過場"
+              <input id="timing-doneMs" inputmode="numeric" autocomplete="off" aria-invalid="true" aria-describedby="timing-doneMs-unit timing-doneMs-range timing-doneMs-error" type="text" value="77"> :value="77"
+              <span id="timing-doneMs-unit" class="timing-unit">
+                "秒"
+              <span id="timing-doneMs-range" class="hint">
+                "範圍 1～60"
+              <p id="timing-doneMs-error" class="timing-error">
+                "請輸入 1～60 的整數"
+            <div class="timing-field">
+              <label for="timing-idleMs">
+                "無動靜轉休息中"
+              <input id="timing-idleMs" inputmode="numeric" autocomplete="off" aria-invalid="false" aria-describedby="timing-idleMs-unit timing-idleMs-range" type="text" value="10"> :value="10"
+              <span id="timing-idleMs-unit" class="timing-unit">
+                "分鐘"
+              <span id="timing-idleMs-range" class="hint">
+                "範圍 1～60"
+            <div class="timing-field">
+              <label for="timing-approvalInferMs">
+                "推測要你批准"
+              <input id="timing-approvalInferMs" inputmode="numeric" autocomplete="off" aria-invalid="false" aria-describedby="timing-approvalInferMs-unit timing-approvalInferMs-range" type="text" value="15"> :value="15"
+              <span id="timing-approvalInferMs-unit" class="timing-unit">
+                "秒"
+              <span id="timing-approvalInferMs-range" class="hint">
+                "範圍 1～600"
+            <button type="submit" disabled="">
+              "儲存"
+    <footer class="panel-status">
+      <p id="app-version" class="status-line">
+        "版本 9.9.9"
+      <p id="stage-view" class="status-line">
+        "StageView rev 3｜畫布螢幕：主螢幕""
+`;

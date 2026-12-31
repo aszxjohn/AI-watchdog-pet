@@ -243,3 +243,30 @@
 - source_spec: `workflow-records/2026-12-24-nfr1-latency/spec-v1.md`
   summary: NFR1 的量測只有 Claude Code（transcript、狀態檔）、Gemini CLI、Cursor；Codex CLI 的轉接器（Story 2.5）合併後，把這個來源加進假紀錄與量測
   evidence: Epic 2 回顧 B10 規格的「這次不做」。做法：`test/helpers/synthetic-sessions.ts` 加這個來源的紀錄格式，`test/helpers/nfr1-latency.ts` 的 `MEASURED_SOURCES` 加一個，`test/main/nfr1-latency.test.ts` 的來源清單與 `test/e2e/nfr1-latency.spec.ts` 各加一組。Copilot CLI 已取消，不用加。
+- source_spec: `workflow-records/2026-12-24-split-wander/spec-v1.md`
+  summary: 遊走還有 5 處邏輯沒有測試釘住：到停留點的容許距離、清掉放下後的等待、留在原地時範圍改變不重選點、留在原地的角色上台不排停頓、工作區在畫布下方時的遊走範圍
+  evidence: D8（拆 `wander.ts`）審查 A 的後續項目（low）。五處都跟拆檔前相同，各改壞一處，`test/overlay` 仍全過：`src/overlay/world/walker.ts:162`、`src/overlay/world/wander.ts:369`、`:387`、`:287`、`src/overlay/world/area.ts:39`。留給下一張動到遊走（`src/overlay/world/` 的 `wander.ts`、`walker.ts`、`area.ts`）的單，動到哪一處就補哪一處的測試。
+- source_spec: `workflow-records/2026-12-24-split-wander/spec-v1.md`
+  summary: `test/overlay/wander-stage.test.ts` 的開火、指向互動兩個測試只釘住用哪個時間取位置，沒釘住取幾次；多取或少取一次不會有測試失敗
+  evidence: D8 審查 B-3（low，既有測試）。兩處用 `new Set(t.positionsAt)` 比對（`test/overlay/wander-stage.test.ts:630`、`:1193`）；顯示幀與 tick 的測試有釘次數。留給下一張動到 `src/overlay/world/wander-stage.ts` 開火或指向互動的單，改成比對次數。
+- source_spec: `workflow-records/2026-12-24-split-panels/spec-v1.md`
+  summary: 已處理：〈面板與設定〉的原第 18 項（面板的 React 元件沒有元件層級的自動測試），連同併進去的原第 69、70、84、85 項。還沒涵蓋的畫面另記在這一批的最後一項
+  evidence: 回顧待辦 D7（2026-12-24）。加了 happy-dom，只有 `test/panels/render/` 的測試檔用。`frame.test.tsx`：錯誤訊息、訂閱的掛載與卸載、`aria-current`；`pages.test.tsx`：四頁在各種 StageView 下畫出來的樣子，16 份基準；`stage-settings.test.tsx`、`sessions.test.tsx`、`packs.test.tsx`、`character-edit.test.tsx`：各頁的接線。把 13 個畫面檔的 44 個事件處理逐一換成空的，每一個都有測試變紅（`workflow-records/2026-12-24-split-panels/report-v1.md`）。
+- source_spec: `workflow-records/2026-12-24-split-panels/spec-v1.md`
+  summary: 部分處理：〈面板與設定〉的原第 54 項（「管理 session」頁的「推測」標示與空狀態提示沒有渲染層的測試）。渲染層的測試已補；該項另外提到的 e2e、示範模式產生不了推測狀態，這兩點沒做
+  evidence: 回顧待辦 D7。`test/panels/render/pages.test.tsx` 的基準裡，帶推測狀態的列有 `inferred-mark`「推測」、精確狀態的列沒有，空清單有 `sessions-empty` 的提示。e2e 仍然沒有進「管理 session」頁。
+- source_spec: `workflow-records/2026-12-24-split-panels/spec-v1.md`
+  summary: 部分處理：〈面板與設定〉的原第 116 項（「管理 session」頁的工具列、每列的鎖定勾選框、鎖定展示開著時釋放鈕停用，這些接線沒有任何測試）。接線已有渲染測試；該項要求的 e2e 沒做
+  evidence: 回顧待辦 D7。`test/panels/render/sessions.test.tsx`：M2（每列的鎖定勾選框送 `setLocked(key, true)`）、M3（全部釋放先問，取消不送，確認才送）、M4（全部顯示；鎖定展示開關送 `setLockOn(true)`，誤接成送出目前值會變紅）。鎖定展示開著時釋放鈕停用，在 `pages.test.tsx` 的基準裡。做 e2e 時原第 117 項的做法筆記仍然適用。
+- source_spec: `workflow-records/2026-12-24-split-panels/spec-v1.md`
+  summary: 部分處理：〈建置、CI、測試工具、文件〉的原第 129 項裡「面板三個『送出中』狀態機」這一點。同一項的 `same()`、`compareKeys`、`failedFields`、認示範 session 的兩種寫法沒動
+  evidence: 回顧待辦 D7。面板裡 8 份「一次只送一個請求」的寫法改用 `src/panels/one-at-a-time.ts`：`display-options.ts`、`timing-fields.ts`、`pack-import.ts`、`pack-list.ts`（兩份）、`session-rows.ts`、`character/save.ts`、`character/preview.ts`。測試在 `test/panels/one-at-a-time.test.ts`。
+- source_spec: `workflow-records/2026-12-24-split-panels/spec-v1.md`
+  summary: `test/panels/character-edit.test.ts`（2,183 行）還沒跟著程式拆開；拆完之後，只剩轉出口的 `src/panels/character-edit.ts` 與相依規則 `src-not-to-character-edit-barrel` 可以一起拿掉
+  evidence: 回顧待辦 D7（low）。`character-edit.ts` 的內容搬到 `src/panels/character/` 的 9 個檔；為了不改既有測試，原檔留下來轉出原本的 91 個名稱，現在只有這個測試檔與 `test/e2e/character-edit.spec.ts` 從它 import。拆測試檔時照 `character/` 的檔名分，import 改指向各檔。
+- source_spec: `workflow-records/2026-12-24-split-panels/spec-v1.md`
+  summary: 面板渲染測試已知還沒涵蓋的接線（改壞了測試不會紅；列的是查到的，不保證是全部）：角色編輯儲存被拒與「沒存到」的提示、改欄位或放棄修改後收起上次的結果；角色包清單的兩個錯誤區與「沒存到」提示、匯入送出中的停用；「管理 session」的鎖定展示開關、確認區兩顆鈕、每列鎖定勾選框在送出中的停用，以及鎖定展示開關跟著 StageView；版本請求 reject、訂閱 StageView 丟例外、過期的草稿丟掉；各頁「沒有 preload 就停用控制項」的分支；`StrictMode` 下 effect 跑兩次
+  evidence: 回顧待辦 D7 的審查（2026-12-29，low）。在 repo 外的副本把這些接線逐一改壞，`test/panels/render` 仍然全過，清單在 `workflow-records/2026-12-24-split-panels/report-v1.md` 的「還抓不到的改動」。位置：`src/panels/character/CharacterEditForm.tsx` 的結果區與 `forgetOutcome`；`PackList.tsx` 檔尾的三個訊息區；`PackImport.tsx` 傳給 `packImportControls` 的 `state.sending`；`SessionToolbarField.tsx` 與 `Sessions.tsx` 的 `disabled`、開關的 `checked`；`panel-status.tsx` 的兩處例外處理；`App.tsx` 的 `dropDraft`。邏輯層另有兩行沒有測試釘住：`character/preview.ts` 預覽請求 reject 時的通用錯誤文字（其餘 7 個送出點都有這條測試）、`session-rows.ts` 送出中把 `sending` 存回狀態。「沒有 preload」的分支從 `App` 走不到：沒有 preload 就沒有 StageView，頁面只顯示「讀取中…」。原第 70、85 項裡計時區的「沒存到」與「匯出中…」已在審查後補上（`stage-settings.test.tsx` 的 S5、`packs.test.tsx` 的 P5）。
+- source_spec: `workflow-records/2026-12-24-split-panels/spec-v1.md`
+  summary: 回顧 D7（拆面板）交付時沒有在本機跑 e2e，也沒有實際開 app 看過面板。之後要補兩件事：在 macOS 跑一次 `npm run e2e`（接上 `main` 之後是 62 個）；開 app 把面板四頁各操作一次，並在角色編輯改一個欄位、不存就換頁，確認會跳出離開詢問。留給下一次動到面板的工作，或下一次在本機跑 e2e 時一起補
+  evidence: 2026-12-30 使用者決定所有線都先不跑本機 e2e、也不試跑（主對話轉達）。這次交付的依據是拆之前錄的畫面基準（HTML 與拆之後逐字相同）、面板渲染測試 48 條、全套 vitest，以及 push 之後 Windows CI 的 e2e；macOS 上的 e2e 與人看都沒有做。報告 `workflow-records/2026-12-24-split-panels/report-v1.md` 的簽收表照實寫「本機 e2e 沒有跑」「沒有實際看過」
