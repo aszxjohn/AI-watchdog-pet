@@ -296,5 +296,18 @@
 - 兩個已知會顯示錯狀態的少見情況沒有修(延後清單):啟動重播時較舊的子代理停在等批准不會顯示;程序中途被關掉再 resume 時整輪誤顯示「要你批准(推測)」。
 - 沒裝或沒用 Codex 的機器,健康列多一列「Codex CLI:找不到」,每 2 秒多一次查檔。
 
-**狀態:** 等使用者 commit、push 與 `main` 的 CI(Windows 的 check 與 e2e)。CI 全綠之後 Story 2.5 仍停在 `review`,要等用真實紀錄核對過才能標 done。
+**狀態:** 已交付,見下面的「CI」。Story 2.5 停在 `review`,要等用真實紀錄核對過才能標 done。
+
+## CI(2026-12-31)
+
+使用者 2026-12-31 執行 commit(`32ed607`,29 個檔)、把分支快轉合回 `main`、push。核對:`main`、`origin/main` 與這個分支都在 `32ed607`,commit 內含這張單的 29 個檔。
+
+`main` 的 CI(run 52936981283,commit `32ed607`)全綠:
+
+| 工作 | 結果 | 時間(UTC) |
+|---|---|---|
+| check (windows-latest) | success | 09:08:51 ~ 09:10:40 |
+| e2e (windows-latest) | success | 09:08:51 ~ 09:13:03 |
+
+這是這張單的程式第一次在 Windows 上跑(vitest 與 e2e)。本機(macOS)的 e2e 仍然沒有跑、成品仍然沒有實際看過,延後清單檔尾有記之後要補什麼。
 

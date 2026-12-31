@@ -49,7 +49,7 @@ development_status:
   2-2-session-生命週期-啟動補讀與推測: done
   2-3-示範轉接器-session-面板與轉接器健康: done
   2-4-claude-code-轉接器: done
-  2-5-codex-cli-轉接器: review # 2026-12-31 轉接器已實作；沒有真實的 Codex 紀錄，樣本是合成的，驗收條件第 3 條未達成，不標 done
+  2-5-codex-cli-轉接器: review # 2026-12-31 轉接器已實作，main CI 全綠（32ed607，run 52936981283）；沒有真實的 Codex 紀錄，樣本是合成的，驗收條件第 3 條未達成，不標 done
   2-6-gemini-cli-轉接器: done
   2-7-cursor-轉接器: done
   2-8-顯示與釋放-session: done

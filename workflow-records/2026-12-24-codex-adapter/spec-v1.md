@@ -1,7 +1,7 @@
 # Codex CLI 轉接器(Story 2.5)
 
 狀態:草稿   大小:一般   版本:v1
-目前階段:Phase 7(交付):等使用者 commit、push 與 `main` 的 CI。2026-12-31 審查、簽收做完;驗收條件第 3 條未達成(沒有真實紀錄),Story 2.5 停在 `review`。
+目前階段:完成(已交付)。2026-12-31 使用者 commit 並 push(`32ed607`),`main` 的 CI 全綠(Windows 的 check 與 e2e)。驗收條件第 3 條未達成(沒有真實紀錄),Story 2.5 停在 `review`,要等用真實紀錄核對過才能標 done。
 
 ## 要解決什麼
 
