@@ -1,6 +1,6 @@
 # 實作報告:LICENSE 與發行設定
 
-狀態:Phase 7 交付,等 commit、等 CI(看成品與打包實測沒有做,見「2026-12-30 的決定」與簽收表)   版本:v1
+狀態:完成(2026-12-31,commit `4aab095`,CI 全綠;看成品與打包實測沒有做,見「2026-12-30 的決定」與簽收表)   版本:v1
 對應:`spec-v2.md`(方案 A)、`plan-v1.md`
 日期:2026-12-24
 
@@ -368,3 +368,18 @@ A9 那條線的筆記說它交付時也會記「app 圖示」這一筆。加之�
 **合併後所有人會遇到的:** (1) 這台 Mac 每次 `npm run preview`、`npm run e2e` 的建置都會多跑補簽,這是補簽第一次在真的打包流程裡執行;出現 `codesign could not sign` 或 `codesign could not verify` 就是這張單的掛鉤。(2) 加了正式相依套件的線要跑 `npm run notices`,不然 CI 的 `notices:check` 會失敗。
 
 **狀態:等 commit、等 CI。** CI(Windows 的 check 與 e2e)全綠之前不算完成。CI 的 log 要確認 `notices:check` 那一步印出 `THIRD-PARTY-NOTICES.txt is up to date (30 packages).`。
+
+## 交付與 CI(2026-12-31)
+
+使用者跑了四條指令,都成功:commit `4aab095`(21 個檔,commit 前的掃描沒有擋)→ `main` 從 `5858da0` 快轉 → push。`main`、`origin/main` 都在 `4aab095`。
+
+`main` 的 CI(這個 commit)兩個工作都是 `success`:
+
+| 工作 | 結果 | 跟這張單有關的步驟 |
+|---|---|---|
+| `check (windows-latest)` | 通過(約 2 分鐘) | `npm run notices:check` 通過;`npm test` 通過,裡面有「用 node 啟動清單腳本,確認它真的執行並印出結果」那條測試,所以檔尾的判斷在 Windows 上成立(審查 V6);`codemap:check`、`typecheck`、`lint`、`depcruise` 都通過 |
+| `e2e (windows-latest)` | 通過(約 4 分鐘) | `npm run e2e` 通過。它的建置會在 Windows 上打包,所以 `forge.config.mts` 用 jiti 載入(審查 V16)、複製 Chromium 授權檔的掛鉤、補簽掛鉤在 Windows 上不動作,都跑到了(T22) |
+
+查法:GitHub 公開的 API(`commits/<SHA>/check-runs` 與 `actions/jobs/<id>`),看得到每一步的結論。**log 的內文沒有讀**(要登入),所以「`notices:check` 印出 `up to date (30 packages)`」這一行是由步驟通過加上那條測試通過推得的,不是親眼看到的。
+
+簽收表的 R8:本機檢查通過,CI 全綠。**這張單完成。** 沒有實測、沒有實際看過的項目不變,在延後清單檔尾。
